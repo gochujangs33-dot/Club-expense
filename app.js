@@ -1,8 +1,8 @@
 /**
  * Club Expense Settlement App - Main JavaScript Logic
  */
-const APP_VERSION      = '1.7.94';
-const APP_VERSION_DATE = '2026.11.27';
+const APP_VERSION      = '1.7.95';
+const APP_VERSION_DATE = '2026.11.30';
 
 // 전역 조회 연도 상태 (기본값: 현재 연도, 'ALL'이면 전체 연도)
 let _selectedQueryYear = String(new Date().getFullYear());
@@ -5376,6 +5376,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // 변경이력 모달
     const CHANGELOG = [
+        { ver: '1.7.95', date: '2026.11.30', items: ['모바일 크기(≤640px) 첫 로그인 화면(.pin-modal-card)이 좌측 정렬 및 전폭으로 늘어나던 현상을 수정해 PC와 동일하게 최대 340px 중앙 정렬 카드 비율로 유지'] },
         { ver: '1.7.94', date: '2026.11.27', items: ['모바일 환경에서 [클럽 사용 요약] 모달 및 [클럽별 정산이력]을 볼 때 날짜별 헤더를 강조한 2열 컴팩트 카드로 구분하고, 0원인 세부 항목(시설·상품비)은 모바일 카드에서 생략해 가독성을 대폭 개선'] },
         { ver: '1.7.93', date: '2026.11.27', items: ['모바일 자부담 정산기에서 카드를 꾹 눌러 이동하는 동안 모달 본문 스크롤(overflow/touch-action)을 완전히 잠가 카드 이동과 화면 스크롤이 동시에 인식되던 현상 해결'] },
         { ver: '1.7.92', date: '2026.11.27', items: ['자부담 정산기 내 "기본 1인분"·"1인분" 표기를 "1인 자부담 금액"으로, 합산 표기를 "2명분·N명분"으로 수정'] },
