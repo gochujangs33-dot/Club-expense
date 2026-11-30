@@ -1,7 +1,7 @@
 /**
  * Club Expense Settlement App - Main JavaScript Logic
  */
-const APP_VERSION      = '1.7.106';
+const APP_VERSION      = '1.7.107';
 const APP_VERSION_DATE = '2026.11.30';
 
 // 전역 조회 연도 상태 (기본값: 현재 연도, 'ALL'이면 전체 연도)
@@ -141,9 +141,10 @@ const AppState = {
 
     isExcludedAuditEvent(event = {}) {
         if (this.isLoginAuditEvent(event)) return true;
+        const actorPin = String(event.actorPin || '').trim().toLowerCase();
         const targetType = String(event.targetType || '').replace(/\s+/g, '').toLowerCase();
         const summary = String(event.summary || '').replace(/\s+/g, '').toLowerCase();
-        if (targetType.includes('정산초기화') || summary.includes('정산내용을초기화') || summary.includes('정산내용초기화') || summary.includes('정산초기화')) {
+        if (actorPin === 'system' || targetType.includes('자동동기화') || targetType.includes('정산초기화') || summary.includes('정산내용을초기화') || summary.includes('정산내용초기화') || summary.includes('정산초기화')) {
             return true;
         }
         return false;
@@ -5416,6 +5417,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // 변경이력 모달
     const CHANGELOG = [
+        { ver: '1.7.107', date: '2026.12.01', items: ['[전체 작업 로그]에서 당사자 추적이 필요 없는 [시스템 자동 동기화(PIN system)] 기록을 저장·표시 대상에서 제외해, 실제 사용자의 입력·추가·수정·삭제 내역만 선명하게 추적할 수 있도록 개선'] },
         { ver: '1.7.106', date: '2026.12.01', items: ['관리자 [클럽 관리] 목록에서 상단 제목줄(추가 배정·85k·시설 장비·관리)과 아래 행 버튼 열 너비·스크롤바 여백이 어긋나던 CSS 그리드 정렬을 일치시켜 수직 정렬 보정'] },
         { ver: '1.7.105', date: '2026.12.01', items: ['사용자 페이지 [정산 이력]의 클럽 사용 요약 카드 헤더에도 [📥 전체 요약 엑셀] 버튼을 추가해, 해당 클럽의 일자별 정리된 엑셀(.xlsx) 파일을 한 번에 내려받을 수 있도록 지원'] },
         { ver: '1.7.104', date: '2026.11.30', items: ['[전체 작업 로그] 조회 시 공유 정산 이력(globalHistory)과 자동 대조해 로그가 누락된 정산 등록 건(예: NEXT MILES)도 작업 로그에 빠짐없이 표시하고, 최신 시각순 정렬 및 띄어쓰기 무시 검색을 지원'] },

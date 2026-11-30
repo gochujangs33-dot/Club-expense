@@ -422,21 +422,6 @@ window.__installAdminClubs = function (B) {
                         pendingSyncUpdates[`yearlyClubRegistry/${_thisYearKey}/${clubId}/usedBudget`] = usedBudget;
                     }
                     hasPendingSync = true;
-                    AppState.appendAuditUpdate(pendingSyncUpdates, {
-                        action: 'UPDATE',
-                        targetType: '클럽 누적액 자동 동기화',
-                        targetId: clubId,
-                        targetLabel: club.name,
-                        summary: `시스템이 '${club.name}' 누적 지원금·상품비를 공유 이력 기준으로 동기화`,
-                        clubId,
-                        clubName: club.name,
-                        details: {
-                            이전지원금누적: previousUsedBudget,
-                            변경지원금누적: usedBudget,
-                            이전상품비누적: previousPrizeUsed,
-                            변경상품비누적: prizeUsed
-                        }
-                    }, { pin: 'system', name: '시스템 자동 동기화', role: '시스템' });
                 }
                 const budget = club.budget || 0;
                 const priorUsed = club.priorUsed || 0;
