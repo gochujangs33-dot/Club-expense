@@ -209,9 +209,15 @@ window.__installAdminDashboard = function (B) {
             // 예약된 애니메이션을 소비한다. 두 렌더 모두 유지하되 모션이 중간에 덮어써지는 현상을 방지한다.
             // 앞 탭에서 시작된 오래된 요청이 뒤늦게 완료되면 최신 차트 모션을 덮어쓸 수 있으므로 차트만 재생성하지 않는다.
             const isLatestDashboardRequest = renderRequestId === adminDashboardRenderRequestId;
-            if (!chartTabActive || isLatestDashboardRequest) {
-                renderAllCharts(historyList, {
-                    allowEntranceAnimation: chartTabActive && animateChartsOnLoad
+            if (!chartTabActive) {
+                renderAllCharts(historyList, { allowEntranceAnimation: false });
+            } else if (isLatestDashboardRequest) {
+                // v1.7.111: 실시간 동기화(v1.7.110) 이후 이력이 캐시에서 즉시 도착해, 이 최종 렌더가 탭 진입 rAF 렌더보다
+                // 먼저 실행되고 rAF 렌더가 애니메이션 없이 차트를 다시 그려 진입 모션(0→누적값)이 사라졌다.
+                // 다음 프레임으로 미뤄 항상 탭 진입 rAF 렌더 뒤에 실행되게 한다 (rAF 콜백은 등록 순서대로 실행).
+                requestAnimationFrame(() => {
+                    if (renderRequestId !== adminDashboardRenderRequestId) return;
+                    renderAllCharts(historyList, { allowEntranceAnimation: animateChartsOnLoad });
                 });
             }
         });
