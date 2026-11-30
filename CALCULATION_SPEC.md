@@ -4,7 +4,7 @@
 > 다른 기능(차트, 요청사항, UI 스타일 등)을 수정하더라도, 아래 계산식과 매핑 규칙은
 > **사용자(관리자)의 별도 요청이 없는 한 절대 변경하지 않습니다.**
 > 만약 템플릿 구조가 바뀌어 셀 위치가 달라지면, 계산식 자체는 그대로 두고
-> `js/export-reports.js`의 `setCellValue` 셀 참조(ref)만 새 위치에 맞게 수정합니다.
+> `js/excel-settlement.js`의 `setCellValue` 셀 참조(ref)만 새 위치에 맞게 수정합니다.
 
 > **코드 보호 마커 (v1.6.99+, v1.7.48부터 `js/calc-locked.js`로 분리)**: `js/calc-locked.js`의 `// ⛔ CALCULATION_LOCKED` ~
 > `// ⛔ CALCULATION_LOCKED END` 사이의 `SettlementValidator` 및 `SettlementCalculator`
@@ -157,7 +157,7 @@ calculateSelfPayPerPerson(cost, rules) {
 > 템플릿이 교체되어도 **아래 셀 좌표 ↔ 의미 매핑은 그대로 유지**해야 하며,
 > 좌표가 바뀌면 이 표를 갱신하고 `setCellValue` 호출의 ref만 수정한다.
 
-| 셀 | 의미 | 값 (`js/export-reports.js` `generateExcelFile` 변수) |
+| 셀 | 의미 | 값 (`js/excel-settlement.js` `generateExcelFile` 변수 — ⛔ CALCULATION_LOCKED, v1.7.113) |
 |---|---|---|
 | `K4` | 참석자 수 (A) | `calcResult.memberCount` |
 | `C5..C124`, `D5..D124` | 참석자 사번/이름 (최대 120명) | `attendees[idx].employeeId / .name` |
