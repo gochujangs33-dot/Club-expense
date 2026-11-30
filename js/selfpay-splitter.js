@@ -501,6 +501,82 @@
         }).join('');
     }
 
+    let _firebaseSaveTimer = null;
+
+    function getSplitterStorageKey(entryKey) {
+        return `selfpay_split_state_${entryKey}`;
+    }
+
+    function loadSavedSplitterState(entry, entryKey) {
+        let localSnap = null;
+        try {
+            const raw = localStorage.getItem(getSplitterStorageKey(entryKey));
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (parsed && Array.isArray(parsed.participants)) localSnap = parsed;
+            }
+        } catch (_) {}
+
+        let entrySnap = (entry && entry.selfPaySplitState && Array.isArray(entry.selfPaySplitState.participants))
+            ? entry.selfPaySplitState
+            : null;
+        if (!entrySnap && entry && entry.id && typeof AppState !== 'undefined' && Array.isArray(AppState.globalHistory)) {
+            const found = AppState.globalHistory.find(h => h && String(h.id) === String(entry.id));
+            if (found && found.selfPaySplitState && Array.isArray(found.selfPaySplitState.participants)) {
+                entrySnap = found.selfPaySplitState;
+            }
+        }
+
+        if (localSnap && entrySnap) {
+            return (Number(localSnap.updatedAt) || 0) >= (Number(entrySnap.updatedAt) || 0) ? localSnap : entrySnap;
+        }
+        return localSnap || entrySnap || null;
+    }
+
+    function saveSplitterState() {
+        if (!currentState || !currentState.entryKey) return;
+        const snapshot = {
+            version: 1,
+            updatedAt: Date.now(),
+            totalSelfPay: Math.max(0, Math.round(Number(currentState.totalSelfPay) || 0)),
+            participants: (currentState.participants || []).map(p => ({
+                id: p.id,
+                exempt: Boolean(p.exempt),
+                paidBy: p.paidBy ? String(p.paidBy) : null,
+                manualAmount: (p.manualAmount !== null && p.manualAmount !== undefined && Number.isFinite(Number(p.manualAmount)))
+                    ? Math.max(0, Math.round(Number(p.manualAmount)))
+                    : null,
+                rouletteTag: p.rouletteTag || null,
+                isRouletteLocked: Boolean(p.isRouletteLocked)
+            }))
+        };
+
+        try {
+            localStorage.setItem(getSplitterStorageKey(currentState.entryKey), JSON.stringify(snapshot));
+        } catch (_) {}
+
+        if (currentState.entryRef && typeof currentState.entryRef === 'object') {
+            currentState.entryRef.selfPaySplitState = snapshot;
+        }
+        const rawId = currentState.entryRef && currentState.entryRef.id;
+        if (rawId && typeof AppState !== 'undefined') {
+            if (Array.isArray(AppState.globalHistory)) {
+                const found = AppState.globalHistory.find(h => h && String(h.id) === String(rawId));
+                if (found) found.selfPaySplitState = snapshot;
+            }
+            if (AppState.firebaseDb && AppState.isLoggedIn && !AppState.isOffline) {
+                clearTimeout(_firebaseSaveTimer);
+                const dbRef = AppState.firebaseDb;
+                const targetId = String(rawId);
+                _firebaseSaveTimer = setTimeout(() => {
+                    try {
+                        dbRef.ref(`globalHistory/${targetId}/selfPaySplitState`).set(snapshot).catch(() => {});
+                    } catch (_) {}
+                }, 300);
+            }
+        }
+    }
+
     function renderSplitter() {
         const totalInput = document.getElementById('selfpay-total-input');
         if (totalInput && document.activeElement === totalInput) {
@@ -508,6 +584,9 @@
         }
 
         const computed = SelfPaySplitterEngine.compute(currentState.totalSelfPay, currentState.participants);
+        if (!currentState._suppressSave) {
+            saveSplitterState();
+        }
 
         if (totalInput && document.activeElement !== totalInput) {
             totalInput.value = fmtNum(computed.totalSelfPay);
@@ -954,10 +1033,33 @@
             seenIds.add(p.id);
         });
 
+        const entryKey = entry.id ? String(entry.id) : `${clubName}_${dateText}_${totalSelfPay}`;
+        const saved = loadSavedSplitterState(entry, entryKey);
+        let restoredTotal = totalSelfPay;
+        if (saved) {
+            if (typeof saved.totalSelfPay === 'number' && Number.isFinite(saved.totalSelfPay) && saved.totalSelfPay >= 0) {
+                restoredTotal = Math.round(saved.totalSelfPay);
+            }
+            const savedById = new Map((saved.participants || []).map(sp => [String(sp.id), sp]));
+            participants.forEach((p, idx) => {
+                const sp = savedById.get(p.id) || (saved.participants && saved.participants.length === participants.length ? saved.participants[idx] : null);
+                if (!sp) return;
+                p.exempt = Boolean(sp.exempt);
+                p.paidBy = sp.paidBy ? String(sp.paidBy) : null;
+                p.manualAmount = (sp.manualAmount !== null && sp.manualAmount !== undefined && Number.isFinite(Number(sp.manualAmount)))
+                    ? Math.max(0, Math.round(Number(sp.manualAmount)))
+                    : null;
+                p.rouletteTag = sp.rouletteTag || null;
+                p.isRouletteLocked = Boolean(sp.isRouletteLocked);
+            });
+        }
+
         currentState = {
+            entryKey,
+            entryRef: entry,
             clubName,
             settlementDate: dateText,
-            totalSelfPay,
+            totalSelfPay: restoredTotal,
             originalSelfPay: totalSelfPay,
             participants,
             draggingId: null,
@@ -966,6 +1068,7 @@
             winnerPulseId: null,
             openDelegateId: null,
             isSpinning: false,
+            _suppressSave: true,
             prevAmounts: new Map()
         };
 
@@ -975,6 +1078,7 @@
         }
 
         renderSplitter();
+        currentState._suppressSave = false;
         modal.classList.remove('hidden');
     }
 
