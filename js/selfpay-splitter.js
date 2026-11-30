@@ -144,6 +144,47 @@
                 exemptCount,
                 items: list
             };
+        },
+
+        // 대납 합체(paidBy)와 면제(exempt) 상태를 유지한 채 룰렛/골든벨 결과를 적용한다.
+        applyRouletteResult(totalSelfPay, rawParticipants, mode, winnerId) {
+            const cleared = (rawParticipants || []).map(p => ({
+                ...p,
+                manualAmount: null,
+                rouletteTag: null,
+                isRouletteLocked: false
+            }));
+            const computed = this.compute(totalSelfPay, cleared);
+            const payers = computed.items.filter(it => it.role === 'payer');
+            if (payers.length < 2 || computed.totalSelfPay <= 0) return cleared;
+
+            const totalShares = payers.reduce((sum, p) => sum + (p.shareCount || 1), 0);
+            const targetWinner = payers.find(p => p.id === String(winnerId)) || payers[0];
+            const shareMap = new Map(payers.map(p => [p.id, p.shareCount || 1]));
+
+            return cleared.map(p => {
+                if (p.exempt || p.paidBy) return p;
+                const shares = shareMap.get(p.id) || 1;
+                if (mode === 'allin') {
+                    return {
+                        ...p,
+                        isRouletteLocked: true,
+                        manualAmount: p.id === targetWinner.id ? computed.totalSelfPay : 0,
+                        rouletteTag: p.id === targetWinner.id ? '🎯 골든벨 당첨!' : null
+                    };
+                }
+                const baseUnitPerShare = Math.floor((computed.totalSelfPay / totalShares) / 1000) * 1000;
+                const remainder = computed.totalSelfPay - (baseUnitPerShare * totalShares);
+                const baseAmt = baseUnitPerShare * shares;
+                return {
+                    ...p,
+                    isRouletteLocked: true,
+                    manualAmount: p.id === targetWinner.id ? (baseAmt + remainder) : baseAmt,
+                    rouletteTag: p.id === targetWinner.id
+                        ? (remainder > 0 ? `🎲 자투리 +${new Intl.NumberFormat('ko-KR').format(remainder)}원` : '🎲 당첨!')
+                        : null
+                };
+            });
         }
     });
 
@@ -338,16 +379,18 @@
 
     function runRoulette(mode) {
         if (currentState.isSpinning) return;
-        const candidates = currentState.participants.filter(p => !p.exempt);
+        // 대납 합체(paidBy)와 면제(exempt)는 그대로 유지하고, 실제 결제자(payer) 카드들을 대상으로 룰렛 실행
+        currentState.openDelegateId = null;
+        clearRouletteLocks();
+        currentState.participants.forEach(p => {
+            if (!p.exempt && !p.paidBy) {
+                p.manualAmount = null;
+            }
+        });
+        const preComputed = SelfPaySplitterEngine.compute(currentState.totalSelfPay, currentState.participants);
+        const candidates = preComputed.items.filter(it => it.role === 'payer');
         if (candidates.length < 2 || currentState.totalSelfPay <= 0) return;
 
-        currentState.openDelegateId = null;
-        currentState.participants.forEach(p => {
-            p.paidBy = null;
-            p.manualAmount = null;
-            p.rouletteTag = null;
-            p.isRouletteLocked = false;
-        });
         renderSplitter();
 
         currentState.isSpinning = true;
@@ -371,29 +414,12 @@
             } else {
                 currentState.isSpinning = false;
                 const winner = candidates[winnerIdx];
-                if (mode === 'allin') {
-                    candidates.forEach(p => {
-                        p.isRouletteLocked = true;
-                        if (p.id === winner.id) {
-                            p.manualAmount = currentState.totalSelfPay;
-                            p.rouletteTag = '🎯 골든벨 당첨!';
-                        } else {
-                            p.manualAmount = 0;
-                        }
-                    });
-                } else {
-                    const baseUnit = Math.floor((currentState.totalSelfPay / candidates.length) / 1000) * 1000;
-                    const remainder = currentState.totalSelfPay - (baseUnit * candidates.length);
-                    candidates.forEach(p => {
-                        p.isRouletteLocked = true;
-                        if (p.id === winner.id) {
-                            p.manualAmount = baseUnit + remainder;
-                            p.rouletteTag = remainder > 0 ? `🎲 자투리 +${fmtNum(remainder)}원` : '🎲 당첨!';
-                        } else {
-                            p.manualAmount = baseUnit;
-                        }
-                    });
-                }
+                currentState.participants = SelfPaySplitterEngine.applyRouletteResult(
+                    currentState.totalSelfPay,
+                    currentState.participants,
+                    mode,
+                    winner.id
+                );
                 currentState.winnerPulseId = winner.id;
                 renderSplitter();
             }

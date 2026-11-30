@@ -214,6 +214,25 @@ const SelfPaySplitterEngine = vm.runInContext('SelfPaySplitterEngine', sandbox);
     assert.strictEqual(r6.items[2].shareCount, 2);
     assert.strictEqual(r6.items[3].finalAmount, 0);
     assert.strictEqual(r6.items.reduce((s, i) => s + i.finalAmount, 0), 86000);
+
+    // 5-7. 대납 합체(2번 -> 1번) 유지 상태에서 1,000원 자투리 룰렛 및 골든벨 1명 뽑기
+    const eightWithMerge = Array.from({ length: 8 }, (_, idx) => ({
+        id: String(idx + 1),
+        name: `${idx + 1}번`,
+        paidBy: idx === 1 ? '1' : null
+    }));
+    const rouletteApplied = SelfPaySplitterEngine.applyRouletteResult(86000, eightWithMerge, 'change', '3');
+    const r7 = SelfPaySplitterEngine.compute(86000, rouletteApplied);
+    assert.strictEqual(r7.items[1].paidBy, '1', '대납 합체(2번->1번)가 유지되어야 함');
+    assert.strictEqual(r7.items[0].finalAmount, 20000, '1번은 2인분 기준 20,000원');
+    assert.strictEqual(r7.items[2].finalAmount, 16000, '3번 당첨자는 10,000원 + 자투리 6,000원');
+    assert.strictEqual(r7.items.reduce((s, i) => s + i.finalAmount, 0), 86000);
+
+    const allinApplied = SelfPaySplitterEngine.applyRouletteResult(86000, eightWithMerge, 'allin', '1');
+    const r8 = SelfPaySplitterEngine.compute(86000, allinApplied);
+    assert.strictEqual(r8.items[1].paidBy, '1', '골든벨에서도 대납 합체가 유지되어야 함');
+    assert.strictEqual(r8.items[0].finalAmount, 86000);
+    assert.strictEqual(r8.items.reduce((s, i) => s + i.finalAmount, 0), 86000);
 }
 
 console.log('verify_core.js: all checks passed');
