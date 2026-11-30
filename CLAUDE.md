@@ -205,10 +205,12 @@
 ---
 
 - **부분 모듈 구조(v1.7.48~70)**: `index.html`이 `js/calc-locked.js` → `js/settlement-history.js` → `js/ui-modals.js` → `js/changelog-data.js` → `app.js` → `js/directory.js` → `js/regular-members.js` → `js/email-report.js` → `js/charts.js` →
-  `js/excel-settlement.js` → `js/export-reports.js` → `js/admin-clubs.js` → `js/admin-dashboard.js` → `js/admin-users-audit.js` → `js/auth-firebase.js` → `js/rules-manager.js` → `js/selfpay-splitter.js` 순서(`defer`)로 로드한다.
+  `js/excel-settlement.js` → `js/excel-images.js` → `js/report-yearend-ppt.js` → `js/report-interim.js` → `js/report-club-history-excel.js` → `js/export-reports.js` → `js/admin-clubs.js` → `js/admin-dashboard.js` → `js/admin-users-audit.js` → `js/auth-firebase.js` → `js/rules-manager.js` → `js/selfpay-splitter.js` 순서(`defer`)로 로드한다.
   - `js/calc-locked.js`: 정산 계산·검증(⛔ CALCULATION_LOCKED) / `js/settlement-history.js`: 정산 이력 유틸(`extractValidGlobalHistory`, `MediaStoragePolicy`) 및 수정·확정·중복체크(`window.__installSettlementHistory`) / `js/directory.js`: 전사원 명부(`settlements/000000/directory` 개별 키 단위 원자적 sync·병합) / `js/regular-members.js`: 클럽별 연도별 정회원 관리(`yearlyClubRegistry/{연도}/{clubId}/regularMembers`) / `js/email-report.js`: 이메일 보고서 생성·발송 및 파일 공유/다운로드(`window.__installEmailReport`) / `js/charts.js`: 대시보드 차트(`window.__ChartBridge`)
   - `js/excel-settlement.js`: ⛔ 정산서 셀 매핑 `AppState.generateExcelFile`·`setCellValue` (v1.7.113 분리, CALCULATION_LOCKED)
-  - `js/export-reports.js`: `embedImagesIntoXlsx`, 연간 결산 PPT, 중간 결산 엑셀
+  - `js/excel-images.js`: xlsx 사진·영수증 삽입 `embedImagesIntoXlsx` (v1.7.114)
+  - `js/report-yearend-ppt.js` / `js/report-interim.js` / `js/report-club-history-excel.js`: 연간 결산 PPT / 중간 결산 / 클럽별 정산이력 엑셀 (v1.7.114, 각각 `window.__install*` 설치 함수)
+  - `js/export-reports.js`: 위 3개 모듈을 원래 순서(PPT → 중간 결산 → 클럽 엑셀)대로 설치하는 진입점 `window.__installExportReports`
     (`window.__installExportReports(bridge)`를 app.js 원래 위치에서 호출)
   - `js/admin-clubs.js`: `renderClubManagement` 등 클럽 관리 UI (`window.__installAdminClubs(bridge)`, `B.historyLoaded`/`B.lastHistoryList`는 app.js 클로저 실시간 getter)
   - `js/admin-dashboard.js`: `renderAdminDashboard`·사용 요약·연도 전환(`selectQueryYear`)·이력 조회(`renderAdminHistory`)·`window.__ChartBridge` (`window.__installAdminDashboard`)
@@ -229,7 +231,7 @@
 - [`CODE_REVIEW.md`](CODE_REVIEW.md) — **매 작업 시작 전 필독**: v1.6.201 검증 결과, 재수정 금지 항목 상세, 승인된 백로그(사용자 명시 요청 시에만 착수)
 - [`ADMIN_DASHBOARD_UX_NOTES.md`](ADMIN_DASHBOARD_UX_NOTES.md) — 관리자 첫 화면 UX 진단과 적용한 개선 기록
 
-현재 버전: **v1.7.113** (`sw.js` `APP_VERSION`)
+현재 버전: **v1.7.114** (`sw.js` `APP_VERSION`)
 
 ---
 
