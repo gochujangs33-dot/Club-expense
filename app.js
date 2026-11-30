@@ -1,7 +1,7 @@
 /**
  * Club Expense Settlement App - Main JavaScript Logic
  */
-const APP_VERSION      = '1.7.103';
+const APP_VERSION      = '1.7.104';
 const APP_VERSION_DATE = '2026.11.30';
 
 // 전역 조회 연도 상태 (기본값: 현재 연도, 'ALL'이면 전체 연도)
@@ -5400,6 +5400,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // 변경이력 모달
     const CHANGELOG = [
+        { ver: '1.7.104', date: '2026.11.30', items: ['[전체 작업 로그] 조회 시 공유 정산 이력(globalHistory)과 자동 대조해 로그가 누락된 정산 등록 건(예: NEXT MILES)도 작업 로그에 빠짐없이 표시하고, 최신 시각순 정렬 및 띄어쓰기 무시 검색을 지원'] },
         { ver: '1.7.103', date: '2026.11.30', items: ['모바일/재접속 시 정산 초기화한 이전 입력 데이터(비용 항목·참석자·사진)가 다시 표시되던 3대 원인 수정: ① Firebase 빈 배열([]) 키 삭제 시 undefined를 []로 명시 초기화, ② 로컬·Firebase 세션 갱신 시각(lastUpdated) 비교로 모바일 백그라운드 종료 시 최신 초기화 상태 보존, ③ 이력 수정 모드 중 정산 초기화·클럽 전환 시 수정 모드 자동 해제 후 저장'] },
         { ver: '1.7.102', date: '2026.11.30', items: ['자부담 더치페이 정산기에서 면제·대신 내주기·수동 금액·룰렛·골든벨 등 정산을 진행하면 해당 정산 이력에 결과 상태가 자동 저장(로컬+Firebase)되어, 나중에 다시 열어도 진행했던 상태 그대로 복원되도록 개선'] },
         { ver: '1.7.101', date: '2026.11.30', items: ['관리자 [클럽별 정산이력] 상단 엑셀 버튼을 [📥 전체 클럽 엑셀] 단독 버튼으로 통합하고, 클릭 시 무반응이던 함수명 오류(getHistoryEntryYear)를 수정해 [전체 요약] + [클럽별 시트] 일자별 총정리 엑셀이 즉시 다운로드되도록 개선'] },

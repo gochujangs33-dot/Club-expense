@@ -107,7 +107,9 @@ window.__installAdminUsersAudit = function (B) {
                 const haystack = [entry.actorName, entry.actorPin, entry.actorRole, entry.targetType,
                     entry.targetLabel, entry.summary, entry.clubName, ...Object.values(entry.details || {})]
                     .join(' ').toLowerCase();
-                if (!haystack.includes(keyword)) return false;
+                const compactHaystack = haystack.replace(/\s+/g, '');
+                const compactKeyword = keyword.replace(/\s+/g, '');
+                if (!haystack.includes(keyword) && !compactHaystack.includes(compactKeyword)) return false;
             }
             return true;
         });
@@ -155,6 +157,63 @@ window.__installAdminUsersAudit = function (B) {
         if (loadMoreBtn) loadMoreBtn.classList.toggle('hidden', !auditLogHasMore || auditLogLoading);
     }
 
+    function mergeMissingGlobalHistoryAuditEntries(entries) {
+        const list = Array.isArray(entries) ? entries.slice() : [];
+        const globalHistory = (window.AppState && Array.isArray(window.AppState.globalHistory))
+            ? window.AppState.globalHistory
+            : [];
+        if (globalHistory.length === 0) return list;
+
+        const existingCreateIds = new Set();
+        list.forEach(entry => {
+            if (!entry) return;
+            const grp = getAuditActionGroup(entry.action);
+            if (grp === 'CREATE' && entry.targetId) {
+                existingCreateIds.add(String(entry.targetId));
+            }
+        });
+
+        globalHistory.forEach(h => {
+            if (!h || !h.id) return;
+            const hid = String(h.id);
+            if (existingCreateIds.has(hid)) return;
+            const ts = Number(h.id) || (h.date ? Date.parse(h.date) : 0) || 0;
+            const settleDate = h.settlementDate || (h.date ? String(h.date).slice(0, 10) : '-');
+            const cName = h.clubName || '기본 클럽';
+            list.push({
+                key: `gh_${hid}`,
+                timestamp: ts,
+                clientTimestamp: ts,
+                actorPin: h.creatorPin || '-',
+                actorName: h.creatorName || '알 수 없음',
+                actorRole: '회원',
+                action: 'CREATE',
+                targetType: '정산 이력',
+                targetId: hid,
+                targetLabel: `${cName} ${settleDate}`,
+                summary: `정산 확정: ${cName} ${settleDate}`,
+                clubId: h.clubId || '',
+                clubName: cName,
+                details: {
+                    정산일: settleDate,
+                    총비용: Number(h.totalCost) || 0,
+                    지원금: Number(h.finalSupportAmount) || 0,
+                    자부담: Number(h.totalSelfPay) || 0,
+                    상품비: Number(h.prizeCost) || 0,
+                    참석인원: Number(h.memberCount) || 0,
+                    비용항목수: Array.isArray(h.expenseItems) ? h.expenseItems.length : 0
+                }
+            });
+        });
+
+        return list.sort((a, b) => {
+            const ta = Number(a.timestamp || a.clientTimestamp || 0);
+            const tb = Number(b.timestamp || b.clientTimestamp || 0);
+            if (tb !== ta) return tb - ta;
+            return String(b.key || '').localeCompare(String(a.key || ''));
+        });
+    }
+
     async function loadAuditLogs({ reset = false } = {}) {
         const firebaseDb = B.firebaseDb;
         if (!AppState.hasAdminAccess || !firebaseDb || auditLogLoading) return;
@@ -183,11 +242,13 @@ window.__installAdminUsersAudit = function (B) {
                 const duplicateIndex = page.findIndex(entry => entry.key === auditLogOldestKey);
                 if (duplicateIndex >= 0) page.splice(duplicateIndex, 1);
             }
-            const byKey = new Map(auditLogEntries.map(entry => [entry.key, entry]));
+            const realKeys = page.map(e => e.key).filter(Boolean);
+            const byKey = new Map(auditLogEntries.filter(e => !String(e.key || '').startsWith('gh_')).map(entry => [entry.key, entry]));
             page.forEach(entry => byKey.set(entry.key, entry));
-            auditLogEntries = [...byKey.values()].sort((a, b) => String(b.key).localeCompare(String(a.key)));
-            auditLogOldestKey = auditLogEntries.length ? auditLogEntries[auditLogEntries.length - 1].key : null;
-            auditLogHasMore = page.length >= AUDIT_LOG_PAGE_SIZE;
+            const sortedReal = [...byKey.values()].sort((a, b) => String(b.key).localeCompare(String(a.key)));
+            auditLogOldestKey = sortedReal.length ? sortedReal[sortedReal.length - 1].key : null;
+            auditLogEntries = mergeMissingGlobalHistoryAuditEntries(sortedReal);
+            auditLogHasMore = realKeys.length >= AUDIT_LOG_PAGE_SIZE;
             if (statusEl) statusEl.textContent = auditLogHasMore ? '이전 기록을 더 불러올 수 있습니다.' : '가장 오래된 기록까지 불러왔습니다.';
         } catch (err) {
             console.error('감사 로그 조회 실패:', err);
