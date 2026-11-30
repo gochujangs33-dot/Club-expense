@@ -1707,6 +1707,21 @@ window.__installAdminDashboard = function (B) {
                 }
             };
         }
+        const topExportClubSheetsBtn = document.getElementById('history-export-club-sheets-btn');
+        if (topExportClubSheetsBtn) {
+            topExportClubSheetsBtn.onclick = () => {
+                if (typeof window.downloadAllClubsHistoryBySheetExcel === 'function') {
+                    const allYearEntries = filtered.filter(e => {
+                        if (isAllYears) return true;
+                        return getEntryYear(e) === targetYearNum;
+                    });
+                    window.downloadAllClubsHistoryBySheetExcel({
+                        entries: allYearEntries,
+                        yearLabel: yearDisplayLabel
+                    });
+                }
+            };
+        }
         if (needsSeenSave) saveAdminHistorySeenByClub(seenByClub);
     }
 

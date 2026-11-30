@@ -2714,98 +2714,8 @@ window.__installExportReports = function (B) {
     }
     window.buildClubHistoryByDateSheetMeta = buildClubHistoryByDateSheetMeta;
 
-    async function downloadClubHistoryByDateExcel({ clubName = '전체 클럽', entries = [], yearLabel = '전체' } = {}) {
-        if (typeof XLSX === 'undefined') {
-            alert('엑셀 라이브러리가 준비되지 않았습니다.');
-            return;
-        }
-        const rows = buildClubHistoryByDateRows(entries);
-        if (rows.length === 0) {
-            if (typeof showAlertModal === 'function') {
-                showAlertModal(`'${clubName}' (${yearLabel})에 다운로드할 정산 이력이 없습니다.`, '정산 이력 없음', 'ℹ️');
-            } else {
-                alert(`'${clubName}' (${yearLabel})에 다운로드할 정산 이력이 없습니다.`);
-            }
-            return;
-        }
-
-        const headers = ['순번', '클럽명', '행사 날짜', '정산인', '참석 인원(명)', '비회원(명)', '행사비(원)', '시설·장비(원)', '상품비(원)', '회사 지원금(원)', '자부담 비용(원)', '총 비용(원)', '세부 비용 내역', '참석자 명단', '비고'];
-        const title = `${clubName} 일자별 정산이력 취합 (${yearLabel} · 총 ${rows.length}건)`;
-        const aoa = [
-            [title],
-            [],
-            headers,
-            ...rows.map(r => [
-                r.seq,
-                r.clubName,
-                r.date,
-                r.creatorName,
-                r.memberCount,
-                r.nonMemberCount,
-                r.eventCost,
-                r.facilityCost,
-                r.prizeCost,
-                r.support,
-                r.selfPay,
-                r.totalCost,
-                r.itemsText,
-                r.attendeesText,
-                r.eventNote
-            ])
-        ];
-
-        const totals = rows.reduce((acc, r) => ({
-            memberCount: acc.memberCount + r.memberCount,
-            nonMemberCount: acc.nonMemberCount + r.nonMemberCount,
-            eventCost: acc.eventCost + r.eventCost,
-            facilityCost: acc.facilityCost + r.facilityCost,
-            prizeCost: acc.prizeCost + r.prizeCost,
-            support: acc.support + r.support,
-            selfPay: acc.selfPay + r.selfPay,
-            totalCost: acc.totalCost + r.totalCost
-        }), { memberCount: 0, nonMemberCount: 0, eventCost: 0, facilityCost: 0, prizeCost: 0, support: 0, selfPay: 0, totalCost: 0 });
-
-        aoa.push([
-            '합계', '', `${rows.length}건`, '',
-            totals.memberCount, totals.nonMemberCount,
-            totals.eventCost, totals.facilityCost, totals.prizeCost,
-            totals.support, totals.selfPay, totals.totalCost,
-            '', '', ''
-        ]);
-
-        const ws = XLSX.utils.aoa_to_sheet(aoa);
-        const { cols, rowMeta } = buildClubHistoryByDateSheetMeta(aoa, headers, rows.length);
-        ws['!cols'] = cols;
-        ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: headers.length - 1 } }];
-        ws['!rows'] = rowMeta;
-
-        const numCols = [4, 5, 6, 7, 8, 9, 10, 11];
-        for (let rIdx = 3; rIdx < 3 + rows.length + 1; rIdx++) {
-            numCols.forEach(cIdx => {
-                const cellRef = XLSX.utils.encode_cell({ r: rIdx, c: cIdx });
-                if (ws[cellRef] && typeof ws[cellRef].v === 'number') {
-                    ws[cellRef].z = '#,##0';
-                }
-            });
-        }
-
-        const wb = XLSX.utils.book_new();
-        const safeSheetName = String(clubName || '정산이력').replace(/[\\/?*[\]:]/g, '_').slice(0, 28) || '정산이력';
-        XLSX.utils.book_append_sheet(wb, ws, safeSheetName);
-        const safeFileClub = String(clubName || '전체클럽').replace(/[\\/:*?"<>|]/g, '_');
-        const safeFileYear = String(yearLabel || '전체').replace(/[\\/:*?"<>|]/g, '_');
-        const fileName = `${safeFileClub}_일자별_정산이력_${safeFileYear}.xlsx`;
-
-        if (typeof JSZip === 'undefined') {
-            XLSX.writeFile(wb, fileName);
-            return;
-        }
-
-        try {
-            const rawBytes = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
-            const zip = await JSZip.loadAsync(rawBytes);
-
-            const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    const CLUB_HISTORY_HEADERS = ['순번', '클럽명', '행사 날짜', '정산인', '참석 인원(명)', '비회원(명)', '행사비(원)', '시설·장비(원)', '상품비(원)', '회사 지원금(원)', '자부담 비용(원)', '총 비용(원)', '세부 비용 내역', '참석자 명단', '비고'];
+    const CLUB_HISTORY_STYLES_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
   <numFmts count="1">
     <numFmt numFmtId="164" formatCode="#,##0"/>
@@ -2878,49 +2788,149 @@ window.__installExportReports = function (B) {
   </cellXfs>
   <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
 </styleSheet>`;
-            zip.file('xl/styles.xml', stylesXml);
 
-            const colLetters = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O'];
-            const styleMap = new Map();
-            colLetters.forEach(c => styleMap.set(`${c}1`, 1));
-            colLetters.forEach((c, idx) => styleMap.set(`${c}3`, (idx >= 12 && idx <= 13) ? 3 : 2));
+    function makeUniqueSheetName(rawName, usedNames) {
+        const cleaned = String(rawName || '시트').replace(/[\\/?*[\]:]/g, '_').trim() || '시트';
+        let base = cleaned.slice(0, 31);
+        if (!usedNames.has(base)) {
+            usedNames.add(base);
+            return base;
+        }
+        let n = 2;
+        while (true) {
+            const suffix = `_${n}`;
+            const candidate = cleaned.slice(0, 31 - suffix.length) + suffix;
+            if (!usedNames.has(candidate)) {
+                usedNames.add(candidate);
+                return candidate;
+            }
+            n++;
+        }
+    }
 
-            rows.forEach((_, idx) => {
-                const rowNum = 4 + idx;
-                const zebra = idx % 2 === 1;
-                colLetters.forEach((c, cIdx) => {
-                    let s;
-                    if (cIdx === 0 || cIdx === 2 || cIdx === 3) s = zebra ? 5 : 4;
-                    else if (cIdx === 1) s = zebra ? 7 : 6;
-                    else if (cIdx === 9) s = zebra ? 11 : 10;
-                    else if (cIdx === 10) s = zebra ? 13 : 12;
-                    else if (cIdx === 11) s = zebra ? 15 : 14;
-                    else if (cIdx >= 12) s = zebra ? 17 : 16;
-                    else s = zebra ? 9 : 8;
-                    styleMap.set(`${c}${rowNum}`, s);
-                });
+    function appendClubHistoryDateSheet(wb, { clubName, rows, yearLabel, sheetName }) {
+        const headers = CLUB_HISTORY_HEADERS;
+        const title = `${clubName} 일자별 정산이력 취합 (${yearLabel} · 총 ${rows.length}건)`;
+        const aoa = [
+            [title],
+            [],
+            headers,
+            ...rows.map(r => [
+                r.seq,
+                r.clubName,
+                r.date,
+                r.creatorName,
+                r.memberCount,
+                r.nonMemberCount,
+                r.eventCost,
+                r.facilityCost,
+                r.prizeCost,
+                r.support,
+                r.selfPay,
+                r.totalCost,
+                r.itemsText,
+                r.attendeesText,
+                r.eventNote
+            ])
+        ];
+
+        const totals = rows.reduce((acc, r) => ({
+            memberCount: acc.memberCount + r.memberCount,
+            nonMemberCount: acc.nonMemberCount + r.nonMemberCount,
+            eventCost: acc.eventCost + r.eventCost,
+            facilityCost: acc.facilityCost + r.facilityCost,
+            prizeCost: acc.prizeCost + r.prizeCost,
+            support: acc.support + r.support,
+            selfPay: acc.selfPay + r.selfPay,
+            totalCost: acc.totalCost + r.totalCost
+        }), { memberCount: 0, nonMemberCount: 0, eventCost: 0, facilityCost: 0, prizeCost: 0, support: 0, selfPay: 0, totalCost: 0 });
+
+        aoa.push([
+            '합계', '', `${rows.length}건`, '',
+            totals.memberCount, totals.nonMemberCount,
+            totals.eventCost, totals.facilityCost, totals.prizeCost,
+            totals.support, totals.selfPay, totals.totalCost,
+            '', '', ''
+        ]);
+
+        const ws = XLSX.utils.aoa_to_sheet(aoa);
+        const { cols, rowMeta } = buildClubHistoryByDateSheetMeta(aoa, headers, rows.length);
+        ws['!cols'] = cols;
+        ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: headers.length - 1 } }];
+        ws['!rows'] = rowMeta;
+
+        const numCols = [4, 5, 6, 7, 8, 9, 10, 11];
+        for (let rIdx = 3; rIdx < 3 + rows.length + 1; rIdx++) {
+            numCols.forEach(cIdx => {
+                const cellRef = XLSX.utils.encode_cell({ r: rIdx, c: cIdx });
+                if (ws[cellRef] && typeof ws[cellRef].v === 'number') {
+                    ws[cellRef].z = '#,##0';
+                }
             });
+        }
 
-            const totalRowNum = 4 + rows.length;
+        XLSX.utils.book_append_sheet(wb, ws, sheetName);
+
+        const colLetters = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O'];
+        const styleMap = new Map();
+        colLetters.forEach(c => styleMap.set(`${c}1`, 1));
+        colLetters.forEach((c, idx) => styleMap.set(`${c}3`, (idx >= 12 && idx <= 13) ? 3 : 2));
+
+        rows.forEach((_, idx) => {
+            const rowNum = 4 + idx;
+            const zebra = idx % 2 === 1;
             colLetters.forEach((c, cIdx) => {
                 let s;
-                if (cIdx <= 3) s = 18;
-                else if (cIdx === 9) s = 20;
-                else if (cIdx === 10) s = 21;
-                else if (cIdx === 11) s = 22;
-                else if (cIdx >= 12) s = 23;
-                else s = 19;
-                styleMap.set(`${c}${totalRowNum}`, s);
+                if (cIdx === 0 || cIdx === 2 || cIdx === 3) s = zebra ? 5 : 4;
+                else if (cIdx === 1) s = zebra ? 7 : 6;
+                else if (cIdx === 9) s = zebra ? 11 : 10;
+                else if (cIdx === 10) s = zebra ? 13 : 12;
+                else if (cIdx === 11) s = zebra ? 15 : 14;
+                else if (cIdx >= 12) s = zebra ? 17 : 16;
+                else s = zebra ? 9 : 8;
+                styleMap.set(`${c}${rowNum}`, s);
             });
+        });
 
-            let sheet1 = await zip.file('xl/worksheets/sheet1.xml').async('string');
-            sheet1 = sheet1.replace(/<c r="([A-Z]+\d+)"([^>]*)>/g, (full, ref, attrs) => {
-                const sIdx = styleMap.get(ref);
-                if (sIdx === undefined) return full;
-                const cleanAttrs = attrs.replace(/\s*s="\d+"/, '');
-                return `<c r="${ref}" s="${sIdx}"${cleanAttrs}>`;
-            });
-            zip.file('xl/worksheets/sheet1.xml', sheet1);
+        const totalRowNum = 4 + rows.length;
+        colLetters.forEach((c, cIdx) => {
+            let s;
+            if (cIdx <= 3) s = 18;
+            else if (cIdx === 9) s = 20;
+            else if (cIdx === 10) s = 21;
+            else if (cIdx === 11) s = 22;
+            else if (cIdx >= 12) s = 23;
+            else s = 19;
+            styleMap.set(`${c}${totalRowNum}`, s);
+        });
+
+        return { styleMap, totals };
+    }
+
+    async function downloadStyledClubHistoryWorkbook(wb, sheetStyleMaps, fileName) {
+        if (typeof JSZip === 'undefined') {
+            XLSX.writeFile(wb, fileName);
+            return;
+        }
+        try {
+            const rawBytes = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+            const zip = await JSZip.loadAsync(rawBytes);
+            zip.file('xl/styles.xml', CLUB_HISTORY_STYLES_XML);
+
+            for (let i = 0; i < sheetStyleMaps.length; i++) {
+                const sheetPath = `xl/worksheets/sheet${i + 1}.xml`;
+                const fileObj = zip.file(sheetPath);
+                if (!fileObj) continue;
+                const styleMap = sheetStyleMaps[i];
+                let sheetXml = await fileObj.async('string');
+                sheetXml = sheetXml.replace(/<c r="([A-Z]+\d+)"([^>]*)>/g, (full, ref, attrs) => {
+                    const sIdx = styleMap.get(ref);
+                    if (sIdx === undefined) return full;
+                    const cleanAttrs = attrs.replace(/\s*s="\d+"/, '');
+                    return `<c r="${ref}" s="${sIdx}"${cleanAttrs}>`;
+                });
+                zip.file(sheetPath, sheetXml);
+            }
 
             const styledBlob = await zip.generateAsync({
                 type: 'blob',
@@ -2939,5 +2949,188 @@ window.__installExportReports = function (B) {
             XLSX.writeFile(wb, fileName);
         }
     }
+
+    async function downloadClubHistoryByDateExcel({ clubName = '전체 클럽', entries = [], yearLabel = '전체' } = {}) {
+        if (typeof XLSX === 'undefined') {
+            alert('엑셀 라이브러리가 준비되지 않았습니다.');
+            return;
+        }
+        const rows = buildClubHistoryByDateRows(entries);
+        if (rows.length === 0) {
+            if (typeof showAlertModal === 'function') {
+                showAlertModal(`'${clubName}' (${yearLabel})에 다운로드할 정산 이력이 없습니다.`, '정산 이력 없음', 'ℹ️');
+            } else {
+                alert(`'${clubName}' (${yearLabel})에 다운로드할 정산 이력이 없습니다.`);
+            }
+            return;
+        }
+
+        const wb = XLSX.utils.book_new();
+        const usedNames = new Set();
+        const sheetName = makeUniqueSheetName(String(clubName || '정산이력').slice(0, 28), usedNames);
+        const { styleMap } = appendClubHistoryDateSheet(wb, { clubName, rows, yearLabel, sheetName });
+
+        const safeFileClub = String(clubName || '전체클럽').replace(/[\\/:*?"<>|]/g, '_');
+        const safeFileYear = String(yearLabel || '전체').replace(/[\\/:*?"<>|]/g, '_');
+        const fileName = `${safeFileClub}_일자별_정산이력_${safeFileYear}.xlsx`;
+        await downloadStyledClubHistoryWorkbook(wb, [styleMap], fileName);
+    }
     window.downloadClubHistoryByDateExcel = downloadClubHistoryByDateExcel;
+
+    async function downloadAllClubsHistoryBySheetExcel({ entries = [], yearLabel = '전체' } = {}) {
+        if (typeof XLSX === 'undefined') {
+            alert('엑셀 라이브러리가 준비되지 않았습니다.');
+            return;
+        }
+        const allRows = buildClubHistoryByDateRows(entries);
+        if (allRows.length === 0) {
+            if (typeof showAlertModal === 'function') {
+                showAlertModal(`(${yearLabel})에 다운로드할 전체 정산 이력이 없습니다.`, '정산 이력 없음', 'ℹ️');
+            } else {
+                alert(`(${yearLabel})에 다운로드할 전체 정산 이력이 없습니다.`);
+            }
+            return;
+        }
+
+        const clubMap = new Map();
+        (entries || []).forEach(entry => {
+            if (!entry) return;
+            const cName = entry.clubName || '기본 클럽';
+            if (!clubMap.has(cName)) clubMap.set(cName, []);
+            clubMap.get(cName).push(entry);
+        });
+        const sortedClubNames = Array.from(clubMap.keys()).sort((a, b) => a.localeCompare(b, 'ko-KR'));
+
+        const wb = XLSX.utils.book_new();
+        const usedNames = new Set(['전체 요약']);
+        const clubSheetsData = sortedClubNames.map((cName, idx) => {
+            const cRows = buildClubHistoryByDateRows(clubMap.get(cName));
+            const sheetName = makeUniqueSheetName(cName, usedNames);
+            const totals = cRows.reduce((acc, r) => ({
+                count: acc.count + 1,
+                memberCount: acc.memberCount + r.memberCount,
+                nonMemberCount: acc.nonMemberCount + r.nonMemberCount,
+                eventCost: acc.eventCost + r.eventCost,
+                facilityCost: acc.facilityCost + r.facilityCost,
+                prizeCost: acc.prizeCost + r.prizeCost,
+                support: acc.support + r.support,
+                selfPay: acc.selfPay + r.selfPay,
+                totalCost: acc.totalCost + r.totalCost
+            }), { count: 0, memberCount: 0, nonMemberCount: 0, eventCost: 0, facilityCost: 0, prizeCost: 0, support: 0, selfPay: 0, totalCost: 0 });
+            return { seq: idx + 1, clubName: cName, sheetName, rows: cRows, totals };
+        });
+
+        // Sheet 1: 전체 클럽 요약 시트
+        const sumHeaders = ['순번', '클럽명', '정산 건수', '참석 인원(명)', '비회원(명)', '행사비(원)', '시설·장비(원)', '상품비(원)', '회사 지원금(원)', '자부담 비용(원)', '총 비용(원)'];
+        const sumTitle = `전체 클럽 정산이력 총정리 요약 (${yearLabel} · ${clubSheetsData.length}개 클럽 · 총 ${allRows.length}건)`;
+        const grandTotals = clubSheetsData.reduce((acc, c) => ({
+            count: acc.count + c.totals.count,
+            memberCount: acc.memberCount + c.totals.memberCount,
+            nonMemberCount: acc.nonMemberCount + c.totals.nonMemberCount,
+            eventCost: acc.eventCost + c.totals.eventCost,
+            facilityCost: acc.facilityCost + c.totals.facilityCost,
+            prizeCost: acc.prizeCost + c.totals.prizeCost,
+            support: acc.support + c.totals.support,
+            selfPay: acc.selfPay + c.totals.selfPay,
+            totalCost: acc.totalCost + c.totals.totalCost
+        }), { count: 0, memberCount: 0, nonMemberCount: 0, eventCost: 0, facilityCost: 0, prizeCost: 0, support: 0, selfPay: 0, totalCost: 0 });
+
+        const sumAoa = [
+            [sumTitle],
+            [],
+            sumHeaders,
+            ...clubSheetsData.map(c => [
+                c.seq,
+                c.clubName,
+                c.totals.count,
+                c.totals.memberCount,
+                c.totals.nonMemberCount,
+                c.totals.eventCost,
+                c.totals.facilityCost,
+                c.totals.prizeCost,
+                c.totals.support,
+                c.totals.selfPay,
+                c.totals.totalCost
+            ]),
+            [
+                '합계', `${clubSheetsData.length}개 클럽`,
+                grandTotals.count, grandTotals.memberCount, grandTotals.nonMemberCount,
+                grandTotals.eventCost, grandTotals.facilityCost, grandTotals.prizeCost,
+                grandTotals.support, grandTotals.selfPay, grandTotals.totalCost
+            ]
+        ];
+
+        const sumWs = XLSX.utils.aoa_to_sheet(sumAoa);
+        sumWs['!cols'] = sumHeaders.map((h, cIdx) => {
+            let maxW = calcExcelDisplayWidth(h, false) + 4;
+            for (let rIdx = 3; rIdx < sumAoa.length; rIdx++) {
+                const w = calcExcelDisplayWidth(sumAoa[rIdx][cIdx], cIdx >= 2) + 3;
+                if (w > maxW) maxW = w;
+            }
+            const minW = cIdx === 0 ? 7 : (cIdx === 1 ? 18 : 13);
+            return { wch: Math.ceil(Math.max(minW, Math.min(30, maxW))) };
+        });
+        sumWs['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: sumHeaders.length - 1 } }];
+        sumWs['!rows'] = [
+            { hpt: 28 },
+            { hpt: 8 },
+            { hpt: 25 },
+            ...clubSheetsData.map(() => ({ hpt: 25 })),
+            { hpt: 25 }
+        ];
+        for (let rIdx = 3; rIdx < 3 + clubSheetsData.length + 1; rIdx++) {
+            for (let cIdx = 2; cIdx <= 10; cIdx++) {
+                const cellRef = XLSX.utils.encode_cell({ r: rIdx, c: cIdx });
+                if (sumWs[cellRef] && typeof sumWs[cellRef].v === 'number') {
+                    sumWs[cellRef].z = '#,##0';
+                }
+            }
+        }
+        XLSX.utils.book_append_sheet(wb, sumWs, '전체 요약');
+
+        const sumColLetters = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K'];
+        const sumStyleMap = new Map();
+        sumColLetters.forEach(c => sumStyleMap.set(`${c}1`, 1));
+        sumColLetters.forEach(c => sumStyleMap.set(`${c}3`, 2));
+        clubSheetsData.forEach((_, idx) => {
+            const rowNum = 4 + idx;
+            const zebra = idx % 2 === 1;
+            sumColLetters.forEach((c, cIdx) => {
+                let s;
+                if (cIdx === 0) s = zebra ? 5 : 4;
+                else if (cIdx === 1) s = zebra ? 7 : 6;
+                else if (cIdx === 8) s = zebra ? 11 : 10;
+                else if (cIdx === 9) s = zebra ? 13 : 12;
+                else if (cIdx === 10) s = zebra ? 15 : 14;
+                else s = zebra ? 9 : 8;
+                sumStyleMap.set(`${c}${rowNum}`, s);
+            });
+        });
+        const sumTotalRowNum = 4 + clubSheetsData.length;
+        sumColLetters.forEach((c, cIdx) => {
+            let s;
+            if (cIdx <= 1) s = 18;
+            else if (cIdx === 8) s = 20;
+            else if (cIdx === 9) s = 21;
+            else if (cIdx === 10) s = 22;
+            else s = 19;
+            sumStyleMap.set(`${c}${sumTotalRowNum}`, s);
+        });
+
+        const sheetStyleMaps = [sumStyleMap];
+        clubSheetsData.forEach(c => {
+            const { styleMap } = appendClubHistoryDateSheet(wb, {
+                clubName: c.clubName,
+                rows: c.rows,
+                yearLabel,
+                sheetName: c.sheetName
+            });
+            sheetStyleMaps.push(styleMap);
+        });
+
+        const safeFileYear = String(yearLabel || '전체').replace(/[\\/:*?"<>|]/g, '_');
+        const fileName = `전체클럽_시트별_정산이력_총정리_${safeFileYear}.xlsx`;
+        await downloadStyledClubHistoryWorkbook(wb, sheetStyleMaps, fileName);
+    }
+    window.downloadAllClubsHistoryBySheetExcel = downloadAllClubsHistoryBySheetExcel;
 };
