@@ -1698,22 +1698,10 @@ window.__installAdminDashboard = function (B) {
         const topExportExcelBtn = document.getElementById('history-export-excel-btn');
         if (topExportExcelBtn) {
             topExportExcelBtn.onclick = () => {
-                if (typeof window.downloadClubHistoryByDateExcel === 'function') {
-                    window.downloadClubHistoryByDateExcel({
-                        clubName: selectedClub || '전체 클럽',
-                        entries: allDisplayedEntries,
-                        yearLabel: yearDisplayLabel
-                    });
-                }
-            };
-        }
-        const topExportClubSheetsBtn = document.getElementById('history-export-club-sheets-btn');
-        if (topExportClubSheetsBtn) {
-            topExportClubSheetsBtn.onclick = () => {
                 if (typeof window.downloadAllClubsHistoryBySheetExcel === 'function') {
                     const allYearEntries = filtered.filter(e => {
                         if (isAllYears) return true;
-                        return getEntryYear(e) === targetYearNum;
+                        return getHistoryEntryYear(e) === targetYearNum;
                     });
                     window.downloadAllClubsHistoryBySheetExcel({
                         entries: allYearEntries,
