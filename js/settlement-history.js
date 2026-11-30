@@ -885,6 +885,8 @@ window.__installSettlementHistory = function (targetAppState) {
                 if (typeof window._onSettleDateReset === 'function') window._onSettleDateReset();
 
                 // Firebase에는 위 원자적 update로 이미 저장했으므로 로컬 백업만 갱신한다.
+                this.lastSessionUpdated = Date.now();
+                if (this.currentPin) this.lastSessionPin = String(this.currentPin);
                 this.save(false);
                 this.render();
                 return true;

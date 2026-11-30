@@ -84,23 +84,41 @@ window.__installAuthFirebaseState = function (targetAppState) {
                             .then(snapshot => {
                                 const data = snapshot.val();
                                 if (data) {
-                                    // Firebase 데이터가 있을 경우 덮어쓰기
-                                    if (data.expenseItems) this.expenseItems = data.expenseItems;
-                                    if (data.attendees && Array.isArray(data.attendees)) {
-                                        this.attendees = data.attendees;
-                                        this.memberCount = this.attendees.length;
-                                    } else if (data.memberCount !== undefined) {
-                                        this.memberCount = data.memberCount;
+                                    const fbUpdated = Number(data.lastUpdated) || 0;
+                                    const localUpdated = Number(this.lastSessionUpdated) || 0;
+                                    const samePinLocalNewer = (this.lastSessionPin === String(pin)) && (localUpdated > fbUpdated) && (fbUpdated > 0 || localUpdated > 0);
+
+                                    if (!samePinLocalNewer) {
+                                        // Firebase Realtime DB는 빈 배열([]) 저장 시 키를 삭제하므로 undefined일 때 반드시 []로 명시 초기화해야
+                                        // 기기 localStorage에 남아있던 예전 입력값이 되살아나지 않는다 (v1.7.103)
+                                        this.expenseItems = Array.isArray(data.expenseItems)
+                                            ? data.expenseItems
+                                            : (data.expenseItems && typeof data.expenseItems === 'object' ? Object.values(data.expenseItems) : []);
+                                        this.attendees = Array.isArray(data.attendees)
+                                            ? data.attendees
+                                            : (data.attendees && typeof data.attendees === 'object' ? Object.values(data.attendees) : []);
+                                        this.memberCount = this.attendees.length > 0
+                                            ? this.attendees.length
+                                            : Math.max(0, parseInt(data.memberCount, 10) || 0);
+                                        if (data.clubName !== undefined) this.clubName = data.clubName;
+                                        if (data.clubId !== undefined) this.clubId = data.clubId;
+                                        this.nonMemberCount = Math.max(0, parseInt(data.nonMemberCount, 10) || 0);
+                                        this.eventNote = data.eventNote ? String(data.eventNote) : '';
+                                        if (data.eventPhotos) {
+                                            this.eventPhotos = Array.isArray(data.eventPhotos) ? data.eventPhotos : [data.eventPhotos];
+                                        } else if (data.eventPhoto) {
+                                            this.eventPhotos = [data.eventPhoto];
+                                        } else {
+                                            this.eventPhotos = [];
+                                        }
+                                        this.lastSessionUpdated = fbUpdated || Date.now();
                                     }
+                                    this.lastSessionPin = String(pin);
                                     // directory → 0번 원칙 준수: 공유 명부(settlements/000000/directory) 실시간 리스너로 공유
                                     // rules → globalSettings/rules 실시간 리스너 기준 (관리자 설정값 우선)
                                     // annualBudget → clubRegistry.budget 기준 (관리자 설정값 우선)
                                     // usedBudget → getClubUsedBudget() 으로 동적 계산
                                     // previousPrizeTotal → clubRegistry.prizeUsed 기준
-                                    if (data.clubName !== undefined) this.clubName = data.clubName;
-                                    if (data.clubId !== undefined) this.clubId = data.clubId;
-                                    this.nonMemberCount = Math.max(0, parseInt(data.nonMemberCount, 10) || 0);
-                                    this.eventNote = data.eventNote ? String(data.eventNote) : '';
                                     if (data.reportEmail !== undefined && data.reportEmail && data.reportEmail !== 'finance@club.com') {
                                         this.reportEmail = data.reportEmail;
                                         if (!userData.email) {
@@ -112,11 +130,7 @@ window.__installAuthFirebaseState = function (targetAppState) {
                                     }
                                     if (data.saveExcelToDevice !== undefined) this.saveExcelToDevice = data.saveExcelToDevice !== false;
                                     this.settlementHistory = data.settlementHistory || [];
-                                    if (data.eventPhotos) {
-                                        this.eventPhotos = Array.isArray(data.eventPhotos) ? data.eventPhotos : [data.eventPhotos];
-                                    } else if (data.eventPhoto) {
-                                        this.eventPhotos = [data.eventPhoto];
-                                    }
+                                    this.save(false);
                                     console.log(`Firebase data loaded successfully for PIN: ${pin} (${this.userName}, role: ${this.userRole})`);
                                 } else {
                                     // Firebase에 데이터가 없을 경우(신규 계정) - 이 기기에 남아있던

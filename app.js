@@ -1,7 +1,7 @@
 /**
  * Club Expense Settlement App - Main JavaScript Logic
  */
-const APP_VERSION      = '1.7.102';
+const APP_VERSION      = '1.7.103';
 const APP_VERSION_DATE = '2026.11.30';
 
 // 전역 조회 연도 상태 (기본값: 현재 연도, 'ALL'이면 전체 연도)
@@ -246,10 +246,14 @@ const AppState = {
     editingHistoryId: null,   // 수정 모드 중인 이력 항목 ID
     _editingHistoryOriginal: null, // 현재 수정 중인 공유 이력 원본 (관리자 요약 화면 저장용)
     _finalizeInProgress: false,
+    lastSessionUpdated: 0,
+    lastSessionPin: '',
 
     // Load initial state if storage exists (optional local storage helper)
     load() {
         try {
+            this.lastSessionUpdated = Number(localStorage.getItem('club_session_last_updated')) || 0;
+            this.lastSessionPin = localStorage.getItem('club_session_pin') || '';
             const savedItems = localStorage.getItem('club_expense_items');
             if (savedItems) {
                 const parsed = JSON.parse(savedItems);
@@ -685,8 +689,20 @@ const AppState = {
         if (this.editingHistoryId) {
             return Promise.resolve(false);
         }
+        if (syncFirebase) {
+            this.lastSessionUpdated = Date.now();
+        } else if (!this.lastSessionUpdated) {
+            this.lastSessionUpdated = Date.now();
+        }
+        if (this.currentPin) {
+            this.lastSessionPin = String(this.currentPin);
+        }
         // 1. 로컬 백업 저장 (오프라인 상태 대비)
         try {
+            localStorage.setItem('club_session_last_updated', String(this.lastSessionUpdated));
+            if (this.lastSessionPin) {
+                localStorage.setItem('club_session_pin', this.lastSessionPin);
+            }
             localStorage.setItem('club_expense_items', JSON.stringify(this.expenseItems));
             localStorage.setItem('club_expense_members', this.memberCount.toString());
             localStorage.setItem('club_expense_non_members', String(this.nonMemberCount || 0));
@@ -730,7 +746,7 @@ const AppState = {
                 saveExcelToDevice: this.saveExcelToDevice !== false,
                 settlementHistory: this.buildPersonalHistoryForSync(),
                 eventPhotos: null,
-                lastUpdated: Date.now()
+                lastUpdated: this.lastSessionUpdated || Date.now()
                 // rules → globalSettings/rules (관리자 전용)
                 // annualBudget → clubRegistry.budget (관리자 전용)
                 // usedBudget → 동적 계산, 저장 불필요
@@ -2053,6 +2069,10 @@ const AppState = {
         this.selfPayManuallyOverridden = false;
         this.editingItemId = null;
         this.editingAttendeeId = null;
+        if (this.editingHistoryId) {
+            if (typeof this.cancelEditMode === 'function') this.cancelEditMode();
+            else this.editingHistoryId = null;
+        }
         this.save();
         this.render();
 
@@ -3003,6 +3023,10 @@ function resetSettlementSession(auditEvent = null) {
     AppState.eventPhotos = [];
     AppState.cancelEdit();
     if (typeof AppState.cancelEditAttendee === 'function') AppState.cancelEditAttendee();
+    if (AppState.editingHistoryId) {
+        if (typeof AppState.cancelEditMode === 'function') AppState.cancelEditMode();
+        else AppState.editingHistoryId = null;
+    }
     document.getElementById('prev-prize-input').value = formatAmount(AppState.previousPrizeTotal);
     if (typeof updateCardTypeUI === 'function') updateCardTypeUI();
     const settleDateEl = document.getElementById('settlement-date-input');
@@ -5376,6 +5400,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // 변경이력 모달
     const CHANGELOG = [
+        { ver: '1.7.103', date: '2026.11.30', items: ['모바일/재접속 시 정산 초기화한 이전 입력 데이터(비용 항목·참석자·사진)가 다시 표시되던 3대 원인 수정: ① Firebase 빈 배열([]) 키 삭제 시 undefined를 []로 명시 초기화, ② 로컬·Firebase 세션 갱신 시각(lastUpdated) 비교로 모바일 백그라운드 종료 시 최신 초기화 상태 보존, ③ 이력 수정 모드 중 정산 초기화·클럽 전환 시 수정 모드 자동 해제 후 저장'] },
         { ver: '1.7.102', date: '2026.11.30', items: ['자부담 더치페이 정산기에서 면제·대신 내주기·수동 금액·룰렛·골든벨 등 정산을 진행하면 해당 정산 이력에 결과 상태가 자동 저장(로컬+Firebase)되어, 나중에 다시 열어도 진행했던 상태 그대로 복원되도록 개선'] },
         { ver: '1.7.101', date: '2026.11.30', items: ['관리자 [클럽별 정산이력] 상단 엑셀 버튼을 [📥 전체 클럽 엑셀] 단독 버튼으로 통합하고, 클릭 시 무반응이던 함수명 오류(getHistoryEntryYear)를 수정해 [전체 요약] + [클럽별 시트] 일자별 총정리 엑셀이 즉시 다운로드되도록 개선'] },
         { ver: '1.7.100', date: '2026.11.30', items: ['관리자 [클럽별 정산이력] 상단에 [📑 클럽별 시트 총정리] 버튼을 추가해 [전체 요약] 시트와 각 클럽별 일자별 정산 시트로 나뉜 총정리 엑셀(.xlsx) 파일을 한 번에 다운로드할 수 있도록 지원'] },
