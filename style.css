@@ -1406,10 +1406,11 @@ html[data-app-theme="light"] .dir-participant-badge {
 
 .club-list-header {
     display: grid;
-    grid-template-columns: minmax(145px, 1.45fr) minmax(82px, 0.9fr) minmax(82px, 0.9fr) minmax(82px, 0.9fr) 68px 58px 58px 146px;
+    grid-template-columns: minmax(140px, 1.35fr) minmax(80px, 0.85fr) minmax(80px, 0.85fr) minmax(80px, 0.85fr) 78px 64px 64px 168px;
     align-items: center;
     gap: 0.38rem;
     padding: 0.45rem 0.65rem;
+    padding-right: calc(0.65rem + 8px);
     background: rgba(255, 255, 255, 0.04);
     border: 1px solid rgba(255, 255, 255, 0.1);
     border-radius: 8px;
@@ -1660,8 +1661,9 @@ html[data-app-theme="light"] .club-excel-check-item:hover {
 
 #club-list-container .expense-row.club-item-row {
     display: grid !important;
-    grid-template-columns: minmax(145px, 1.45fr) minmax(82px, 0.9fr) minmax(82px, 0.9fr) minmax(82px, 0.9fr) 68px 58px 58px 146px !important;
+    grid-template-columns: minmax(140px, 1.35fr) minmax(80px, 0.85fr) minmax(80px, 0.85fr) minmax(80px, 0.85fr) 78px 64px 64px 168px !important;
     align-items: center;
+    justify-items: stretch;
     gap: 0.38rem;
     padding: 0.55rem 0.65rem;
     animation: none;
