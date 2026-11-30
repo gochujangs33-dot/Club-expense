@@ -115,85 +115,110 @@
         install(AppState) {
             if (!AppState) return;
 
-            AppState.bulkImportDirectory = function (list) {
-                let added = 0;
-                let updated = 0;
-                const jsonNameSet = new Set(list.map(([n]) => n));
+            // 기본 명부 파일(lib/employee_directory.json) → 공유 명부 반영 (v1.7.109, "추가 전용")
+            // - 공유 명부(settlements/000000/directory)를 실제로 받은 뒤에만 서버에 쓴다.
+            // - 처음 실행 시에는 현재 파일의 사번 전체를 "반영 완료(directoryImportedIds)"로만 기록하고 아무도 추가하지 않는다.
+            //   (관리자가 이미 삭제한 퇴사자 등이 되살아나지 않도록 현재 공유 명부를 기준점으로 삼음)
+            // - 이후 파일에 새로 들어온 사번만, 공유 명부에 없을 때 추가한다. 삭제·이름 변경은 절대 하지 않는다.
+            // - 한 번 반영된 사번은 관리자가 명부에서 지워도 다시 추가하지 않는다.
+            AppState.bulkImportDirectory = async function (list) {
+                if (!Array.isArray(list)) return { added: 0 };
+                const rows = [];
+                list.forEach(row => {
+                    const name = String((row && row[0]) || '').trim();
+                    const eid = String((row && row[1]) || '').trim();
+                    if (!name || !eid || INVALID_FB_KEY_RE.test(name) || INVALID_FB_KEY_RE.test(eid)) return;
+                    rows.push([name, eid]);
+                });
 
                 const idToName = {};
-                Object.entries(this.directory).forEach(([n, val]) => {
-                    const ids = (typeof val === 'object' && Array.isArray(val.ids))
-                        ? val.ids.map(String)
-                        : [String(typeof val === 'object' ? val.id : val)];
-                    ids.forEach(id => { if (!idToName[id]) idToName[id] = n; });
+                Object.entries(this.directory || {}).forEach(([n, val]) => {
+                    const ids = (val && typeof val === 'object')
+                        ? (Array.isArray(val.ids) ? val.ids.map(String) : (val.id ? [String(val.id)] : []))
+                        : (val !== null && val !== undefined ? [String(val)] : []);
+                    ids.forEach(id => { if (id && !idToName[id]) idToName[id] = n; });
                 });
 
-                list.forEach(([name, employeeId]) => {
-                    if (!name || !employeeId) return;
-                    const eid = String(employeeId);
-                    const existingName = idToName[eid];
-
-                    if (existingName && existingName !== name && !jsonNameSet.has(existingName)) {
-                        const oldEntry = this.directory[existingName];
-                        if (oldEntry) {
-                            const oldIds = Array.isArray(oldEntry.ids) ? oldEntry.ids.map(String) : [String(oldEntry.id)];
-                            if (oldIds.length <= 1) {
-                                delete this.directory[existingName];
-                            } else {
-                                oldEntry.ids = oldIds.filter(i => i !== eid);
-                                if (String(oldEntry.id) === eid) oldEntry.id = oldEntry.ids[0];
-                            }
-                        }
-                        const newEntry = this.directory[name];
-                        if (!newEntry) {
+                // 오프라인/공유 명부 미수신: 이 기기 화면용으로만 누락 인원을 추가 (서버 쓰기 없음)
+                if (!this.firebaseDb || !this._directorySharedLoaded) {
+                    let added = 0;
+                    rows.forEach(([name, eid]) => {
+                        if (idToName[eid]) return;
+                        const entry = this.directory[name];
+                        if (entry && typeof entry === 'object') {
+                            if (!Array.isArray(entry.ids)) entry.ids = entry.id ? [String(entry.id)] : [];
+                            entry.ids.push(eid);
+                        } else if (entry === undefined) {
                             this.directory[name] = { id: eid, count: 0, ids: [eid] };
-                            added++;
-                        } else if (typeof newEntry === 'object') {
-                            if (!newEntry.ids) newEntry.ids = [String(newEntry.id)];
-                            if (!newEntry.ids.includes(eid)) { newEntry.ids.push(eid); updated++; }
+                        } else {
+                            return;
                         }
                         idToName[eid] = name;
-                    } else {
-                        const entry = this.directory[name];
-                        if (entry === undefined) {
-                            if (idToName[eid]) return;
-                            this.directory[name] = { id: eid, count: 0, ids: [eid] };
-                            idToName[eid] = name;
-                            added++;
-                        } else if (typeof entry === 'object') {
-                            if (!entry.ids) entry.ids = [String(entry.id)];
-                            if (!entry.ids.includes(eid)) {
-                                entry.ids.push(eid);
-                                idToName[eid] = name;
-                                updated++;
-                            }
-                            if (entry.id !== eid && !/^\d{4}$/.test(String(entry.id))) {
-                                entry.id = eid;
-                            }
-                        }
+                        added++;
+                    });
+                    if (added) this.save(false);
+                    if (typeof this.render === 'function') this.render();
+                    if (typeof this.updateDatalist === 'function') this.updateDatalist();
+                    return { added, local: true };
+                }
+
+                let imported;
+                try {
+                    imported = (await this.firebaseDb.ref('directoryImportedIds').once('value')).val();
+                } catch (e) {
+                    console.warn('[명부 파일 반영] 반영 기록 조회 실패 — 이번에는 건너뜀:', e);
+                    return { added: 0 };
+                }
+
+                const now = Date.now();
+                const updates = {};
+                if (!imported || typeof imported !== 'object') {
+                    rows.forEach(([, eid]) => { updates[`directoryImportedIds/${eid}`] = now; });
+                    try {
+                        await this.firebaseDb.ref().update(updates);
+                        console.log(`[명부 파일 반영] 기준점 기록: 파일 사번 ${rows.length}개 (추가 없음)`);
+                    } catch (e) {
+                        console.warn('[명부 파일 반영] 기준점 기록 실패:', e);
                     }
+                    return { added: 0, baseline: rows.length };
+                }
+
+                const touched = {}; // name -> 공유 명부에 쓸 값
+                let added = 0;
+                rows.forEach(([name, eid]) => {
+                    if (imported[eid]) return;
+                    updates[`directoryImportedIds/${eid}`] = now;
+                    if (idToName[eid]) return; // 이미 공유 명부에 있음(사용자 직접 등록 등)
+                    const existing = touched[name] || this.directory[name];
+                    if (existing && typeof existing === 'object') {
+                        const ids = Array.isArray(existing.ids) ? existing.ids.map(String) : (existing.id ? [String(existing.id)] : []);
+                        if (!ids.includes(eid)) ids.push(eid);
+                        if (touched[name]) {
+                            touched[name].ids = ids;
+                            if (touched[name].counts) touched[name].counts[eid] = 0;
+                        } else {
+                            updates[`settlements/000000/directory/${name}/ids`] = ids;
+                        }
+                    } else if (existing === undefined) {
+                        touched[name] = { id: eid, count: 0, ids: [eid], counts: { [eid]: 0 } };
+                    } else {
+                        return; // 구형 문자열 항목은 건드리지 않음
+                    }
+                    idToName[eid] = name;
+                    added++;
+                });
+                Object.entries(touched).forEach(([name, entry]) => {
+                    updates[`settlements/000000/directory/${name}`] = entry;
                 });
 
-                // 사후 정리: JSON에 없는 이름인데 모든 사번이 JSON에 등록돼 있으면 삭제
-                // 단, 사용자가 직접 등록한 사원(createdAt / createdAts 보유)은 절대 자동 삭제하지 않음
-                const jsonIdSet = new Set(list.map(([, id]) => String(id)));
-                let cleaned = 0;
-                Object.keys(this.directory).forEach(n => {
-                    if (jsonNameSet.has(n)) return;
-                    const e = this.directory[n];
-                    if (e && typeof e === 'object' && (e.createdAt || (e.createdAts && Object.keys(e.createdAts).length > 0))) {
-                        return;
-                    }
-                    const ids = (typeof e === 'object' && Array.isArray(e.ids))
-                        ? e.ids.map(String)
-                        : [String(typeof e === 'object' ? e.id : e)];
-                    if (ids.every(id => jsonIdSet.has(id))) {
-                        delete this.directory[n];
-                        cleaned++;
-                    }
-                });
-                if (added || updated || cleaned) this.save();
-                this.render();
+                if (Object.keys(updates).length === 0) return { added: 0 };
+                try {
+                    await this.firebaseDb.ref().update(updates);
+                    if (added) console.log(`[명부 파일 반영] 신규 ${added}명 공유 명부 추가`);
+                } catch (e) {
+                    console.warn('[명부 파일 반영] 공유 명부 추가 실패:', e);
+                }
+                return { added };
             };
 
             // ⛔ AGENTS.md §1-6 불변량: 사번(employeeId) 없는 참석자는 무조건 스킵 (이름 폴백 금지)
@@ -390,6 +415,7 @@
                     this.firebaseDb.ref('settlements/000000/directory').on('value', snapshot => {
                         const adminDir = snapshot.val();
                         if (adminDir && typeof adminDir === 'object') {
+                            this._directorySharedLoaded = true;
                             this.directory = applyPendingMutations(JSON.parse(JSON.stringify(adminDir)));
                             if (this.isLoggedIn) {
                                 this.render();

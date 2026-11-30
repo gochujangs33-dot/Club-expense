@@ -1,7 +1,7 @@
 /**
  * Club Expense Settlement App - Main JavaScript Logic
  */
-const APP_VERSION      = '1.7.108';
+const APP_VERSION      = '1.7.109';
 const APP_VERSION_DATE = '2026.12.01';
 
 // 전역 조회 연도 상태 (기본값: 현재 연도, 'ALL'이면 전체 연도)
@@ -340,6 +340,10 @@ const AppState = {
                     entry.history[prevYear] = entry.count;
                 }
                 entry.count = 0;
+                // 사번별 카운트(counts)도 함께 0으로 — 합계만 0으로 두면 다음 집계 때 작년 값이 되살아난다 (v1.7.109)
+                if (entry.counts && typeof entry.counts === 'object') {
+                    Object.keys(entry.counts).forEach(id => { entry.counts[id] = 0; });
+                }
             });
             this.directoryCountYear = currentYear;
             localStorage.setItem('club_directory_count_year', currentYear.toString());
@@ -347,91 +351,7 @@ const AppState = {
         }
     },
 
-    // 전사원 명부 일괄 등록: 기존에 등록된 이름은 건드리지 않고, 새 이름만 추가
-    // 동명이인은 ids 배열에 누적 보관 (사번 선택 드롭다운용)
-    bulkImportDirectory(list) {
-        let added = 0;
-        let updated = 0;
-        // JSON에 있는 이름 집합 (이름 변경 감지용)
-        const jsonNameSet = new Set(list.map(([n]) => n));
-
-        // 역방향 맵: 사번 → 현재 등록된 이름
-        const idToName = {};
-        Object.entries(this.directory).forEach(([n, val]) => {
-            const ids = (typeof val === 'object' && Array.isArray(val.ids))
-                ? val.ids.map(String)
-                : [String(typeof val === 'object' ? val.id : val)];
-            ids.forEach(id => { if (!idToName[id]) idToName[id] = n; });
-        });
-
-        list.forEach(([name, employeeId]) => {
-            if (!name || !employeeId) return;
-            const eid = String(employeeId);
-            const existingName = idToName[eid];
-
-            if (existingName && existingName !== name && !jsonNameSet.has(existingName)) {
-                // JSON에서 이름이 바뀐 경우 (예: "이진호(PS)" → "이진호")
-                // 구 항목에서 이 사번 제거
-                const oldEntry = this.directory[existingName];
-                if (oldEntry) {
-                    const oldIds = Array.isArray(oldEntry.ids) ? oldEntry.ids.map(String) : [String(oldEntry.id)];
-                    if (oldIds.length <= 1) {
-                        delete this.directory[existingName];
-                    } else {
-                        oldEntry.ids = oldIds.filter(i => i !== eid);
-                        if (String(oldEntry.id) === eid) oldEntry.id = oldEntry.ids[0];
-                    }
-                }
-                // 새 이름에 추가
-                const newEntry = this.directory[name];
-                if (!newEntry) {
-                    this.directory[name] = { id: eid, count: 0, ids: [eid] };
-                    added++;
-                } else if (typeof newEntry === 'object') {
-                    if (!newEntry.ids) newEntry.ids = [String(newEntry.id)];
-                    if (!newEntry.ids.includes(eid)) { newEntry.ids.push(eid); updated++; }
-                }
-                idToName[eid] = name;
-            } else {
-                const entry = this.directory[name];
-                if (entry === undefined) {
-                    if (idToName[eid]) return; // 이미 다른 이름으로 등록된 사번 — 건너뜀
-                    this.directory[name] = { id: eid, count: 0, ids: [eid] };
-                    idToName[eid] = name;
-                    added++;
-                } else if (typeof entry === 'object') {
-                    if (!entry.ids) entry.ids = [String(entry.id)];
-                    if (!entry.ids.includes(eid)) {
-                        entry.ids.push(eid);
-                        idToName[eid] = name;
-                        updated++;
-                    }
-                    if (entry.id !== eid && !/^\d{4}$/.test(String(entry.id))) {
-                        entry.id = eid;
-                    }
-                }
-            }
-        });
-        // 사후 정리: JSON에 없는 이름인데 모든 사번이 JSON에 등록돼 있으면 삭제
-        // (예: "이진호(PS)"가 로컬/Firebase에 남아있어도 로그인 시 자동 제거)
-        const jsonIdSet = new Set(list.map(([, id]) => String(id)));
-        let cleaned = 0;
-        Object.keys(this.directory).forEach(n => {
-            if (jsonNameSet.has(n)) return;
-            const e = this.directory[n];
-            const ids = (typeof e === 'object' && Array.isArray(e.ids))
-                ? e.ids.map(String)
-                : [String(typeof e === 'object' ? e.id : e)];
-            if (ids.every(id => jsonIdSet.has(id))) {
-                delete this.directory[n];
-                cleaned++;
-            }
-        });
-        if (added || updated || cleaned) this.save();
-        this.render();
-        this.updateDatalist();
-        return added;
-    },
+    // 전사원 명부 일괄 등록(bulkImportDirectory)은 js/directory.js 모듈이 담당한다 (v1.7.109 "추가 전용").
 
     // 검색어에 맞는 사원 목록 반환 (동명이인 포함 — 사번 선택 드롭다운용)
     getAllDirectoryMatches(query) {
@@ -5420,6 +5340,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // 변경이력 모달
     const CHANGELOG = [
+        { ver: '1.7.109', date: '2026.12.01', items: ['전사원 명부 보호 강화 — 정산 확정·이력 수정·삭제 때 공유 명부 전체를 통째로 덮어쓰던 예외 처리를 없애 명부가 지워질 위험 제거', '기본 명부 파일(employee_directory.json)에 새로 넣은 직원을 관리자 공유 명부에 자동 추가 (추가 전용 — 관리자가 지운 직원은 되살리지 않음)', '새해 첫 접속 시 사번별 참석 횟수까지 0으로 초기화'] },
         { ver: '1.7.108', date: '2026.12.01', items: ['관리자·다른 회원이 내 정산 이력을 수정·삭제한 뒤 내가 정산을 계속 입력하면 개인 이력이 수정 전 상태로 되살아나던 현상 수정 — 개인 이력 실시간 동기화 및 일반 저장 시 개인 이력 덮어쓰기 중단'] },
         { ver: '1.7.107', date: '2026.12.01', items: ['[전체 작업 로그]에서 당사자 추적이 필요 없는 [시스템 자동 동기화(PIN system)] 기록을 저장·표시 대상에서 제외해, 실제 사용자의 입력·추가·수정·삭제 내역만 선명하게 추적할 수 있도록 개선'] },
         { ver: '1.7.106', date: '2026.12.01', items: ['관리자 [클럽 관리] 목록에서 상단 제목줄(추가 배정·85k·시설 장비·관리)과 아래 행 버튼 열 너비·스크롤바 여백이 어긋나던 CSS 그리드 정렬을 일치시켜 수직 정렬 보정'] },

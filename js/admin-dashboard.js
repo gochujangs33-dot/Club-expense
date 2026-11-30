@@ -342,10 +342,9 @@ window.__installAdminDashboard = function (B) {
                         [`globalHistory/${id}`]: null,
                         [`deletedHistoryIds/${id}`]: true
                     };
+                    // 공유 명부는 사원별 count/counts 패치로만 저장한다 — 명부 전체 덮어쓰기 금지 (v1.7.109).
                     if (Object.keys(pendingAdminDirUpdates).length > 0) {
                         Object.assign(firebaseUpdates, pendingAdminDirUpdates);
-                    } else {
-                        firebaseUpdates['settlements/000000/directory'] = nextAdminDirectory;
                     }
                     if (creatorHistory) {
                         firebaseUpdates[`settlements/${entry.creatorPin}/settlementHistory`] = AppState.buildPersonalHistoryForSync(creatorHistory);
@@ -399,7 +398,7 @@ window.__installAdminDashboard = function (B) {
                     deletedCache[String(id)] = true;
                     B.cachedDeletedIds = deletedCache;
                     B.lastHistoryList = nextHistoryList;
-                    AppState.directory = nextAdminDirectory;
+                    if (nextAdminDirectory && Object.keys(nextAdminDirectory).length > 0) AppState.directory = nextAdminDirectory;
                     if (Array.isArray(AppState.clubHistory)) {
                         AppState.clubHistory = AppState.clubHistory.filter(h => h && String(h.id) !== String(id));
                     }

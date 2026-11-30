@@ -396,10 +396,10 @@ window.__installSettlementHistory = function (targetAppState) {
                     if (ownPersonalDirectory && this.currentPin) {
                         firebaseUpdates[`settlements/${this.currentPin}/directory`] = ownPersonalDirectory;
                     }
+                    // 공유 명부는 사원별 count/counts 패치로만 저장한다 — 명부 전체 덮어쓰기 금지 (v1.7.109).
+                    // 패치가 비었을 때 계산 결과로 통째 저장하면, 명부를 못 읽은 순간 공유 명부 전체가 지워질 수 있다.
                     if (Object.keys(pendingGlobalDirUpdates).length > 0) {
                         Object.assign(firebaseUpdates, pendingGlobalDirUpdates);
-                    } else if (nextGlobalDirectory) {
-                        firebaseUpdates['settlements/000000/directory'] = nextGlobalDirectory;
                     }
                     if (creatorHistory && creatorPin) {
                         firebaseUpdates[`settlements/${creatorPin}/settlementHistory`] = this.buildPersonalHistoryForSync(creatorHistory);
@@ -467,7 +467,7 @@ window.__installSettlementHistory = function (targetAppState) {
                 // 원격 저장이 끝난 뒤에만 로컬 캐시를 갱신한다.
                 if (clubIdx >= 0) this.clubHistory[clubIdx] = merged;
                 if (ownIdx >= 0) this.settlementHistory = nextSettlementHistory;
-                if (nextGlobalDirectory) this.directory = nextGlobalDirectory;
+                if (nextGlobalDirectory && Object.keys(nextGlobalDirectory).length > 0) this.directory = nextGlobalDirectory;
                 else if (ownPersonalDirectory) this.directory = ownPersonalDirectory;
                 if (club) {
                     if (persistedClub) {
@@ -778,10 +778,10 @@ window.__installSettlementHistory = function (targetAppState) {
                     const firebaseUpdates = {
                         [`globalHistory/${newHistoryItem.id}`]: newHistoryItem,
                     };
+                    // 공유 명부는 사원별 count/counts 패치로만 저장한다 — 명부 전체 덮어쓰기 금지 (v1.7.109).
+                    // 패치가 비었을 때 계산 결과로 통째 저장하면, 명부를 못 읽은 순간 공유 명부 전체가 지워질 수 있다.
                     if (Object.keys(pendingGlobalDirUpdates).length > 0) {
                         Object.assign(firebaseUpdates, pendingGlobalDirUpdates);
-                    } else if (nextGlobalDirectory) {
-                        firebaseUpdates['settlements/000000/directory'] = nextGlobalDirectory;
                     }
                     if (this.currentPin) {
                         const settlementPath = `settlements/${this.currentPin}`;
@@ -849,7 +849,8 @@ window.__installSettlementHistory = function (targetAppState) {
                 if (this.clubHistory.length > 0) this.clubHistory.unshift(newHistoryItem);
 
                 // 명부 누적 카운트는 전체 공유 정산 이력 기준으로 반영 (오프라인 시 개인 이력 폴백)
-                this.directory = nextGlobalDirectory || nextPersonalDirectory;
+                if (nextGlobalDirectory && Object.keys(nextGlobalDirectory).length > 0) this.directory = nextGlobalDirectory;
+                else if (nextPersonalDirectory && Object.keys(nextPersonalDirectory).length > 0) this.directory = nextPersonalDirectory;
 
                 // Update used budget (사용자가 수정한 자부담 기준 실제 지원금과 동일한 값 사용)
                 this.usedBudget = Math.max(0, this.usedBudget + newHistoryItem.finalSupportAmount);
