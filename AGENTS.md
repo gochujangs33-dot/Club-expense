@@ -104,7 +104,7 @@
 ## 2. 작업 워크플로 (매 변경 시 필수)
 
 ```
-1. 파일 수정 (app.js / index.html / style.css 등)
+1. 파일 수정 (app.js / js/*.js / index.html / css/*.css 등)
 2. node --check app.js   ← 문법 오류 확인
 3. 버전 상수 2곳을 함께 1 증가 (현재 값은 `sw.js`의 `APP_VERSION` 참조) — **아래 두 곳 모두 빠짐없이 bump**:
    - `sw.js` 의 `APP_VERSION`
@@ -224,7 +224,10 @@
     상태값(속성)은 `app.js`의 `AppState` 정의에 남는다. **반드시 `app.js` 바로 뒤, `js/directory.js` 앞에 로드** — 명부 모듈이 덮어쓰는 순서 유지.
   - `js/changelog-data.js`: 업데이트 내역 모달 데이터(`window.APP_CHANGELOG`) — `app.js`보다 먼저 로드 (v1.7.112)
   - `js/selfpay-splitter.js`: 자부담 정산기(인원별 분담·대납·룰렛) 전용 모듈 (v1.7.88~)
-  - 새 JS 파일 추가 시 `index.html` 스크립트 태그 + `sw.js` `ASSETS` 둘 다 등록할 것.
+  - **화면 스타일(v1.7.116)**: 예전 `style.css`를 `css/01-…` ~ `css/09-…` 9개 파일로 순서 그대로 분할 — 순서대로 이어 붙이면 예전 파일과 동일.
+    CSS는 뒤에 오는 규칙이 이기므로 **`index.html`의 01→09 로드 순서를 절대 바꾸지 말 것**. 새 규칙은 해당 화면 파일 끝에 추가.
+    (01 토글·감사로그 / 02 기본·레이아웃 / 03 설정·명부·클럽표 / 04 정산 화면 / 05 로그인·관리자·차트 / 06 라이트 테마 / 07 자부담 정산기 / 08 모달·팝업 / 09 모바일·와이드·기타)
+  - 새 JS·CSS 파일 추가 시 `index.html` 태그 + `sw.js` `ASSETS` 둘 다 등록할 것.
 
 ## 6. 참고 문서 목록
 
@@ -235,7 +238,7 @@
 - [`CODE_REVIEW.md`](CODE_REVIEW.md) — **매 작업 시작 전 필독**: v1.6.201 검증 결과, 재수정 금지 항목 상세, 승인된 백로그(사용자 명시 요청 시에만 착수)
 - [`ADMIN_DASHBOARD_UX_NOTES.md`](ADMIN_DASHBOARD_UX_NOTES.md) — 관리자 첫 화면 UX 진단과 적용한 개선 기록
 
-현재 버전: **v1.7.115** (`sw.js` `APP_VERSION`)
+현재 버전: **v1.7.116** (`sw.js` `APP_VERSION`)
 
 ---
 

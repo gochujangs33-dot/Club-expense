@@ -1,0 +1,310 @@
+/* css/06-light-theme.css — 전체 앱 라이트 테마 (v1.7.116 style.css에서 분리 · index.html 의 로드 순서 01→09 유지 필수) */
+/* ── 전체 앱 Light 테마 ──────────────────────────────────────────────
+   관리자에서 선택한 테마는 로그인·정산·명부·이력·모달까지 같은 기기에서 공통 적용된다. */
+html[data-app-theme="light"] {
+    color-scheme: light;
+    --bg-dark: #e7ecf3;
+    --bg-darker: #dfe6ef;
+    --card-bg: rgba(242, 245, 248, 0.94);
+    --card-border: rgba(72, 91, 128, 0.17);
+    --card-border-hover: rgba(105, 85, 210, 0.34);
+    --text-primary: #17243b;
+    --text-secondary: #53647e;
+    --text-muted: #65748a;
+    --shadow-premium: 0 10px 30px rgba(49, 69, 108, 0.12);
+    --warning-bg: rgba(220, 38, 38, 0.08);
+    --warning-border: rgba(220, 38, 38, 0.25);
+    --warning-text: #c9344b;
+}
+
+html[data-app-theme="light"] body {
+    background: linear-gradient(145deg, #edf1f6 0%, #e7ecf3 48%, #e1e8f1 100%);
+}
+
+html[data-app-theme="light"] .blur-circle { opacity: 0.1; }
+html[data-app-theme="light"] .card {
+    background: var(--card-bg);
+    border-color: var(--card-border);
+    box-shadow: var(--shadow-premium);
+}
+html[data-app-theme="light"] .card:hover { box-shadow: 0 14px 34px rgba(49, 69, 108, 0.15); }
+html[data-app-theme="light"] .settings-panel {
+    background: #ffffff;
+    border: 1px solid rgba(72, 91, 128, 0.22);
+    box-shadow: 0 4px 18px rgba(49, 69, 108, 0.08);
+}
+html[data-app-theme="light"] .settings-panel .settings-title {
+    color: #17243b;
+}
+html[data-app-theme="light"] .settings-panel label {
+    color: #17243b;
+    font-weight: 600;
+}
+html[data-app-theme="light"] .settings-panel .input-hint {
+    color: #53647e;
+}
+html[data-app-theme="light"] .settings-panel input[type="email"] {
+    background: #ffffff;
+    border: 1px solid rgba(72, 91, 128, 0.28);
+    color: #17243b;
+}
+html[data-app-theme="light"] .settings-panel input[type="email"]:focus {
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.15);
+}
+html[data-app-theme="light"] .settings-checkbox-label {
+    color: #17243b;
+}
+html[data-app-theme="light"] .card-header { border-bottom-color: rgba(72, 91, 128, 0.12); }
+html[data-app-theme="light"] .club-name-input {
+    border-bottom-color: rgba(72, 91, 128, 0.35);
+    color: #17243b;
+}
+html[data-app-theme="light"] select.club-name-input {
+    background: transparent !important;
+    background-image: none !important;
+    padding: 0.35rem 0.5rem !important;
+    color: #17243b !important;
+    text-align: center;
+    text-align-last: center;
+}
+html[data-app-theme="light"] .club-name-input::placeholder { color: rgba(72, 91, 128, 0.42); }
+
+html[data-app-theme="light"] input,
+html[data-app-theme="light"] select,
+html[data-app-theme="light"] textarea,
+html[data-app-theme="light"] .search-box,
+html[data-app-theme="light"] .register-form-container input {
+    background-color: #ffffff;
+    border-color: rgba(72, 91, 128, 0.22);
+    color: #17243b;
+}
+html[data-app-theme="light"] input:focus,
+html[data-app-theme="light"] select:focus,
+html[data-app-theme="light"] textarea:focus {
+    background-color: #ffffff;
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.18);
+}
+
+html[data-app-theme="light"] #feedback-message-input,
+html[data-app-theme="light"] #email-body-field,
+html[data-app-theme="light"] #result-total-self-pay-input {
+    background-color: #ffffff !important;
+    border-color: rgba(72, 91, 128, 0.24) !important;
+    color: #17243b !important;
+}
+html[data-app-theme="light"] #feedback-message-input::placeholder,
+html[data-app-theme="light"] #email-body-field::placeholder {
+    color: rgba(72, 91, 128, 0.52) !important;
+}
+html[data-app-theme="light"] select {
+    background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2353647e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e");
+    background-repeat: no-repeat !important;
+    background-position: right 1rem center !important;
+    background-size: 1rem !important;
+}
+html[data-app-theme="light"] select option { background: #f2f5f8; color: #17243b; }
+html[data-app-theme="light"] input:-webkit-autofill,
+html[data-app-theme="light"] input:-webkit-autofill:hover,
+html[data-app-theme="light"] input:-webkit-autofill:focus,
+html[data-app-theme="light"] input:-webkit-autofill:active {
+    -webkit-box-shadow: 0 0 0 9999px #e9eef4 inset !important;
+    -webkit-text-fill-color: #17243b !important;
+    caret-color: #17243b;
+}
+
+html[data-app-theme="light"] .btn-secondary,
+html[data-app-theme="light"] .pin-key,
+html[data-app-theme="light"] .settle-date-btn {
+    background: rgba(238, 242, 247, 0.92);
+    border-color: rgba(72, 91, 128, 0.18);
+    color: #263650;
+}
+html[data-app-theme="light"] .tab-btn {
+    background: rgba(238, 242, 247, 0.95);
+    border-color: rgba(72, 91, 128, 0.22);
+    color: #000000 !important;
+    font-weight: 700;
+}
+html[data-app-theme="light"] .tab-btn-accent {
+    background: linear-gradient(135deg, rgba(245, 158, 11, 0.15), rgba(239, 68, 68, 0.15));
+    border-color: rgba(245, 158, 11, 0.35);
+    color: #000000 !important;
+    font-weight: 700;
+}
+html[data-app-theme="light"] .btn-secondary:hover,
+html[data-app-theme="light"] .pin-key:hover,
+html[data-app-theme="light"] .settle-date-btn:hover { background: #f6f8fa; }
+html[data-app-theme="light"] .tab-btn:hover,
+html[data-app-theme="light"] .tab-btn-accent:hover {
+    background: #f1f5f9;
+    color: #000000 !important;
+}
+html[data-app-theme="light"] .tab-nav { border-bottom-color: rgba(72, 91, 128, 0.15); }
+html[data-app-theme="light"] .tab-btn.active {
+    color: #ffffff !important;
+    background: linear-gradient(135deg, #7164dc, #a255cf);
+}
+html[data-app-theme="light"] .tab-btn-accent.active {
+    color: #ffffff !important;
+    background: linear-gradient(135deg, #f59e0b, #ef4444);
+}
+
+html[data-app-theme="light"] .expense-row,
+html[data-app-theme="light"] .stat-card,
+html[data-app-theme="light"] .audit-log-item,
+html[data-app-theme="light"] .audit-log-summary-bar,
+html[data-app-theme="light"] .attendance-roster-person,
+html[data-app-theme="light"] .club-usage-summary-table tbody tr,
+html[data-app-theme="light"] .history-item,
+html[data-app-theme="light"] .directory-item {
+    background: rgba(237, 241, 246, 0.94);
+    border-color: rgba(72, 91, 128, 0.14);
+}
+html[data-app-theme="light"] .expense-row:hover { background: #f6f8fa; }
+html[data-app-theme="light"] .audit-log-item:hover,
+html[data-app-theme="light"] .audit-log-item:focus-visible,
+html[data-app-theme="light"] .audit-log-item.expanded {
+    background: #f6f8fa;
+    border-color: rgba(75, 112, 196, 0.34);
+}
+html[data-app-theme="light"] .audit-log-expanded-detail { background: rgba(235, 241, 252, 0.72); }
+html[data-app-theme="light"] .expense-category-badge,
+html[data-app-theme="light"] .card-toggle-track { background: rgba(72, 91, 128, 0.1); }
+html[data-app-theme="light"] .divider { background: rgba(72, 91, 128, 0.14); }
+html[data-app-theme="light"] .result-card {
+    background: var(--card-bg);
+    border-color: var(--card-border);
+}
+
+html[data-app-theme="light"] .modal { background-color: rgba(226, 234, 246, 0.9); }
+html[data-app-theme="light"] .modal-content-card,
+html[data-app-theme="light"] .attendance-roster-modal-card,
+html[data-app-theme="light"] .settlement-detail-modal-card {
+    background: #ffffff;
+    border-color: rgba(15, 23, 42, 0.14);
+}
+html[data-app-theme="light"] .attendance-roster-list {
+    background: #f8fafc;
+    border-color: rgba(148, 163, 184, 0.25);
+}
+html[data-app-theme="light"] .attendance-roster-person {
+    background: #ffffff;
+    border: 1px solid rgba(148, 163, 184, 0.24);
+    color: var(--text-primary);
+}
+.attendance-roster-close:focus:not(:focus-visible) {
+    outline: none;
+}
+
+.settlement-detail-modal-card {
+    width: min(760px, 94vw);
+    max-height: 88vh;
+    display: flex;
+    flex-direction: column;
+}
+.settlement-detail-modal-card .card-body {
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+}
+.settlement-detail-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem 0.9rem;
+    padding: 0.65rem 0.85rem;
+    border-radius: 10px;
+    background: rgba(148, 163, 184, 0.1);
+    font-size: 0.82rem;
+    color: var(--text-secondary);
+}
+.settlement-detail-meta span strong {
+    color: var(--text-primary);
+}
+.settlement-detail-section h3 {
+    margin: 0 0 0.45rem;
+    font-size: 0.86rem;
+    font-weight: 700;
+    color: var(--text-primary);
+}
+.settlement-detail-items {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+}
+.settlement-detail-item-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.55rem 0.75rem;
+    border-radius: 9px;
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    background: rgba(148, 163, 184, 0.05);
+    font-size: 0.83rem;
+}
+.settlement-detail-item-left {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    min-width: 0;
+}
+.settlement-detail-item-cat {
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: var(--color-primary);
+}
+.settlement-detail-item-right {
+    text-align: right;
+    white-space: nowrap;
+}
+.settlement-detail-item-right small {
+    display: block;
+    font-size: 0.73rem;
+    color: var(--text-muted);
+}
+.recent-settlement-new-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.08rem 0.38rem;
+    margin-left: 0.35rem;
+    border-radius: 999px;
+    font-size: 0.66rem;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    color: #ffffff;
+    background: linear-gradient(135deg, #ef4444, #f97316);
+    vertical-align: middle;
+}
+.club-usage-summary-table tbody tr.is-clickable-row {
+    cursor: pointer;
+}
+.club-usage-summary-table tbody tr.is-clickable-row:hover {
+    background: rgba(99, 102, 241, 0.08);
+}
+.club-history-export-excel-btn {
+    margin-left: auto;
+    padding: 0.28rem 0.65rem;
+    border-radius: 8px;
+    border: 1px solid rgba(16, 185, 129, 0.42);
+    background: rgba(16, 185, 129, 0.14);
+    color: #34d399;
+    font-size: 0.75rem;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: transform 0.15s ease, background 0.15s ease;
+}
+.club-history-export-excel-btn:hover {
+    background: rgba(16, 185, 129, 0.24);
+    transform: translateY(-1px);
+}
+html[data-app-theme="light"] .club-history-export-excel-btn,
+html[data-app-theme="light"] #history-export-excel-btn {
+    color: #047857 !important;
+    background: rgba(16, 185, 129, 0.12) !important;
+    border-color: rgba(5, 150, 105, 0.35) !important;
+}
+

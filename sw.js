@@ -6,13 +6,21 @@
  *   예) '1.0.0' → '1.1.0'
  *   그러면 앱에 자동으로 "업데이트 있음" 알림이 표시됩니다.
  */
-const APP_VERSION = '1.7.115';
+const APP_VERSION = '1.7.116';
 const CACHE_NAME = `club-expense-v${APP_VERSION}`;
 
 const ASSETS = [
   './',
   './index.html',
-  './style.css',
+  './css/01-toggles-audit-log.css',
+  './css/02-base-layout.css',
+  './css/03-settings-directory-tables.css',
+  './css/04-settlement.css',
+  './css/05-login-admin-charts.css',
+  './css/06-light-theme.css',
+  './css/07-selfpay-splitter.css',
+  './css/08-modals-popups.css',
+  './css/09-mobile-wide-extras.css',
   './js/calc-locked.js',
   './js/settlement-history.js',
   './js/ui-modals.js',

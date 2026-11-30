@@ -1,0 +1,698 @@
+/* css/02-base-layout.css — 초기화 · 색상 변수 · 배경 · 레이아웃 · 헤더 · 카드 · 입력 폼 · 버튼 (v1.7.116 style.css에서 분리 · index.html 의 로드 순서 01→09 유지 필수) */
+/* CSS Reset & Variable Definitions */
+html {
+    overflow-x: hidden;
+    width: 100%;
+}
+
+:root {
+    --bg-dark: hsl(224, 47%, 7%);
+    --bg-darker: hsl(224, 47%, 4%);
+    --card-bg: rgba(30, 41, 59, 0.5); /* Semi-transparent slate-800 */
+    --card-border: rgba(255, 255, 255, 0.08);
+    --card-border-hover: rgba(255, 255, 255, 0.16);
+    
+    --color-primary: hsl(252, 94%, 67%);
+    --color-primary-light: hsl(252, 94%, 75%);
+    --color-secondary: hsl(190, 95%, 68%);
+    --color-accent: hsl(282, 84%, 61%);
+    
+    --text-primary: hsl(210, 40%, 98%);
+    --text-secondary: hsl(215, 20%, 65%);
+    --text-muted: hsl(215, 16%, 61%);
+    
+    --warning-bg: rgba(239, 68, 68, 0.12);
+    --warning-border: rgba(239, 68, 68, 0.35);
+    --warning-text: hsl(0, 100%, 75%);
+    
+    --font-heading: 'Outfit', 'Inter', 'Malgun Gothic', '맑은 고딕', 'Segoe UI', sans-serif;
+    --font-body: 'Inter', 'Malgun Gothic', '맑은 고딕', 'Segoe UI', sans-serif;
+    
+    --shadow-premium: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+    --transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    /* 터치 시 기본 파란 하이라이트 제거 */
+    -webkit-tap-highlight-color: transparent;
+}
+
+img, video, canvas {
+    max-width: 100%;
+    height: auto;
+}
+
+body {
+    background-color: var(--bg-dark);
+    color: var(--text-primary);
+    font-family: var(--font-body);
+    font-synthesis: none;
+    line-height: 1.5;
+    min-height: 100vh;
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    position: relative;
+    overflow-x: hidden;
+    /* 노치/펀치홀/홈바 안전 영역 자동 대응 */
+    padding: calc(1.25rem + env(safe-area-inset-top))
+             calc(0.75rem + env(safe-area-inset-right))
+             calc(1.25rem + env(safe-area-inset-bottom))
+             calc(0.75rem + env(safe-area-inset-left));
+}
+
+/* 터치 조작 최적화 — 더블탭 확대 방지 */
+button, input, select, label, a {
+    touch-action: manipulation;
+}
+
+/* Background Glowing Orbs */
+.background-decor {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    top: 0;
+    left: 0;
+    z-index: -1;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.blur-circle {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(100px);
+    opacity: 0.2;
+}
+
+.circle-1 {
+    width: 400px;
+    height: 400px;
+    background: var(--color-primary);
+    top: -100px;
+    left: -100px;
+}
+
+.circle-2 {
+    width: 500px;
+    height: 500px;
+    background: var(--color-accent);
+    bottom: -150px;
+    right: -100px;
+}
+
+/* Layout Container */
+.app-container {
+    max-width: 1100px;
+    width: 100%;
+    min-width: 0;
+    margin: 0 auto;
+    z-index: 1;
+    box-sizing: border-box;
+    overflow-x: hidden;
+}
+
+@media (max-width: 480px) {
+    body {
+        padding: calc(0.75rem + env(safe-area-inset-top))
+                 calc(0.5rem + env(safe-area-inset-right))
+                 calc(0.75rem + env(safe-area-inset-bottom))
+                 calc(0.5rem + env(safe-area-inset-left));
+    }
+
+    .app-container {
+        width: 100%;
+        min-width: 0;
+        overflow-x: hidden;
+    }
+
+    /* 관리자 대시보드: 총 클럽비용/클럽명 입력란이 잘리지 않도록 세로 배치 */
+    #club-management-card .input-row,
+    #rules-management-card .settings-row {
+        flex-direction: column;
+        gap: 0.5rem;
+    }
+    #club-management-card .input-row > .input-group,
+    #rules-management-card .settings-row > .input-group {
+        flex: 1 1 auto;
+        width: 100%;
+    }
+
+    .card-amount-row {
+        gap: 0.5rem;
+    }
+    .card-amount-row > label {
+        width: 54px;
+        min-width: 54px;
+        font-size: 0.88rem;
+    }
+    .card-amount-input {
+        flex: 1 1 auto;
+        min-width: 100px;
+        width: auto;
+        max-width: none;
+    }
+    .receipt-action-group label.btn-secondary {
+        padding: 0.45rem 0.75rem;
+        font-size: 0.82rem;
+    }
+
+    /* 헤더 */
+    .logo-icon { font-size: 1.5rem; }
+    .app-header h1 { font-size: 1.6rem; }
+    .subtitle { font-size: 0.82rem; }
+    .app-header { margin-bottom: 1.25rem; }
+
+    /* 카드 */
+    .card {
+        padding: 0.9rem 0.85rem;
+        border-radius: 14px;
+        margin-bottom: 1rem;
+    }
+    .card-header { margin-bottom: 0.9rem; padding-bottom: 0.6rem; flex-wrap: wrap; gap: 0.5rem; }
+    .card-header h2 { font-size: 0.88rem; word-break: keep-all; overflow-wrap: break-word; }
+    .card-body { gap: 0.85rem; }
+    .layout-grid { gap: 0.85rem; }
+
+    /* 관리자 대시보드 통계 카드: 모바일에서 숫자 잘림 방지 */
+    .admin-stats-grid {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 0.6rem;
+    }
+    .stat-card { padding: 0.7rem 0.6rem; }
+    .stat-card .stat-label { font-size: 0.7rem; }
+    .stat-card .stat-val {
+        font-size: 1.05rem;
+        word-break: break-all;
+    }
+
+    /* 관리자 요청사항 리스트 버튼: 줄바꿈 방지 + 테마 통일 */
+    #feedback-list-open-btn {
+        padding: 0.35rem 0.7rem;
+        font-size: 0.72rem;
+        white-space: nowrap;
+        gap: 0.25rem;
+    }
+
+    /* 인풋 / 셀렉트 */
+    input, select {
+        padding: 0.6rem 0.75rem;
+        font-size: 0.82rem;
+        border-radius: 10px;
+    }
+    label { font-size: 0.8rem; }
+
+    /* 버튼 */
+    .btn-primary {
+        padding: 0.7rem 1rem;
+        font-size: 0.82rem;
+        border-radius: 10px;
+    }
+    .btn-secondary {
+        padding: 0.7rem 1rem;
+        font-size: 0.82rem;
+        border-radius: 10px;
+    }
+}
+
+/* App Header */
+.app-header {
+    text-align: center;
+    margin-bottom: 2.5rem;
+}
+
+.logo-area {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 0.5rem;
+}
+
+.logo-icon {
+    font-size: 2.2rem;
+}
+
+.app-header h1 {
+    font-family: var(--font-heading);
+    font-weight: 800;
+    font-size: 2.5rem;
+    background: linear-gradient(135deg, var(--text-primary) 30%, var(--color-secondary));
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    letter-spacing: -0.03em;
+}
+
+.subtitle {
+    color: var(--text-secondary);
+    font-size: 1rem;
+    font-weight: 400;
+}
+
+.club-name-wrapper {
+    margin: 0.5rem 0 0.25rem;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+
+.club-name-input {
+    background: transparent;
+    border: none;
+    border-bottom: 1.5px solid rgba(255, 255, 255, 0.25);
+    border-radius: 0;
+    color: var(--color-secondary);
+    font-family: var(--font-heading);
+    font-size: 1.15rem;
+    font-weight: 700;
+    text-align: center;
+    width: min(300px, 85vw);
+    padding: 0.35rem 1.6rem;
+    outline: none;
+    transition: border-color 0.25s ease;
+    letter-spacing: 0.02em;
+}
+
+.club-name-input::placeholder {
+    color: rgba(255, 255, 255, 0.25);
+    font-weight: 400;
+}
+
+.club-name-input:focus {
+    border-bottom-color: var(--color-secondary);
+    box-shadow: none;
+    background: transparent;
+}
+
+select.club-name-input {
+    cursor: pointer;
+    appearance: none;
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    background: transparent !important;
+    background-image: none !important;
+    padding: 0.35rem 0.5rem !important;
+    text-align: center;
+    text-align-last: center;
+}
+
+select.club-name-input option {
+    background: var(--bg-darker);
+    color: var(--text-primary);
+}
+
+.new-club-input-row {
+    display: flex;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+}
+
+.new-club-input-row input {
+    flex: 1;
+}
+
+.new-club-input-row .btn-secondary {
+    width: auto;
+    padding: 0.6rem 1rem;
+    white-space: nowrap;
+}
+
+/* Layout Grid */
+.layout-grid {
+    display: grid;
+    grid-template-columns: 1fr 1.2fr;
+    gap: 1.5rem;
+    width: 100%;
+    overflow-x: hidden;
+}
+
+.panel-left,
+.panel-right {
+    min-width: 0;
+    width: 100%;
+}
+
+/* Panel Right - 자연스러운 전체 스크롤 레이아웃 보장 (우측 패널 내부 잘림 방지) */
+@media (min-width: 869px) {
+    .panel-right {
+        position: static;
+        max-height: none;
+        overflow: visible;
+    }
+}
+
+
+@media (max-width: 868px) {
+    .layout-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+
+/* Card Component (Glassmorphism) */
+.card {
+    background: var(--card-bg);
+    border: 1px solid var(--card-border);
+    border-radius: 20px;
+    /* 카드 자체의 GPU 블러는 Windows 브라우저에서 자식 글자를 번져 보이게 할 수 있어 제거 */
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    padding: 1.5rem;
+    box-shadow: var(--shadow-premium);
+    transition: var(--transition-smooth);
+    margin-bottom: 1.5rem;
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+}
+
+.card:hover {
+    border-color: var(--card-border-hover);
+    box-shadow: 0 12px 40px 0 rgba(0, 0, 0, 0.45);
+}
+
+.card-header {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 1.25rem;
+    padding-bottom: 0.75rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    flex-wrap: wrap;
+    min-width: 0;
+}
+
+.card-icon {
+    font-size: 1.35rem;
+}
+
+#result-per-person-box.no-self-pay {
+    background: linear-gradient(135deg, rgba(34, 197, 94, 0.18), rgba(16, 185, 129, 0.12));
+    border-color: rgba(34, 197, 94, 0.5);
+    box-shadow: 0 0 14px rgba(34, 197, 94, 0.25);
+}
+
+#result-per-person-box.no-self-pay .summary-label {
+    color: #4ade80 !important;
+}
+
+#result-per-person-box.no-self-pay #result-per-person-self-pay {
+    background: linear-gradient(135deg, #22c55e, #10b981);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+
+.card-collapse-btn {
+    background: rgba(139, 92, 246, 0.15);
+    border: 1px solid rgba(139, 92, 246, 0.4);
+    color: var(--color-primary-light, #a78bfa);
+    font-size: 1.25rem;
+    cursor: pointer;
+    padding: 0.35rem;
+    border-radius: 8px;
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: var(--transition-smooth);
+}
+
+.card-collapse-btn:hover {
+    color: #fff;
+    background: var(--color-primary);
+}
+
+.card.collapsed .card-body {
+    display: none;
+}
+
+.card.collapsed .card-header {
+    margin-bottom: 0;
+    padding-bottom: 0;
+    border-bottom: none;
+}
+
+.card-collapse-btn {
+    transform: rotate(0deg);
+    transition: transform 0.25s ease, color 0.2s ease, background 0.2s ease;
+}
+
+.card.collapsed .card-collapse-btn {
+    transform: rotate(-90deg);
+}
+
+.card-header h2 {
+    font-family: var(--font-heading);
+    font-size: 1.05rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+/* Forms & Inputs */
+.card-body {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+}
+
+#expense-form {
+    display: flex;
+    flex-direction: column;
+    gap: 1.15rem;
+}
+
+.input-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    min-width: 0;
+}
+
+.input-row {
+    display: flex;
+    gap: 1rem;
+    flex-wrap: wrap;
+    align-items: flex-start;
+}
+
+#corp-amount-group,
+#personal-amount-group {
+    width: 100%;
+    flex: 1 1 100%;
+    margin-top: 0.5rem;
+    margin-bottom: 0.35rem;
+}
+
+.card-amount-row {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    width: 100%;
+    flex-wrap: nowrap;
+}
+
+.card-amount-row > label {
+    width: 62px;
+    min-width: 62px;
+    flex-shrink: 0;
+    margin: 0;
+    font-weight: 700;
+    font-size: 0.95rem;
+    color: var(--text-primary);
+}
+
+.card-amount-input {
+    flex: 0 1 210px;
+    width: 210px;
+    min-width: 130px;
+    max-width: 240px;
+}
+
+.receipt-action-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-shrink: 0;
+}
+
+.receipt-action-group label.btn-secondary {
+    margin: 0;
+    cursor: pointer;
+    font-size: 0.85rem;
+    padding: 0.52rem 1.05rem;
+    white-space: nowrap;
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.flex-2 { flex: 2; }
+.flex-3 { flex: 3; }
+
+label {
+    font-size: 0.85rem;
+    font-weight: 500;
+    color: var(--text-secondary);
+}
+
+input, select, textarea {
+    background: rgba(15, 23, 42, 0.6);
+    border: 1px solid var(--card-border);
+    color: var(--text-primary);
+    border-radius: 12px;
+    padding: 0.75rem 1rem;
+    font-size: 0.95rem;
+    font-family: var(--font-body);
+    outline: none;
+    transition: var(--transition-smooth);
+    width: 100%;
+    box-sizing: border-box;
+    min-width: 0;
+}
+
+input:focus, select:focus, textarea:focus {
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.25);
+    background: rgba(15, 23, 42, 0.85);
+}
+
+/* 브라우저 자동완성(autofill) 시 흰 배경 덮어쓰기 */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+input:-webkit-autofill:active {
+    -webkit-box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.92) inset !important;
+    -webkit-text-fill-color: hsl(210, 40%, 98%) !important;
+    caret-color: hsl(210, 40%, 98%);
+    transition: background-color 9999s ease-in-out 0s;
+}
+
+input::-webkit-outer-spin-button,
+input::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    appearance: none;
+    margin: 0;
+}
+input[type=number] {
+    -moz-appearance: textfield;
+    appearance: textfield;
+}
+
+/* Select element customization */
+select {
+    appearance: none;
+    background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e");
+    background-repeat: no-repeat;
+    background-position: right 1rem center;
+    background-size: 1rem;
+    padding-right: 2.5rem;
+}
+
+/* Buttons */
+.btn-primary {
+    background: linear-gradient(135deg, var(--color-primary), var(--color-accent));
+    border: none;
+    color: white;
+    font-weight: 600;
+    font-size: 1rem;
+    border-radius: 12px;
+    padding: 0.85rem 1.5rem;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    box-shadow: 0 4px 15px rgba(139, 92, 246, 0.4);
+    transition: var(--transition-smooth);
+}
+
+.btn-primary:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 20px rgba(139, 92, 246, 0.55);
+}
+
+.btn-primary:active {
+    transform: translateY(0) scale(0.97);
+    opacity: 0.88;
+}
+
+.btn-secondary {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid var(--card-border);
+    color: var(--text-primary);
+    font-weight: 600;
+    font-size: 1rem;
+    border-radius: 12px;
+    padding: 0.85rem 1.5rem;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: var(--transition-smooth);
+}
+
+.btn-secondary:hover {
+    background: rgba(255, 255, 255, 0.15);
+    border-color: var(--card-border-hover);
+}
+
+.btn-secondary:active {
+    transform: scale(0.97);
+    opacity: 0.85;
+}
+
+.form-actions {
+    display: flex;
+    gap: 0.75rem;
+    margin-top: 0.5rem;
+}
+
+.attendee-label-row {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.attendee-label-row label {
+    margin-bottom: 0;
+}
+
+.attendee-duplicate-hint {
+    color: #f87171;
+    font-size: 0.78rem;
+    font-weight: 700;
+    line-height: 1.25;
+}
+
+input[aria-invalid="true"] {
+    border-color: #ef4444 !important;
+    box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.18);
+}
+
+.btn-icon-only {
+    background: transparent;
+    border: none;
+    color: var(--text-secondary);
+    font-size: 1.25rem;
+    cursor: pointer;
+    padding: 0.35rem;
+    border-radius: 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: var(--transition-smooth);
+}
+
+.btn-icon-only:hover {
+    color: var(--color-secondary);
+    background: rgba(255, 255, 255, 0.05);
+}
+
