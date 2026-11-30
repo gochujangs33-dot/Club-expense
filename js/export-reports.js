@@ -2701,24 +2701,15 @@ window.__installExportReports = function (B) {
             return { wch: clamped };
         });
 
-        const wrapCols = [12, 13, 14];
         const rowMeta = [
             { hpt: 28 },
             { hpt: 8 },
-            { hpt: 26 }
+            { hpt: 25 }
         ];
-        for (let rIdx = 3; rIdx < 3 + rowsCount; rIdx++) {
-            let maxLines = 1;
-            for (const cIdx of wrapCols) {
-                const cellVal = aoa[rIdx] ? aoa[rIdx][cIdx] : '';
-                const w = calcExcelDisplayWidth(cellVal, false);
-                const usableW = Math.max(10, (cols[cIdx]?.wch || 30) - 2);
-                const lines = Math.max(1, Math.ceil(w / usableW));
-                if (lines > maxLines) maxLines = lines;
-            }
-            rowMeta.push({ hpt: Math.min(120, Math.max(22, maxLines * 15 + 7)) });
+        for (let i = 0; i < rowsCount; i++) {
+            rowMeta.push({ hpt: 25 });
         }
-        rowMeta.push({ hpt: 24 });
+        rowMeta.push({ hpt: 25 });
         return { cols, rowMeta };
     }
     window.buildClubHistoryByDateSheetMeta = buildClubHistoryByDateSheetMeta;
@@ -2876,8 +2867,8 @@ window.__installExportReports = function (B) {
     <xf numFmtId="164" fontId="5" fillId="8" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
     <xf numFmtId="164" fontId="6" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
     <xf numFmtId="164" fontId="6" fillId="4" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
-    <xf numFmtId="0" fontId="7" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
-    <xf numFmtId="0" fontId="7" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="7" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="7" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>
     <xf numFmtId="0" fontId="3" fillId="9" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
     <xf numFmtId="164" fontId="3" fillId="9" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
     <xf numFmtId="164" fontId="4" fillId="9" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
