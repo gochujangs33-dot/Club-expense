@@ -204,7 +204,7 @@
 
 ---
 
-- **부분 모듈 구조(v1.7.48~70)**: `index.html`이 `js/calc-locked.js` → `js/settlement-history.js` → `js/ui-modals.js` → `js/changelog-data.js` → `app.js` → `js/directory.js` → `js/regular-members.js` → `js/email-report.js` → `js/charts.js` →
+- **부분 모듈 구조(v1.7.48~70)**: `index.html`이 `js/calc-locked.js` → `js/settlement-history.js` → `js/ui-modals.js` → `js/changelog-data.js` → `app.js` → `js/state-audit.js` → `js/state-storage.js` → `js/state-clubs.js` → `js/state-entry.js` → `js/state-render.js` → `js/directory.js` → `js/regular-members.js` → `js/email-report.js` → `js/charts.js` →
   `js/excel-settlement.js` → `js/excel-images.js` → `js/report-yearend-ppt.js` → `js/report-interim.js` → `js/report-club-history-excel.js` → `js/export-reports.js` → `js/admin-clubs.js` → `js/admin-dashboard.js` → `js/admin-users-audit.js` → `js/auth-firebase.js` → `js/rules-manager.js` → `js/selfpay-splitter.js` 순서(`defer`)로 로드한다.
   - `js/calc-locked.js`: 정산 계산·검증(⛔ CALCULATION_LOCKED) / `js/settlement-history.js`: 정산 이력 유틸(`extractValidGlobalHistory`, `MediaStoragePolicy`) 및 수정·확정·중복체크(`window.__installSettlementHistory`) / `js/directory.js`: 전사원 명부(`settlements/000000/directory` 개별 키 단위 원자적 sync·병합) / `js/regular-members.js`: 클럽별 연도별 정회원 관리(`yearlyClubRegistry/{연도}/{clubId}/regularMembers`) / `js/email-report.js`: 이메일 보고서 생성·발송 및 파일 공유/다운로드(`window.__installEmailReport`) / `js/charts.js`: 대시보드 차트(`window.__ChartBridge`)
   - `js/excel-settlement.js`: ⛔ 정산서 셀 매핑 `AppState.generateExcelFile`·`setCellValue` (v1.7.113 분리, CALCULATION_LOCKED)
@@ -218,6 +218,10 @@
   - `js/ui-modals.js`: 공통 모달(`showConfirmModal`, `showAlertModal`, `showEditModal`, `showPrizeModal`), 규정 안내 모달, 전역 툴팁, 이미지 압축 유틸리티
   - `js/auth-firebase.js`: PIN 로그인·권한 전환(`setAdminMode`, `syncHeaderAdminButton`), 오프라인 전환, Firebase 부트스트랩(`loadFromFirebase`, `loadClubRegistry`, `loadGlobalSettings`)
   - `js/rules-manager.js`: 연도별 정산 구간·비율·한도 설정(`getRulesForYear`, `saveGlobalRules`, `updateRules`, `resetRules`, 직전 연도 자동 승계)
+  - `js/state-*.js` (v1.7.115): `app.js`의 `AppState` 메서드를 성격별로 분리해 `Object.assign(AppState, {...})`로 붙인다 — 메서드 본문은 그대로.
+    `state-audit`(권한·감사 로그) / `state-storage`(load·save·첨부 용량) / `state-clubs`(클럽·예산·`getClubUsedBudget`·`loadClubHistory`) /
+    `state-entry`(비용 항목·참석자·`addAttendee`·`clearClubData`) / `state-render`(`render`·`updateClubBudgetProgress`·`escapeHtml`).
+    상태값(속성)은 `app.js`의 `AppState` 정의에 남는다. **반드시 `app.js` 바로 뒤, `js/directory.js` 앞에 로드** — 명부 모듈이 덮어쓰는 순서 유지.
   - `js/changelog-data.js`: 업데이트 내역 모달 데이터(`window.APP_CHANGELOG`) — `app.js`보다 먼저 로드 (v1.7.112)
   - `js/selfpay-splitter.js`: 자부담 정산기(인원별 분담·대납·룰렛) 전용 모듈 (v1.7.88~)
   - 새 JS 파일 추가 시 `index.html` 스크립트 태그 + `sw.js` `ASSETS` 둘 다 등록할 것.
@@ -231,7 +235,7 @@
 - [`CODE_REVIEW.md`](CODE_REVIEW.md) — **매 작업 시작 전 필독**: v1.6.201 검증 결과, 재수정 금지 항목 상세, 승인된 백로그(사용자 명시 요청 시에만 착수)
 - [`ADMIN_DASHBOARD_UX_NOTES.md`](ADMIN_DASHBOARD_UX_NOTES.md) — 관리자 첫 화면 UX 진단과 적용한 개선 기록
 
-현재 버전: **v1.7.114** (`sw.js` `APP_VERSION`)
+현재 버전: **v1.7.115** (`sw.js` `APP_VERSION`)
 
 ---
 
