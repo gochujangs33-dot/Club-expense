@@ -114,7 +114,10 @@ calculateSelfPayPerPerson(cost, rules) {
   ```
 - 화면 표시:
   - 인당 자부담 비용(강조 표시) = `calcResult.perPersonSelfPay` (**변경 없음** — 계속 구간표 기반
-    "정책상 최소" 참고값)
+    "정책상 최소" 참고값). 앱의 "정산 구간 및 자부담 기준 안내"·엑셀 `K20`과 같은 값.
+  - 그 아래 작은 줄(v1.7.117) = 실제 1인 부담 `round(finalSelfPay ÷ memberCount)` — 총액 기준으로 구간표 값과
+    100원 이상 다를 때만 "실제 1인 부담 N원 (기준보다 M원 적음/많음)"으로 표시 (`updatePerPersonSelfPayDisplay`, app.js).
+    v1.7.116까지는 큰 숫자에 실제 값을 쓰고 실제 자부담이 0원이면 구간표 값을 써서 두 값이 한 칸에 섞여 있었다.
   - 자부담 비율 = `finalSelfPay / totalCost`
   - 최종 지원금 = `totalCost - finalSelfPay`
   - "총 자부담 금액" 입력란에 뜨는 초과/부족 안내 팝업(diff popup)은 **변경 없음** — 계속 구간표 기반

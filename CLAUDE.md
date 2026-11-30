@@ -88,6 +88,7 @@
    | 명부 사본 미저장 (`save`, js/directory.js) | 전사원 명부는 `settlements/000000/directory`만 기준 — `localStorage club_expense_directory`·`save()`의 `directory` 필드·개인 경로 미러 쓰기 재추가 금지 (작성자 `directory` 원자 저장 행은 별도 유지) | v1.7.110 | 공용 PC에 직원 명단 잔류, 저장마다 명부 전체 업로드 |
    | 저장 실패 처리 (`reportSaveFailure`, js/ui-modals.js) | Firebase·localStorage 쓰기 실패를 `.catch(() => {})`로 버리지 말고 `window.reportSaveFailure?.(...)`로 기록 (사용자 데이터는 안내, 내부 정리는 `notify:false`) | v1.7.110 | 저장 실패를 사용자가 모름 |
    | 관리자 이력 실시간 동기화 (`ensureGlobalHistorySync`) | `renderAdminDashboard` 2단계 직전 `globalHistory`·`deletedHistoryIds` 실시간 연결 유지(특정 콜백만 `off`), 로그아웃 시 `__releaseGlobalHistorySync`. 기존 `.once().then()` 처리 흐름은 그대로. 차트 탭이 열려 있을 때 `.then()`의 최종 `renderAllCharts`(진입 애니메이션)는 `requestAnimationFrame`으로 미뤄 탭 진입 rAF 렌더 **뒤에** 실행 | v1.7.110~111 | 탭 전환마다 전체 이력 재다운로드 / 캐시 즉시 응답으로 진입 애니메이션이 덮어써져 사라짐 |
+   | 정산 결과 "인당 자부담 비용" 표시 (`updatePerPersonSelfPayDisplay`) | 큰 숫자는 **항상 구간표 값**(`perPersonSelfPay`), 실제 1인 부담(`finalSelfPay ÷ 인원`)은 기준과 다를 때만 아래 작은 줄에 표시. 정산 화면 렌더와 총 자부담 직접 수정 두 경로 모두 이 함수만 사용 | v1.7.117 | 한 칸에 실제 값·기준 값이 섞여 표시 (실제 0원인데 기준 값 표시 등) |
 
    - 위 항목 중 하나라도 되돌리거나 "리팩토링"하면 대응하는 버그가 즉시 재발함.
    - 구조 변경이 꼭 필요한 경우 먼저 사용자에게 위 표를 보여주고 명시적 승인을 받아야 함.
@@ -238,7 +239,7 @@
 - [`CODE_REVIEW.md`](CODE_REVIEW.md) — **매 작업 시작 전 필독**: v1.6.201 검증 결과, 재수정 금지 항목 상세, 승인된 백로그(사용자 명시 요청 시에만 착수)
 - [`ADMIN_DASHBOARD_UX_NOTES.md`](ADMIN_DASHBOARD_UX_NOTES.md) — 관리자 첫 화면 UX 진단과 적용한 개선 기록
 
-현재 버전: **v1.7.116** (`sw.js` `APP_VERSION`)
+현재 버전: **v1.7.117** (`sw.js` `APP_VERSION`)
 
 ---
 

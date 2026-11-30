@@ -1,7 +1,7 @@
 /**
  * Club Expense Settlement App - Main JavaScript Logic
  */
-const APP_VERSION      = '1.7.116';
+const APP_VERSION      = '1.7.117';
 const APP_VERSION_DATE = '2026.12.01';
 
 // 전역 조회 연도 상태 (기본값: 현재 연도, 'ALL'이면 전체 연도)
@@ -19,6 +19,33 @@ function updatePerPersonSelfPayIcon(perPersonSelfPay) {
     } else {
         iconEl.textContent = '😊';
         boxEl.classList.add('no-self-pay');
+    }
+}
+
+// 정산 결과 "인당 자부담 비용" 표시 (v1.7.117)
+// - 큰 숫자: 항상 구간표 기준 값(calcResult.perPersonSelfPay) — 앱의 "정산 구간 및 자부담 기준 안내"·엑셀 K20과 같은 값
+// - 아래 작은 줄: 실제 개인카드 부담(총 실제 자부담 ÷ 인원)이 기준과 다를 때만 "실제 1인 부담 … (기준보다 …원 적음/많음)" 표시
+// 예) 3명·행사비 250,000원·개인카드 50,000원 → 큰 숫자 21,333원, 작은 줄 "실제 1인 부담 16,667원 (기준보다 4,666원 적음)"
+// (예전에는 큰 숫자에 실제 값을 쓰고, 실제 자부담이 0원이면 기준 값을 써서 두 종류 값이 한 칸에 섞였다)
+function updatePerPersonSelfPayDisplay(calcResult, actualTotalSelfPay, memberCount) {
+    const policyPerPerson = Math.round(calcResult.perPersonSelfPay || 0);
+    const valueEl = document.getElementById('result-per-person-self-pay');
+    if (valueEl) valueEl.textContent = SettlementCalculator.formatCurrency(policyPerPerson);
+    updatePerPersonSelfPayIcon(policyPerPerson);
+
+    const noteEl = document.getElementById('result-per-person-policy-note');
+    if (!noteEl) return;
+    const actualTotal = Math.round(actualTotalSelfPay || 0);
+    const policyTotal = Math.round(calcResult.totalSelfPay || 0);
+    if (memberCount > 0 && Math.abs(actualTotal - policyTotal) >= 100) {
+        const actualPerPerson = Math.round(actualTotal / memberCount);
+        const diff = actualPerPerson - policyPerPerson;
+        const diffText = diff === 0 ? '기준과 같음'
+            : `기준보다 ${SettlementCalculator.formatCurrency(Math.abs(diff))} ${diff < 0 ? '적음' : '많음'}`;
+        noteEl.textContent = `실제 1인 부담 ${SettlementCalculator.formatCurrency(actualPerPerson)} (${diffText})`;
+        noteEl.classList.remove('hidden');
+    } else {
+        noteEl.classList.add('hidden');
     }
 }
 
@@ -2579,30 +2606,14 @@ document.addEventListener('DOMContentLoaded', () => {
         AppState.lastCalculatedSelfPay = newValue;
         AppState.selfPayManuallyOverridden = true;
 
-        // 실제 인당 자부담 비용: 수정한 총 자부담(newValue) ÷ 참석자 수 (계산식_명세서.md 5번 명세 준수)
+        // 인당 자부담 비용: 큰 숫자는 구간표 기준, 수정한 실제 1인 부담은 다를 때만 아래 줄에 표시 (v1.7.117)
         const calcResult = SettlementCalculator.calculate(
             AppState.memberCount,
             AppState.expenseItems,
             AppState.previousPrizeTotal,
             AppState.rules
         );
-        const actualPerPerson = (AppState.memberCount > 0 && newValue > 0)
-            ? Math.round(newValue / AppState.memberCount)
-            : calcResult.perPersonSelfPay;
-
-        document.getElementById('result-per-person-self-pay').textContent = SettlementCalculator.formatCurrency(actualPerPerson);
-        updatePerPersonSelfPayIcon(actualPerPerson);
-
-        const policyNoteEl = document.getElementById('result-per-person-policy-note');
-        if (policyNoteEl) {
-            const minSelfPayTotal = Math.round(calcResult.totalSelfPay);
-            if (AppState.memberCount > 0 && newValue > 0 && Math.abs(newValue - minSelfPayTotal) >= 100) {
-                policyNoteEl.textContent = `(사규 최소 기준: ${SettlementCalculator.formatCurrency(Math.round(calcResult.perPersonSelfPay))})`;
-                policyNoteEl.classList.remove('hidden');
-            } else {
-                policyNoteEl.classList.add('hidden');
-            }
-        }
+        updatePerPersonSelfPayDisplay(calcResult, newValue, AppState.memberCount);
 
         const totalCost = AppState.expenseItems.reduce((sum, item) => sum + item.amount, 0);
         const ratio = totalCost > 0 ? newValue / totalCost : 0;

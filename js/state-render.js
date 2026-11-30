@@ -44,25 +44,8 @@ Object.assign(AppState, {
             if (!this.selfPayManuallyOverridden) this.lastCalculatedSelfPay = finalSelfPay;
         }
 
-        // 실제 인당 자부담 비용: 실제 총 자부담(finalSelfPay) ÷ 참석자 수 (계산식_명세서.md 5번 명세 준수)
-        const actualPerPersonSelfPay = (this.memberCount > 0 && finalSelfPay > 0)
-            ? Math.round(finalSelfPay / this.memberCount)
-            : result.perPersonSelfPay;
-
-        document.getElementById('result-per-person-self-pay').textContent = SettlementCalculator.formatCurrency(actualPerPersonSelfPay);
-        updatePerPersonSelfPayIcon(actualPerPersonSelfPay);
-
-        // 사규 최소 기준값과의 차이가 있는 경우 보조 안내 라벨 표시
-        const policyNoteEl = document.getElementById('result-per-person-policy-note');
-        if (policyNoteEl) {
-            const minSelfPayTotal = Math.round(result.totalSelfPay);
-            if (this.memberCount > 0 && finalSelfPay > 0 && Math.abs(finalSelfPay - minSelfPayTotal) >= 100) {
-                policyNoteEl.textContent = `(사규 최소 기준: ${SettlementCalculator.formatCurrency(Math.round(result.perPersonSelfPay))})`;
-                policyNoteEl.classList.remove('hidden');
-            } else {
-                policyNoteEl.classList.add('hidden');
-            }
-        }
+        // 인당 자부담 비용: 큰 숫자는 구간표 기준, 실제 1인 부담은 다를 때만 아래 줄에 표시 (v1.7.117)
+        updatePerPersonSelfPayDisplay(result, finalSelfPay, this.memberCount);
         document.getElementById('result-self-pay-ratio').textContent = `${(result.totalCost > 0 ? (finalSelfPay / result.totalCost * 100) : 0).toFixed(1)}%`;
         document.getElementById('result-total-cost').textContent = SettlementCalculator.formatCurrency(result.totalCost);
         document.getElementById('result-event-cost').textContent = SettlementCalculator.formatCurrency(result.eventCost);
