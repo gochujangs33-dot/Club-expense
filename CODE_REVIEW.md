@@ -10,7 +10,7 @@
 
 ## 1. v1.6.201에서 수정 완료 — 재수정·롤백 금지 ⛔
 
-| # | 위치 (app.js) | 수정 내용 | 되돌리면 재발하는 버그 |
+| # | 위치 (작성 당시 app.js — 현재는 일부가 `js/*.js` 모듈로 분리됨) | 수정 내용 | 되돌리면 재발하는 버그 |
 |---|---|---|---|
 | 1 | `renderClubManagement` — `if (needsUpdate && firebaseDb && historyLoaded)` | `historyLoaded` 플래그: globalHistory **최초 로드 완료 후에만** prizeUsed/usedBudget Firebase 쓰기 허용 | 이력 로드 전 빈 리스트 기준 **0원이 공유 clubRegistry를 덮어씀** → 전 접속자 잔여예산 오표시 ("잔여 예산 가끔 안 보임"의 근본 원인) |
 | 2 | `renderAdminDashboard` globalHistory `.then()` — `updateChartsBudgetStats(historyList)` 호출 | 이력 도착 시 차트 예산 통계 타일 갱신 | 로그인 후 차트 탭 첫 진입 시 사용예산/정산건수 **0원 고정** |
@@ -28,7 +28,7 @@
 
 | 항목 | 확인 근거 |
 |---|---|
-| 계산 로직 무접촉 | `CALCULATION_LOCKED` 영역은 app.js 90~223행뿐 — 이번 작업분 diff와 겹치지 않음 |
+| 계산 로직 무접촉 | `CALCULATION_LOCKED` 영역은 (작성 당시) app.js 90~223행뿐 — v1.7.48부터 `js/calc-locked.js` — 이번 작업분 diff와 겹치지 않음 |
 | `.off('value')` 광역 해제 부작용 없음 | `ref('clubRegistry')`에 value 리스너를 등록하는 곳은 `loadClubRegistry` 1곳뿐 |
 | 사번 타입 일관성 | `_buildIdToName`·`_countAttendeesByEmpId` 모두 `String()` 변환 후 비교 |
 | `recalculateDirectoryCountsFromGlobal`의 `this.render()` | `AppState.isLoggedIn`(228행)·`AppState.render`(1410행) 실존 확인 — 무한루프 없음 |

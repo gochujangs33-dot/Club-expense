@@ -8,3 +8,14 @@ _test_*.js
 .obsidian/
 docs/
 scratch/
+
+# 안드로이드 빌드 결과물·서명 정보 (웹 전용 배포 — 저장소에 올리지 않음, v1.7.109 정리)
+.gradle/
+app/build/
+build/
+*.apk
+*.aab
+*.jks
+*.keystore
+keystore.properties
+local.properties

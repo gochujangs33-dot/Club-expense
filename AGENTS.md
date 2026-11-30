@@ -7,13 +7,14 @@
 
 ## 0. 데이터 원칙 (최우선 — 어떤 작업에도 예외 없음)
 
-**모든 메인 데이터의 기준은 관리자(PIN: 000000) 설정값이다.**
+**모든 메인 데이터의 기준은 관리자 권한 보유자가 설정한 공유 데이터다.**
+(관리자 전용 PIN `000000` 로그인은 v1.7.1에서 폐지됨 — `settlements/000000/directory` 같은 공유 경로 이름에만 남아 있다.)
 
 - 총 금액, 누적금액, 상품비 금액, 잔여 예산, 정산 구간·비율, 클럽명, 회원 관리, 전사원 명부 —
   이 모든 항목은 관리자가 설정한 Firebase 공유 경로 기준으로 유저 화면에 표시된다.
 - 유저 개인 Firebase(`settlements/{PIN}`) 또는 localStorage에 위 항목을 저장하거나 읽는 코드는
   **절대 추가하지 않는다.** 기존에 그런 코드가 있다면 발견 즉시 제거한다.
-- 관리자 기준 Firebase 경로: `globalSettings/rules`, `clubRegistry/`, `globalHistory/`, `deletedHistoryIds/`
+- 관리자 기준 Firebase 경로: `globalSettings/rules`, `clubRegistry/`, `yearlyClubRegistry/`, `clubTotalBudget`, `globalHistory/`, `deletedHistoryIds/`, `settlements/000000/directory`(공유 전사원 명부), `directoryImportedIds/`(기본 명부 파일 반영 기록)
 - 참고 문서: [`APP_SPEC.md`](APP_SPEC.md) — 항목별 계산방법·경우의수·팝업 문구 전체 명세
 
 ---
@@ -35,12 +36,12 @@
    - 기준 문서: [`CALCULATION_SPEC.md`](CALCULATION_SPEC.md), [`계산식_명세서.md`](계산식_명세서.md)
    - **코드에서 `// ⛔ CALCULATION_LOCKED` ~ `// ⛔ CALCULATION_LOCKED END` 사이의 모든 코드는**
      **사용자의 명시적 서면 요청 없이는 1행도 수정·삭제·재작성 불가**.
-   - 보호 대상 함수 목록 (app.js):
-     - `SettlementValidator._selfPay` — 4구간 자부담 독립 재계산
-     - `SettlementValidator.validate` — 계산 결과 교차 검증
-     - `SettlementCalculator.calculate` — 핵심 정산 계산
-     - `SettlementCalculator.calculateSelfPayPerPerson` — 인당 자부담 4구간
-     - `generateExcelFile` 내 `setCellValue` 셀 매핑(K4~K30, L12~L25 등)
+   - 보호 대상 함수 목록:
+     - (`js/calc-locked.js`) `SettlementValidator._selfPay` — 4구간 자부담 독립 재계산
+     - (`js/calc-locked.js`) `SettlementValidator.validate` — 계산 결과 교차 검증
+     - (`js/calc-locked.js`) `SettlementCalculator.calculate` — 핵심 정산 계산
+     - (`js/calc-locked.js`) `SettlementCalculator.calculateSelfPayPerPerson` — 인당 자부담 4구간
+     - (`js/export-reports.js`) `generateExcelFile` 내 `setCellValue` 셀 매핑(K4~K30, L12~L25 등) — 잠금 마커는 없지만 동일하게 보호
    - `SettlementValidator`가 검증 실패(`_validation.valid === false`)를 반환하면
      **커밋 전에 반드시 원인을 찾아 수정**해야 하며, 경고를 무시하고 배포하지 않음.
    - 템플릿 셀 좌표가 바뀌는 경우에도 계산식 자체는 그대로 두고 `setCellValue` 의 ref만 수정.
@@ -53,7 +54,7 @@
      카운트 초기화 사고를 일으켜 **전면 롤백(v1.6.74)** 됨. 유사한 "공유/병합" 기능은 다시 시도하기 전
      반드시 사용자와 설계를 재확인할 것.
    - 사용자가 회귀(데이터 초기화 등)를 보고하면 **추가 패치보다 즉시 직전 안정 버전으로 롤백**을 우선.
-6. **버그 수정 코드 — 재수정·롤백 금지** ⛔ (아래 4개 항목은 각각 재발 버그를 잡은 fix임)
+6. **버그 수정 코드 — 재수정·롤백 금지** ⛔ (아래 표의 각 항목은 재발 버그를 잡은 fix임)
 
    | 함수 / 위치 | 핵심 불변량 | 수정 버전 | 재수정 시 재발하는 버그 |
    |---|---|---|---|
@@ -73,6 +74,13 @@
    | 대시보드 차트 클럽 색상 | 클럽 막대/라벨 색은 반드시 `getClubColorMap()`/`clubColorFor()`를 거쳐서 배정 — 차트 자체의 로컬 `palette[idx % ...]` (그 차트만의 정렬/필터 순서 기준 인덱스) 되돌리기 금지 | v1.6.226 | 같은 클럽인데 차트마다 색이 달라져 한눈에 매칭 안 되는 문제 재발 |
    | `_calcCorpForItem` 시설비 계산 | 시설·장비는 **항상 인당 `rules.facilityLimit`(기본 85,000원) × 참석 인원수** flat 한도만 적용 — 행사비 4구간 공식과 절대 풀링/합산하지 말 것(v1.6.228~229에 풀링 시도했다가 v1.6.232에서 "시설비는 인원수와 무관한 정액 비용"이라는 결론으로 최종 롤백됨). 한도는 정산 1건 전체 기준 — 같은 세션의 다른 시설비 항목 법인카드와 **합산**해 잔여분만 제안/허용하고, 수동 입력 초과는 제출 시 차단(⓪-2 검증) | v1.6.232~233 | 시설비가 인당 구간표에 잘못 얽히거나, 항목을 쪼개면 한도를 우회할 수 있게 됨 |
    | `clearClubData` / `resetSettlementSession` | `previousPrizeTotal`은 **0으로 하드리셋 금지** — 반드시 `clubRegistry[clubId].prizeUsed`로 복원 (`finalizeSettlement`와 동일 방식) | v1.6.233 | 클럽 전환/정산 초기화 직후 상품비 연 50만원 한도 검증이 "누적 0원" 기준으로 계산돼 한도 초과 등록이 통과됨 |
+   | `finalizeSettlement` / `updateHistoryEntry` Firebase 쓰기 | 공유 이력·개인 이력·누적액은 **루트 다중 경로 update + 서버 증분**으로 원자 저장하고, 성공 전 세션 초기화 금지. 오류는 호출부까지 다시 throw | v1.6.239 | 저장 실패인데 성공 표시·입력 초기화 / 동시 정산 누적액 덮어쓰기 |
+   | 이력 참석자 수정·삭제 / `buildDirectoryCountsForHistory` | 누적 횟수는 남은 현재 연도 이력 전체를 **사번 기준으로 재집계**하고 관리자·작성자 `directory`를 이력과 함께 원자 저장. 단순 `count - 1` 금지 | v1.6.240 | `counts[사번]`은 그대로라 화면 누적 횟수가 수정·삭제 전 값으로 남는 문제 |
+   | 정산 이력 행사 사진 | 신규·수정 이력에 `eventPhotos`를 저장하고 `downloadHistoryExcel`에서 이력 사진으로 교체 후 기존 세션 사진을 `finally`에서 복원 | v1.6.240 | 과거 엑셀에 사진 누락 또는 현재 작성 중인 다른 정산 사진 혼입 |
+   | 정산 이력 첨부 보관 | v1.6.242 이후 확정 이력의 사진·영수증 원본은 `globalHistory`에만 보관하고 개인 이력에는 `mediaStoredInGlobal` 표식과 메타데이터만 저장. 과거 이력은 보존 기한 전까지 원본 제거 금지 | v1.6.242 | 개인 이력 중복으로 Firebase 용량 급증 또는 과거 첨부 조기 유실 |
+   | 현재 참석자 중복 차단 | `addAttendee`에서 이름과 무관하게 사번(`employeeId`) 중복을 검사하고, 수정 중인 본인만 예외로 둔다. 화면 입력 검사만으로 대체 금지 | v1.6.243 | 다른 호출 경로 또는 이름 오타로 동일 사번이 여러 명 등록되어 참석자 수·누적 횟수 왜곡 |
+   | 참석자 중복 안내 UI | 동일 사번 차단 시 브라우저 `alert()`를 사용하지 말고 `#attendee-duplicate-hint`와 두 입력칸의 `aria-invalid`로 안내. 이름·사번 입력 또는 수정 취소 시 반드시 초기화 | v1.6.244 | 기본 브라우저 알림이 화면을 가리고 사용자 경험 저하 또는 이전 경고가 계속 남음 |
+   | 관리자 이력 정렬 / 연간 예산 차트 | 이력은 `settlementDate` 최신순(`id`는 동률 보조), 연간 예산 사용액은 `priorUsed + 올해 finalSupportAmount`만 사용 | v1.6.241 | 늦게 등록한 과거 정산이 위로 노출 / 전년도 지출이 현재 연간 예산에 중복 합산 |
    | 개인 이력 동기화 (`_bindPersonalHistoryListener` / `save`) | `settlements/{PIN}/settlementHistory`는 로그인 중 실시간 리스너로 갱신하고, `save()`는 `.update()`로 세션 필드만 쓰며 `settlementHistory`를 포함하지 않는다. `.set()` 복귀·이력 포함 금지 | v1.7.108 | 다른 회원·관리자가 수정·삭제한 이력이 작성자의 다음 저장/정산 확정 때 되살아남 |
    | 공유 명부 저장 (`settlements/000000/directory`) | 정산 확정·이력 수정·삭제 시 사원별 `count`/`counts` 패치로만 저장. 패치가 비었을 때 명부 전체를 계산 결과로 덮어쓰는 폴백 금지 | v1.7.109 | 명부를 못 읽은 순간 빈 명부로 덮어써 전 직원이 사라짐 |
    | `bulkImportDirectory` (js/directory.js) | 기본 명부 파일 → 공유 명부는 **추가 전용**. 공유 명부 수신(`_directorySharedLoaded`) 후에만 쓰고, `directoryImportedIds`에 기록된 사번은 다시 추가하지 않으며, 삭제·이름 변경은 하지 않음 | v1.7.109 | 관리자가 삭제한 퇴사자가 매 로그인마다 되살아나거나 직접 등록한 직원이 지워짐 |
@@ -94,7 +102,7 @@
 ```
 1. 파일 수정 (app.js / index.html / style.css 등)
 2. node --check app.js   ← 문법 오류 확인
-3. 버전 상수 2곳을 함께 1 증가 (현재 1.7.63) — **아래 두 곳 모두 빠짐없이 bump**:
+3. 버전 상수 2곳을 함께 1 증가 (현재 값은 `sw.js`의 `APP_VERSION` 참조) — **아래 두 곳 모두 빠짐없이 bump**:
    - `sw.js` 의 `APP_VERSION`
    - `app.js` 최상단의 `APP_VERSION`/`APP_VERSION_DATE` (로그인 화면 버전 라벨의 즉시 표시값 +
      "업데이트 내역" 모달이 이 값을 기준으로 그룹핑함 — v1.6.187~223 구간에서 이 상수만 37개
@@ -159,30 +167,41 @@
 
 ## 5. 주요 UI/기능 구조 (최근 추가/변경된 핵심 영역)
 
-- **차트 탭**: 월별 추이 / 클럽별 예산 소진율 / 카테고리 비중 / 클럽별 정산 횟수 /
-  클럽별 참석 인원 중복 제외(v1.6.234) / 최근 정산 알림(v1.6.275 참석 인원·명단 통합) / 자부담 추이 — 전부 `maintainAspectRatio:false` +
+- **차트 탭**: 월별 추이(v1.6.254 세로축·합계 한국 원화 단위 표기) / 클럽별 예산 소진율 / 카테고리 비중 / 클럽별 정산 횟수(v1.6.252 클릭 시 올해 클럽 사용 내역) /
+  클럽별 참석 인원 중복 제외(v1.6.234, v1.6.251 호버 명단·클릭 명단복사) / 최근 정산 알림(v1.6.275 참석 인원·명단 통합) / 자부담 추이 — 전부 `maintainAspectRatio:false` +
   `.chart-canvas-wrap` (320px / 모바일 260px). 클럽 필터(`selectedOverallClubs`) 공통 적용.
 - **차트 클럽 색상 통일(v1.6.226)**: 클럽 단위 막대를 그리는 모든 차트는 전부
   `getClubColorMap()`(전체 클럽 레지스트리를 이름순 고정 정렬해 만든 클럽명→색 매핑)을 통해 막대색을
   정함 — 같은 클럽은 항상 같은 색. 예산 소진율 차트는 막대색 대신 소진율 % 숫자 글씨색을
   `getUsageRiskColor()`(안전 초록/주의 노랑 80%↑/초과 빨강 100%↑)로 표시.
-- **클럽별 참석 인원(중복 제외) 차트(v1.6.234)**: 고유 인원 판정은 사번(`employeeId`) 우선 — 동명이인은
-  사번이 다르면 서로 다른 사람. 사번 없는 참석자만 이름 폴백. 올해(현재 연도) 이력만 집계, 많은 순 정렬.
-- **전체 작업 로그(v1.6.276)**: 로그인·접속 이력은 제외하고 실제 자료의 입력·추가·수정·업데이트·삭제만 기록한다.
-  PC는 전체 화면 목록, 모바일은 간략 목록으로 표시하며 항목 클릭 시 연월일·시분초·작업자·대상·변경값 상세를 펼친다.
+- **클럽별 참석 인원(중복 제외) 차트(v1.6.234, v1.6.251)**: 고유 인원 판정은 사번(`employeeId`) 우선 — 동명이인은
+  사번이 다르면 서로 다른 사람. 사번 없는 참석자만 이름 폴백. 올해(현재 연도) 이력만 집계, 많은 순 정렬. 호버로 이름·사번을 보고, 막대 클릭 시 고유 참석자 명단을 확인·복사.
+- **자부담 / 회사지원금 추이(v1.6.252)**: 선택된 차트 필터 범위의 총 회사 지원금·총 자부담 비용을 카드 상단에 표시.
+- **전체 작업 로그(v1.6.276)**: 로그인·접속 자체는 저장·표시하지 않고 실제 자료 입력·추가·수정·업데이트·삭제만 기록한다. PC는 전체 화면, 모바일은 간략 목록이며 항목 클릭 시 작업자·연월일 시분초·대상·변경값 상세를 펼친다.
+- **클럽별 정산 횟수(v1.6.253)**: 막대 클릭 시 해당 클럽의 올해 행사별 비용·지원금·자부담·총 비용과 관리자 기준 클럽 총 예산·현재 잔여 예산 요약 팝업을 표시.
 - **클럽별 정산이력 탭** (관리자):
-  - "클럽 선택" 드롭다운 (전체 클럽=월별 그룹, 특정 클럽=목록)
-  - "정산인 선택" 드롭다운: 선택된 클럽 기준 정산인이 **2명 이상일 때만 표시**, 1명이면 자동 숨김 (v1.6.75)
+  - 클럽 선택 드롭다운 없이, 등록된 모든 클럽의 예산·잔여 예산·행사별 비용 표를 즉시 표시 (v1.6.260)
+  - "정산인 선택" 드롭다운: 전체 이력 기준 정산인이 **2명 이상일 때만 표시**, 1명이면 자동 숨김
+  - 마지막 확인 이후 새 정산은 해당 클럽에 `신규 등록 N건`으로 표시
+  - 행사별 참석 인원 숫자를 누르면 이름·사번 명단을 확인·복사 가능
+  - 행사 날짜를 누르면 해당 정산 이력 수정 화면으로 바로 이동하며, 총 상품비 사용액도 함께 표시 (v1.6.261)
+  - 관리자 페이지의 각 행사 행에 삭제 버튼을 표시하며, 정산 날짜 선택 시 동일 클럽의 같은 날짜 이력이 있으면 안내한다. (v1.6.266)
+  - 관리자 전체 사용 요약에서 수정한 이력은 수정 모드 진입 시 원본을 보관해 현재 클럽 목록과 무관하게 날짜·금액을 저장한다. (v1.6.267)
   - 각 항목에 "정산인: OOO" 표시 (`entry.creatorName`)
-  - 삭제는 관리자만 가능 — globalHistory + 작성자 개인 이력 + 참석자 누적 카운트 동시 처리
+  - 삭제 시 globalHistory + 작성자 개인 이력 + 참석자 누적 카운트 + 클럽 사용 예산을 동시 처리 (사용자 페이지에서도 로그인 회원이 삭제 가능, 감사 로그 자동 기록)
+  - 각 클럽 카드에서 연간 행사별 비용 표를 즉시 확인 가능 (v1.6.260)
+- **일반 사용자 정산 이력(v1.6.265)**: 클럽별 사용 요약·총 상품비·행사별 비용 표를 바로 표시한다. 로그인한 회원은 선택한 클럽의 행사 날짜를 눌러 작성자와 관계없이 수정할 수 있으며, 원 작성자의 개인 이력·참석 누적도 함께 동기화한다. 참석 인원은 이름·사번 명단 확인·복사, `엑셀` 버튼은 본인 이력 재다운로드를 제공한다.
 - **정산 결과 화면**: "클럽 잔여 예산" 표시 (연간 예산 - 사용액, 음수면 경고색)
-- **정산 이력** (일반 회원): 조회·수정·삭제 가능 (삭제 시 감사 로그 자동 기록)
+- **정산 이력** (일반 회원): 선택한 클럽의 공유 이력을 조회·수정·삭제 가능 (삭제 시 감사 로그 자동 기록)
+- **관리자 시작 안내(v1.6.247)**: 대시보드 상단의 3개 바로가기(클럽·예산 / 정산 기준 / 현황)를 유지. 클럽·예산과 정산 기준은 클릭 시 해당 카드를 열고, 다시 누르면 접는다. 클럽 상태를 함께 표시.
 - **PWA 업데이트 배너**: `reg.waiting` 직접 확인 후 500ms 내 강제 reload
+- **전 화면 모바일 레이아웃(v1.6.264)**: 헤더·탭·입력 폼·클럽 관리·모달·차트까지 모바일 폭에서 가로 넘침이 생기지 않도록 공통 반응형 규칙을 적용한다. 정산 요약 표는 인라인 화면과 팝업 모두 항목명이 보이는 세로 정보 카드로 표시하며, 날짜 수정·참석자 명단·엑셀 다시 받기 동작은 유지한다.
+- **관리자 이력 렌더링(v1.6.268)**: 클럽별 사용 요약이 유일한 현재 렌더링 경로이며, 구형 월별 카드 렌더러를 다시 추가하거나 이중 렌더링하지 않는다.
 
 ---
 
 - **부분 모듈 구조(v1.7.48~70)**: `index.html`이 `js/calc-locked.js` → `js/settlement-history.js` → `js/ui-modals.js` → `app.js` → `js/directory.js` → `js/regular-members.js` → `js/email-report.js` → `js/charts.js` →
-  `js/export-reports.js` → `js/admin-clubs.js` → `js/admin-dashboard.js` → `js/admin-users-audit.js` → `js/auth-firebase.js` → `js/rules-manager.js` 순서(`defer`)로 로드한다.
+  `js/export-reports.js` → `js/admin-clubs.js` → `js/admin-dashboard.js` → `js/admin-users-audit.js` → `js/auth-firebase.js` → `js/rules-manager.js` → `js/selfpay-splitter.js` 순서(`defer`)로 로드한다.
   - `js/calc-locked.js`: 정산 계산·검증(⛔ CALCULATION_LOCKED) / `js/settlement-history.js`: 정산 이력 유틸(`extractValidGlobalHistory`, `MediaStoragePolicy`) 및 수정·확정·중복체크(`window.__installSettlementHistory`) / `js/directory.js`: 전사원 명부(`settlements/000000/directory` 개별 키 단위 원자적 sync·병합) / `js/regular-members.js`: 클럽별 연도별 정회원 관리(`yearlyClubRegistry/{연도}/{clubId}/regularMembers`) / `js/email-report.js`: 이메일 보고서 생성·발송 및 파일 공유/다운로드(`window.__installEmailReport`) / `js/charts.js`: 대시보드 차트(`window.__ChartBridge`)
   - `js/export-reports.js`: `AppState.generateExcelFile`·`setCellValue`·`embedImagesIntoXlsx`, 연간 결산 PPT, 중간 결산 엑셀
     (`window.__installExportReports(bridge)`를 app.js 원래 위치에서 호출)
@@ -192,6 +211,7 @@
   - `js/ui-modals.js`: 공통 모달(`showConfirmModal`, `showAlertModal`, `showEditModal`, `showPrizeModal`), 규정 안내 모달, 전역 툴팁, 이미지 압축 유틸리티
   - `js/auth-firebase.js`: PIN 로그인·권한 전환(`setAdminMode`, `syncHeaderAdminButton`), 오프라인 전환, Firebase 부트스트랩(`loadFromFirebase`, `loadClubRegistry`, `loadGlobalSettings`)
   - `js/rules-manager.js`: 연도별 정산 구간·비율·한도 설정(`getRulesForYear`, `saveGlobalRules`, `updateRules`, `resetRules`, 직전 연도 자동 승계)
+  - `js/selfpay-splitter.js`: 자부담 정산기(인원별 분담·대납·룰렛) 전용 모듈 (v1.7.88~)
   - 새 JS 파일 추가 시 `index.html` 스크립트 태그 + `sw.js` `ASSETS` 둘 다 등록할 것.
 
 ## 6. 참고 문서 목록
@@ -201,8 +221,9 @@
 - [`PERMISSIONS.md`](PERMISSIONS.md) — 권한별 가능/불가 기능 정리
 - [`CHANGES.md`](CHANGES.md) — 버전별 변경 이력
 - [`CODE_REVIEW.md`](CODE_REVIEW.md) — **매 작업 시작 전 필독**: v1.6.201 검증 결과, 재수정 금지 항목 상세, 승인된 백로그(사용자 명시 요청 시에만 착수)
+- [`ADMIN_DASHBOARD_UX_NOTES.md`](ADMIN_DASHBOARD_UX_NOTES.md) — 관리자 첫 화면 UX 진단과 적용한 개선 기록
 
-현재 버전: **v1.7.107** (`sw.js` `APP_VERSION`)
+현재 버전: **v1.7.109** (`sw.js` `APP_VERSION`)
 
 ---
 

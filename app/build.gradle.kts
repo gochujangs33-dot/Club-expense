@@ -17,10 +17,14 @@ android {
 
     signingConfigs {
         create("release") {
-            storeFile = file("../clubexpense-release.jks")
-            storePassword = "<removed>"
-            keyAlias = "<removed>"
-            keyPassword = "<removed>"
+            // 서명 정보는 git에 올리지 않는 keystore.properties(프로젝트 루트)에서 읽는다.
+            val props = java.util.Properties()
+            val propsFile = rootProject.file("keystore.properties")
+            if (propsFile.exists()) propsFile.inputStream().use { props.load(it) }
+            storeFile = file(props.getProperty("storeFile", "../clubexpense-release.jks"))
+            storePassword = props.getProperty("storePassword", "")
+            keyAlias = props.getProperty("keyAlias", "")
+            keyPassword = props.getProperty("keyPassword", "")
         }
     }
 
