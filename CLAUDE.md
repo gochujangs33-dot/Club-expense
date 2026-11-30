@@ -70,7 +70,7 @@
    | `_calcCorpForItem` | 법인카드 제안액 = `min(정책상 한계기여분, 클럽잔여예산 - 이번 세션 기배정 corporateAmount 실제합)` — 두 캡을 하나로 합쳐서 계산 금지 | v1.6.216 | 앞 항목 법인카드를 수동으로 예산 전액까지 올려도 뒤 항목에 계속 법인카드 제안됨 |
    | 비용 항목 추가 폼의 예산 초과 검증(① 클럽별, ② 전체 총 예산) | 검증 기준은 **"이 항목에 실제로 배정하려는 법인카드 금액"(`_requestedCorp`)** — 항목 전체 금액의 구간표 추정치(`_newSupport`)로 비교 금지 | v1.6.217 | 법인카드 0원(전액 자부담)으로 두어도 예산 소진 시 항목 추가 자체가 차단됨 |
    | `finalizeSettlement` | `clubRegistry.{id}.allowOverLimitSupport`(85,000원 초과 승인)는 **정산 확정 시 무조건 `false`로 리셋** — "사용했을 때만" 조건부 리셋 금지 | v1.6.221 | 1회성 승인이 영구 설정처럼 계속 켜진 채로 남음 |
-   | 버전 bump 워크플로 | `sw.js`의 `APP_VERSION`과 `app.js` 최상단의 `APP_VERSION`/`APP_VERSION_DATE`를 **항상 함께** 올릴 것 — 하나만 올리고 끝내지 말 것 | v1.6.224 | "업데이트 내역" 모달(`CHANGELOG` 배열은 app.js 상수 기준)에서 신규 버전이 통째로 누락(v1.6.187~223, 37개 버전 사고) |
+   | 버전 bump 워크플로 | `sw.js`의 `APP_VERSION`과 `app.js` 최상단의 `APP_VERSION`/`APP_VERSION_DATE`를 **항상 함께** 올릴 것 — 하나만 올리고 끝내지 말 것 | v1.6.224 | "업데이트 내역" 모달(`CHANGELOG` 데이터는 v1.7.112부터 `js/changelog-data.js`)에서 신규 버전이 통째로 누락(v1.6.187~223, 37개 버전 사고) |
    | 대시보드 차트 클럽 색상 | 클럽 막대/라벨 색은 반드시 `getClubColorMap()`/`clubColorFor()`를 거쳐서 배정 — 차트 자체의 로컬 `palette[idx % ...]` (그 차트만의 정렬/필터 순서 기준 인덱스) 되돌리기 금지 | v1.6.226 | 같은 클럽인데 차트마다 색이 달라져 한눈에 매칭 안 되는 문제 재발 |
    | `_calcCorpForItem` 시설비 계산 | 시설·장비는 **항상 인당 `rules.facilityLimit`(기본 85,000원) × 참석 인원수** flat 한도만 적용 — 행사비 4구간 공식과 절대 풀링/합산하지 말 것(v1.6.228~229에 풀링 시도했다가 v1.6.232에서 "시설비는 인원수와 무관한 정액 비용"이라는 결론으로 최종 롤백됨). 한도는 정산 1건 전체 기준 — 같은 세션의 다른 시설비 항목 법인카드와 **합산**해 잔여분만 제안/허용하고, 수동 입력 초과는 제출 시 차단(⓪-2 검증) | v1.6.232~233 | 시설비가 인당 구간표에 잘못 얽히거나, 항목을 쪼개면 한도를 우회할 수 있게 됨 |
    | `clearClubData` / `resetSettlementSession` | `previousPrizeTotal`은 **0으로 하드리셋 금지** — 반드시 `clubRegistry[clubId].prizeUsed`로 복원 (`finalizeSettlement`와 동일 방식) | v1.6.233 | 클럽 전환/정산 초기화 직후 상품비 연 50만원 한도 검증이 "누적 0원" 기준으로 계산돼 한도 초과 등록이 통과됨 |
@@ -111,13 +111,13 @@
    - `app.js` 최상단의 `APP_VERSION`/`APP_VERSION_DATE` (로그인 화면 버전 라벨의 즉시 표시값 +
      "업데이트 내역" 모달이 이 값을 기준으로 그룹핑함 — v1.6.187~223 구간에서 이 상수만 37개
      버전 동안 안 올라간 사고가 있었음, v1.6.224에서 재동기화)
-4. `app.js`의 `CHANGELOG` 배열(변경이력 모달용, `initChangelog()` 근처)에 새 버전 항목 1줄 추가
+4. `js/changelog-data.js`의 `window.APP_CHANGELOG` 배열 맨 위에 새 버전 항목 1줄 추가 (v1.7.112부터 app.js에서 분리 — 업데이트 내역 모달 데이터)
 5. git add -A && git commit -q -m "..." && git push -q
 ```
 
 - `sw.js`는 네트워크 우선 캐시 전략 + 업데이트 배너 트리거용 — 변경 시 버전 bump 누락하면 사용자에게 변경사항이 반영 안 됨.
 - `app.js`의 `APP_VERSION`/`APP_VERSION_DATE`는 로그인 화면 버전 라벨이 서버 재확인 전 "즉시" 표시하는
-  값이자 `CHANGELOG` 모달의 유일한 데이터 소스 — `sw.js`만 올리고 이걸 빠뜨리면 인앱 "업데이트 내역"에
+  값이고, 업데이트 내역 모달 데이터는 `js/changelog-data.js` — `sw.js`만 올리고 이걸 빠뜨리면 인앱 "업데이트 내역"에
   새 버전이 누락된다.
 
 ---
@@ -204,7 +204,7 @@
 
 ---
 
-- **부분 모듈 구조(v1.7.48~70)**: `index.html`이 `js/calc-locked.js` → `js/settlement-history.js` → `js/ui-modals.js` → `app.js` → `js/directory.js` → `js/regular-members.js` → `js/email-report.js` → `js/charts.js` →
+- **부분 모듈 구조(v1.7.48~70)**: `index.html`이 `js/calc-locked.js` → `js/settlement-history.js` → `js/ui-modals.js` → `js/changelog-data.js` → `app.js` → `js/directory.js` → `js/regular-members.js` → `js/email-report.js` → `js/charts.js` →
   `js/export-reports.js` → `js/admin-clubs.js` → `js/admin-dashboard.js` → `js/admin-users-audit.js` → `js/auth-firebase.js` → `js/rules-manager.js` → `js/selfpay-splitter.js` 순서(`defer`)로 로드한다.
   - `js/calc-locked.js`: 정산 계산·검증(⛔ CALCULATION_LOCKED) / `js/settlement-history.js`: 정산 이력 유틸(`extractValidGlobalHistory`, `MediaStoragePolicy`) 및 수정·확정·중복체크(`window.__installSettlementHistory`) / `js/directory.js`: 전사원 명부(`settlements/000000/directory` 개별 키 단위 원자적 sync·병합) / `js/regular-members.js`: 클럽별 연도별 정회원 관리(`yearlyClubRegistry/{연도}/{clubId}/regularMembers`) / `js/email-report.js`: 이메일 보고서 생성·발송 및 파일 공유/다운로드(`window.__installEmailReport`) / `js/charts.js`: 대시보드 차트(`window.__ChartBridge`)
   - `js/export-reports.js`: `AppState.generateExcelFile`·`setCellValue`·`embedImagesIntoXlsx`, 연간 결산 PPT, 중간 결산 엑셀
@@ -215,6 +215,7 @@
   - `js/ui-modals.js`: 공통 모달(`showConfirmModal`, `showAlertModal`, `showEditModal`, `showPrizeModal`), 규정 안내 모달, 전역 툴팁, 이미지 압축 유틸리티
   - `js/auth-firebase.js`: PIN 로그인·권한 전환(`setAdminMode`, `syncHeaderAdminButton`), 오프라인 전환, Firebase 부트스트랩(`loadFromFirebase`, `loadClubRegistry`, `loadGlobalSettings`)
   - `js/rules-manager.js`: 연도별 정산 구간·비율·한도 설정(`getRulesForYear`, `saveGlobalRules`, `updateRules`, `resetRules`, 직전 연도 자동 승계)
+  - `js/changelog-data.js`: 업데이트 내역 모달 데이터(`window.APP_CHANGELOG`) — `app.js`보다 먼저 로드 (v1.7.112)
   - `js/selfpay-splitter.js`: 자부담 정산기(인원별 분담·대납·룰렛) 전용 모듈 (v1.7.88~)
   - 새 JS 파일 추가 시 `index.html` 스크립트 태그 + `sw.js` `ASSETS` 둘 다 등록할 것.
 
@@ -227,7 +228,7 @@
 - [`CODE_REVIEW.md`](CODE_REVIEW.md) — **매 작업 시작 전 필독**: v1.6.201 검증 결과, 재수정 금지 항목 상세, 승인된 백로그(사용자 명시 요청 시에만 착수)
 - [`ADMIN_DASHBOARD_UX_NOTES.md`](ADMIN_DASHBOARD_UX_NOTES.md) — 관리자 첫 화면 UX 진단과 적용한 개선 기록
 
-현재 버전: **v1.7.111** (`sw.js` `APP_VERSION`)
+현재 버전: **v1.7.112** (`sw.js` `APP_VERSION`)
 
 ---
 
