@@ -2576,4 +2576,166 @@ window.__installExportReports = function (B) {
     window.openInterimSummaryModal = openInterimSummaryModal;
     window.closeInterimSummaryModal = closeInterimSummaryModal;
     window.YearEndPptGenerator = YearEndPptGenerator;
+
+    // ── 관리자 클럽별 정산이력 일자별 취합 엑셀 다운로드 (v1.7.97) ──
+    function buildClubHistoryByDateRows(entries) {
+        const sorted = (entries || []).slice().sort((a, b) => {
+            const dA = (a && a.settlementDate) ? String(a.settlementDate).slice(0, 10) : formatLocalDateYMD(new Date((a && (a.date || a.id)) || 0));
+            const dB = (b && b.settlementDate) ? String(b.settlementDate).slice(0, 10) : formatLocalDateYMD(new Date((b && (b.date || b.id)) || 0));
+            if (dA !== dB) return dA.localeCompare(dB);
+            const cA = String((a && a.clubName) || '');
+            const cB = String((b && b.clubName) || '');
+            if (cA !== cB) return cA.localeCompare(cB, 'ko-KR');
+            return (Number(a && a.id) || 0) - (Number(b && b.id) || 0);
+        });
+
+        const getCatCost = (entry, cat, legacy) => {
+            const items = Array.isArray(entry?.expenseItems) ? entry.expenseItems : [];
+            if (items.length > 0) {
+                return items.filter(i => i && i.category === cat).reduce((s, i) => s + Math.max(0, parseAmount(i.amount)), 0);
+            }
+            return Math.max(0, parseAmount(entry?.[legacy]));
+        };
+
+        return sorted.map((entry, idx) => {
+            const dateStr = (entry.settlementDate && /^\d{4}-\d{2}-\d{2}/.test(entry.settlementDate))
+                ? entry.settlementDate.slice(0, 10)
+                : formatLocalDateYMD(new Date(entry.date || entry.id || Date.now()));
+            const eventCost = getCatCost(entry, ExpenseCategory.EVENT, 'eventCost');
+            const facilityCost = getCatCost(entry, ExpenseCategory.FACILITY, 'facilityCost');
+            const prizeCost = getCatCost(entry, ExpenseCategory.PRIZE, 'prizeCost');
+            const totalCost = Object.prototype.hasOwnProperty.call(entry, 'totalCost')
+                ? Math.max(0, parseAmount(entry.totalCost))
+                : (eventCost + facilityCost + prizeCost);
+            const selfPay = Math.max(0, parseAmount(entry.totalSelfPay));
+            const support = Object.prototype.hasOwnProperty.call(entry, 'finalSupportAmount')
+                ? Math.max(0, parseAmount(entry.finalSupportAmount))
+                : Math.max(0, totalCost - selfPay);
+            const memberCount = Number.isFinite(Number(entry.memberCount))
+                ? Number(entry.memberCount)
+                : (Array.isArray(entry.attendees) ? entry.attendees.length : 0);
+            const nonMemberCount = Math.max(0, parseInt(entry.nonMemberCount, 10) || 0);
+            const itemsText = (Array.isArray(entry.expenseItems) ? entry.expenseItems : [])
+                .map(it => `${it.description || '항목'}(${formatAmount(it.amount || 0)}원)`)
+                .join(', ');
+            const attendeesText = (Array.isArray(entry.attendees) ? entry.attendees : [])
+                .map(a => a && a.employeeId ? `${a.name}(${a.employeeId})` : (a?.name || ''))
+                .filter(Boolean)
+                .join(', ');
+
+            return {
+                seq: idx + 1,
+                clubName: entry.clubName || '기본 클럽',
+                date: dateStr || '-',
+                creatorName: entry.creatorName || '-',
+                memberCount,
+                nonMemberCount,
+                eventCost,
+                facilityCost,
+                prizeCost,
+                support,
+                selfPay,
+                totalCost,
+                itemsText,
+                attendeesText,
+                eventNote: String(entry.eventNote || '').trim()
+            };
+        });
+    }
+    window.buildClubHistoryByDateRows = buildClubHistoryByDateRows;
+
+    function downloadClubHistoryByDateExcel({ clubName = '전체 클럽', entries = [], yearLabel = '전체' } = {}) {
+        if (typeof XLSX === 'undefined') {
+            alert('엑셀 라이브러리가 준비되지 않았습니다.');
+            return;
+        }
+        const rows = buildClubHistoryByDateRows(entries);
+        if (rows.length === 0) {
+            if (typeof showAlertModal === 'function') {
+                showAlertModal(`'${clubName}' (${yearLabel})에 다운로드할 정산 이력이 없습니다.`, '정산 이력 없음', 'ℹ️');
+            } else {
+                alert(`'${clubName}' (${yearLabel})에 다운로드할 정산 이력이 없습니다.`);
+            }
+            return;
+        }
+
+        const headers = ['순번', '클럽명', '행사 날짜', '정산인', '참석 인원(명)', '비회원(명)', '행사비(원)', '시설·장비(원)', '상품비(원)', '회사 지원금(원)', '자부담 비용(원)', '총 비용(원)', '세부 비용 내역', '참석자 명단', '비고'];
+        const title = `${clubName} 일자별 정산이력 취합 (${yearLabel} · 총 ${rows.length}건)`;
+        const aoa = [
+            [title],
+            [],
+            headers,
+            ...rows.map(r => [
+                r.seq,
+                r.clubName,
+                r.date,
+                r.creatorName,
+                r.memberCount,
+                r.nonMemberCount,
+                r.eventCost,
+                r.facilityCost,
+                r.prizeCost,
+                r.support,
+                r.selfPay,
+                r.totalCost,
+                r.itemsText,
+                r.attendeesText,
+                r.eventNote
+            ])
+        ];
+
+        const totals = rows.reduce((acc, r) => ({
+            memberCount: acc.memberCount + r.memberCount,
+            nonMemberCount: acc.nonMemberCount + r.nonMemberCount,
+            eventCost: acc.eventCost + r.eventCost,
+            facilityCost: acc.facilityCost + r.facilityCost,
+            prizeCost: acc.prizeCost + r.prizeCost,
+            support: acc.support + r.support,
+            selfPay: acc.selfPay + r.selfPay,
+            totalCost: acc.totalCost + r.totalCost
+        }), { memberCount: 0, nonMemberCount: 0, eventCost: 0, facilityCost: 0, prizeCost: 0, support: 0, selfPay: 0, totalCost: 0 });
+
+        aoa.push([
+            '합계', '', `${rows.length}건`, '',
+            totals.memberCount, totals.nonMemberCount,
+            totals.eventCost, totals.facilityCost, totals.prizeCost,
+            totals.support, totals.selfPay, totals.totalCost,
+            '', '', ''
+        ]);
+
+        const ws = XLSX.utils.aoa_to_sheet(aoa);
+        ws['!cols'] = [
+            { wch: 6 }, { wch: 16 }, { wch: 13 }, { wch: 11 },
+            { wch: 12 }, { wch: 10 }, { wch: 13 }, { wch: 14 },
+            { wch: 12 }, { wch: 14 }, { wch: 14 }, { wch: 14 },
+            { wch: 32 }, { wch: 38 }, { wch: 16 }
+        ];
+        ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: headers.length - 1 } }];
+        ws['!rows'] = [
+            { hpt: 26 },
+            { hpt: 8 },
+            { hpt: 22 },
+            ...rows.map(() => ({ hpt: 20 })),
+            { hpt: 22 }
+        ];
+
+        const numCols = [4, 5, 6, 7, 8, 9, 10, 11];
+        for (let rIdx = 3; rIdx < 3 + rows.length + 1; rIdx++) {
+            numCols.forEach(cIdx => {
+                const cellRef = XLSX.utils.encode_cell({ r: rIdx, c: cIdx });
+                if (ws[cellRef] && typeof ws[cellRef].v === 'number') {
+                    ws[cellRef].z = '#,##0';
+                }
+            });
+        }
+
+        const wb = XLSX.utils.book_new();
+        const safeSheetName = String(clubName || '정산이력').replace(/[\\/?*[\]:]/g, '_').slice(0, 28) || '정산이력';
+        XLSX.utils.book_append_sheet(wb, ws, safeSheetName);
+        const safeFileClub = String(clubName || '전체클럽').replace(/[\\/:*?"<>|]/g, '_');
+        const safeFileYear = String(yearLabel || '전체').replace(/[\\/:*?"<>|]/g, '_');
+        const fileName = `${safeFileClub}_일자별_정산이력_${safeFileYear}.xlsx`;
+        XLSX.writeFile(wb, fileName);
+    }
+    window.downloadClubHistoryByDateExcel = downloadClubHistoryByDateExcel;
 };

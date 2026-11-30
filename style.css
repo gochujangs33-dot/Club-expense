@@ -4245,6 +4245,29 @@ html[data-app-theme="light"] .attendance-roster-person {
 .club-usage-summary-table tbody tr.is-clickable-row:hover {
     background: rgba(99, 102, 241, 0.08);
 }
+.club-history-export-excel-btn {
+    margin-left: auto;
+    padding: 0.28rem 0.65rem;
+    border-radius: 8px;
+    border: 1px solid rgba(16, 185, 129, 0.42);
+    background: rgba(16, 185, 129, 0.14);
+    color: #34d399;
+    font-size: 0.75rem;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: transform 0.15s ease, background 0.15s ease;
+}
+.club-history-export-excel-btn:hover {
+    background: rgba(16, 185, 129, 0.24);
+    transform: translateY(-1px);
+}
+html[data-app-theme="light"] .club-history-export-excel-btn,
+html[data-app-theme="light"] #history-export-excel-btn {
+    color: #047857 !important;
+    background: rgba(16, 185, 129, 0.12) !important;
+    border-color: rgba(5, 150, 105, 0.35) !important;
+}
 
 /* ── 자부담 계산 툴 (js/selfpay-splitter.js) ───────────────────── */
 .selfpay-calc-trigger {

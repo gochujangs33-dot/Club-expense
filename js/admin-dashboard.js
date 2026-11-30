@@ -1629,6 +1629,8 @@ window.__installAdminDashboard = function (B) {
         const targetYearNum = parseInt(selectedYear, 10);
         const yearDisplayLabel = isAllYears ? '전체' : `${targetYearNum}년`;
 
+        const allDisplayedEntries = [];
+
         displayClubNames.forEach(clubName => {
             const clubEntries = entriesByClub.get(clubName) || [];
             const clubCard = document.createElement('section');
@@ -1644,6 +1646,7 @@ window.__installAdminDashboard = function (B) {
                 if (isAllYears) return true;
                 return getHistoryEntryYear(entry) === targetYearNum;
             });
+            allDisplayedEntries.push(...targetYearEntries);
 
             const header = document.createElement('div');
             header.className = 'admin-inline-club-usage-header';
@@ -1662,7 +1665,22 @@ window.__installAdminDashboard = function (B) {
                 heading.appendChild(newBadge);
             }
 
-            header.appendChild(heading);
+            const exportClubExcelBtn = document.createElement('button');
+            exportClubExcelBtn.type = 'button';
+            exportClubExcelBtn.className = 'club-history-export-excel-btn';
+            exportClubExcelBtn.textContent = '📥 일자별 취합 엑셀';
+            exportClubExcelBtn.title = `${clubName} 정산이력을 일자별 취합 엑셀로 다운로드`;
+            exportClubExcelBtn.addEventListener('click', () => {
+                if (typeof window.downloadClubHistoryByDateExcel === 'function') {
+                    window.downloadClubHistoryByDateExcel({
+                        clubName,
+                        entries: targetYearEntries,
+                        yearLabel: yearDisplayLabel
+                    });
+                }
+            });
+
+            header.append(heading, exportClubExcelBtn);
 
             const opts = {
                 editableDates: true,
@@ -1676,6 +1694,19 @@ window.__installAdminDashboard = function (B) {
             clubCard.append(header, summaryEl);
             container.appendChild(clubCard);
         });
+
+        const topExportExcelBtn = document.getElementById('history-export-excel-btn');
+        if (topExportExcelBtn) {
+            topExportExcelBtn.onclick = () => {
+                if (typeof window.downloadClubHistoryByDateExcel === 'function') {
+                    window.downloadClubHistoryByDateExcel({
+                        clubName: selectedClub || '전체 클럽',
+                        entries: allDisplayedEntries,
+                        yearLabel: yearDisplayLabel
+                    });
+                }
+            };
+        }
         if (needsSeenSave) saveAdminHistorySeenByClub(seenByClub);
     }
 
