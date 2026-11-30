@@ -2644,7 +2644,86 @@ window.__installExportReports = function (B) {
     }
     window.buildClubHistoryByDateRows = buildClubHistoryByDateRows;
 
-    function downloadClubHistoryByDateExcel({ clubName = '전체 클럽', entries = [], yearLabel = '전체' } = {}) {
+    function calcExcelDisplayWidth(val, isNumber = false) {
+        if (val === null || val === undefined || val === '') return 0;
+        const text = (isNumber && typeof val === 'number' && Number.isFinite(val))
+            ? Math.round(val).toLocaleString('ko-KR')
+            : String(val);
+        const lines = text.split(/\r?\n/);
+        let maxW = 0;
+        for (const line of lines) {
+            let w = 0;
+            for (let i = 0; i < line.length; i++) {
+                const code = line.charCodeAt(i);
+                const isWide = (
+                    (code >= 0x1100 && code <= 0x11FF) ||
+                    (code >= 0x3000 && code <= 0x9FFF) ||
+                    (code >= 0xAC00 && code <= 0xD7AF) ||
+                    (code >= 0xF900 && code <= 0xFAFF) ||
+                    (code >= 0xFF01 && code <= 0xFF60) ||
+                    (code >= 0xFFE0 && code <= 0xFFE6)
+                );
+                w += isWide ? 2.05 : 1.05;
+            }
+            if (w > maxW) maxW = w;
+        }
+        return maxW;
+    }
+
+    function buildClubHistoryByDateSheetMeta(aoa, headers, rowsCount) {
+        const colBounds = [
+            { min: 7, max: 10 },   // 0: 순번
+            { min: 14, max: 28 },  // 1: 클럽명
+            { min: 13, max: 16 },  // 2: 행사 날짜
+            { min: 10, max: 16 },  // 3: 정산인
+            { min: 14, max: 20 },  // 4: 참석 인원(명)
+            { min: 12, max: 18 },  // 5: 비회원(명)
+            { min: 14, max: 22 },  // 6: 행사비(원)
+            { min: 15, max: 22 },  // 7: 시설·장비(원)
+            { min: 14, max: 22 },  // 8: 상품비(원)
+            { min: 16, max: 22 },  // 9: 회사 지원금(원)
+            { min: 16, max: 22 },  // 10: 자부담 비용(원)
+            { min: 14, max: 22 },  // 11: 총 비용(원)
+            { min: 26, max: 52 },  // 12: 세부 비용 내역
+            { min: 30, max: 56 },  // 13: 참석자 명단
+            { min: 14, max: 36 }   // 14: 비고
+        ];
+        const numColSet = new Set([4, 5, 6, 7, 8, 9, 10, 11]);
+        const cols = headers.map((h, cIdx) => {
+            let maxW = calcExcelDisplayWidth(h, false) + 4;
+            for (let rIdx = 3; rIdx < aoa.length; rIdx++) {
+                const cellVal = aoa[rIdx] ? aoa[rIdx][cIdx] : '';
+                const w = calcExcelDisplayWidth(cellVal, numColSet.has(cIdx)) + 3;
+                if (w > maxW) maxW = w;
+            }
+            const bound = colBounds[cIdx] || { min: 10, max: 40 };
+            const clamped = Math.ceil(Math.max(bound.min, Math.min(bound.max, maxW)));
+            return { wch: clamped };
+        });
+
+        const wrapCols = [12, 13, 14];
+        const rowMeta = [
+            { hpt: 28 },
+            { hpt: 8 },
+            { hpt: 26 }
+        ];
+        for (let rIdx = 3; rIdx < 3 + rowsCount; rIdx++) {
+            let maxLines = 1;
+            for (const cIdx of wrapCols) {
+                const cellVal = aoa[rIdx] ? aoa[rIdx][cIdx] : '';
+                const w = calcExcelDisplayWidth(cellVal, false);
+                const usableW = Math.max(10, (cols[cIdx]?.wch || 30) - 2);
+                const lines = Math.max(1, Math.ceil(w / usableW));
+                if (lines > maxLines) maxLines = lines;
+            }
+            rowMeta.push({ hpt: Math.min(120, Math.max(22, maxLines * 15 + 7)) });
+        }
+        rowMeta.push({ hpt: 24 });
+        return { cols, rowMeta };
+    }
+    window.buildClubHistoryByDateSheetMeta = buildClubHistoryByDateSheetMeta;
+
+    async function downloadClubHistoryByDateExcel({ clubName = '전체 클럽', entries = [], yearLabel = '전체' } = {}) {
         if (typeof XLSX === 'undefined') {
             alert('엑셀 라이브러리가 준비되지 않았습니다.');
             return;
@@ -2704,20 +2783,10 @@ window.__installExportReports = function (B) {
         ]);
 
         const ws = XLSX.utils.aoa_to_sheet(aoa);
-        ws['!cols'] = [
-            { wch: 6 }, { wch: 16 }, { wch: 13 }, { wch: 11 },
-            { wch: 12 }, { wch: 10 }, { wch: 13 }, { wch: 14 },
-            { wch: 12 }, { wch: 14 }, { wch: 14 }, { wch: 14 },
-            { wch: 32 }, { wch: 38 }, { wch: 16 }
-        ];
+        const { cols, rowMeta } = buildClubHistoryByDateSheetMeta(aoa, headers, rows.length);
+        ws['!cols'] = cols;
         ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: headers.length - 1 } }];
-        ws['!rows'] = [
-            { hpt: 26 },
-            { hpt: 8 },
-            { hpt: 22 },
-            ...rows.map(() => ({ hpt: 20 })),
-            { hpt: 22 }
-        ];
+        ws['!rows'] = rowMeta;
 
         const numCols = [4, 5, 6, 7, 8, 9, 10, 11];
         for (let rIdx = 3; rIdx < 3 + rows.length + 1; rIdx++) {
@@ -2735,7 +2804,149 @@ window.__installExportReports = function (B) {
         const safeFileClub = String(clubName || '전체클럽').replace(/[\\/:*?"<>|]/g, '_');
         const safeFileYear = String(yearLabel || '전체').replace(/[\\/:*?"<>|]/g, '_');
         const fileName = `${safeFileClub}_일자별_정산이력_${safeFileYear}.xlsx`;
-        XLSX.writeFile(wb, fileName);
+
+        if (typeof JSZip === 'undefined') {
+            XLSX.writeFile(wb, fileName);
+            return;
+        }
+
+        try {
+            const rawBytes = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+            const zip = await JSZip.loadAsync(rawBytes);
+
+            const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <numFmts count="1">
+    <numFmt numFmtId="164" formatCode="#,##0"/>
+  </numFmts>
+  <fonts count="8">
+    <font><sz val="10"/><color rgb="FF0F172A"/><name val="맑은 고딕"/></font>
+    <font><b/><sz val="13"/><color rgb="FFFFFFFF"/><name val="맑은 고딕"/></font>
+    <font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="맑은 고딕"/></font>
+    <font><b/><sz val="10"/><color rgb="FF0F172A"/><name val="맑은 고딕"/></font>
+    <font><b/><sz val="10"/><color rgb="FF047857"/><name val="맑은 고딕"/></font>
+    <font><b/><sz val="10"/><color rgb="FFDC2626"/><name val="맑은 고딕"/></font>
+    <font><b/><sz val="10"/><color rgb="FF1E40AF"/><name val="맑은 고딕"/></font>
+    <font><sz val="10"/><color rgb="FF334155"/><name val="맑은 고딕"/></font>
+  </fonts>
+  <fills count="10">
+    <fill><patternFill patternType="none"/></fill>
+    <fill><patternFill patternType="gray125"/></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FF1E3A8A"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FF334155"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFF8FAFC"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFECFDF5"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFD1FAE5"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFFEF2F2"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFFEE2E2"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFE2E8F0"/></patternFill></fill>
+  </fills>
+  <borders count="3">
+    <border><left/><right/><top/><bottom/><diagonal/></border>
+    <border>
+      <left style="thin"><color rgb="FFCBD5E1"/></left>
+      <right style="thin"><color rgb="FFCBD5E1"/></right>
+      <top style="thin"><color rgb="FFCBD5E1"/></top>
+      <bottom style="thin"><color rgb="FFCBD5E1"/></bottom>
+      <diagonal/>
+    </border>
+    <border>
+      <left style="thin"><color rgb="FF94A3B8"/></left>
+      <right style="thin"><color rgb="FF94A3B8"/></right>
+      <top style="medium"><color rgb="FF475569"/></top>
+      <bottom style="medium"><color rgb="FF475569"/></bottom>
+      <diagonal/>
+    </border>
+  </borders>
+  <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+  <cellXfs count="24">
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+    <xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="2" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="2" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="7" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="7" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="3" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="3" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>
+    <xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
+    <xf numFmtId="164" fontId="0" fillId="4" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
+    <xf numFmtId="164" fontId="4" fillId="5" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
+    <xf numFmtId="164" fontId="4" fillId="6" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
+    <xf numFmtId="164" fontId="5" fillId="7" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
+    <xf numFmtId="164" fontId="5" fillId="8" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
+    <xf numFmtId="164" fontId="6" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
+    <xf numFmtId="164" fontId="6" fillId="4" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="7" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="7" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="3" fillId="9" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="164" fontId="3" fillId="9" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
+    <xf numFmtId="164" fontId="4" fillId="9" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
+    <xf numFmtId="164" fontId="5" fillId="9" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
+    <xf numFmtId="164" fontId="6" fillId="9" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="3" fillId="9" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>
+  </cellXfs>
+  <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
+</styleSheet>`;
+            zip.file('xl/styles.xml', stylesXml);
+
+            const colLetters = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O'];
+            const styleMap = new Map();
+            colLetters.forEach(c => styleMap.set(`${c}1`, 1));
+            colLetters.forEach((c, idx) => styleMap.set(`${c}3`, (idx >= 12 && idx <= 13) ? 3 : 2));
+
+            rows.forEach((_, idx) => {
+                const rowNum = 4 + idx;
+                const zebra = idx % 2 === 1;
+                colLetters.forEach((c, cIdx) => {
+                    let s;
+                    if (cIdx === 0 || cIdx === 2 || cIdx === 3) s = zebra ? 5 : 4;
+                    else if (cIdx === 1) s = zebra ? 7 : 6;
+                    else if (cIdx === 9) s = zebra ? 11 : 10;
+                    else if (cIdx === 10) s = zebra ? 13 : 12;
+                    else if (cIdx === 11) s = zebra ? 15 : 14;
+                    else if (cIdx >= 12) s = zebra ? 17 : 16;
+                    else s = zebra ? 9 : 8;
+                    styleMap.set(`${c}${rowNum}`, s);
+                });
+            });
+
+            const totalRowNum = 4 + rows.length;
+            colLetters.forEach((c, cIdx) => {
+                let s;
+                if (cIdx <= 3) s = 18;
+                else if (cIdx === 9) s = 20;
+                else if (cIdx === 10) s = 21;
+                else if (cIdx === 11) s = 22;
+                else if (cIdx >= 12) s = 23;
+                else s = 19;
+                styleMap.set(`${c}${totalRowNum}`, s);
+            });
+
+            let sheet1 = await zip.file('xl/worksheets/sheet1.xml').async('string');
+            sheet1 = sheet1.replace(/<c r="([A-Z]+\d+)"([^>]*)>/g, (full, ref, attrs) => {
+                const sIdx = styleMap.get(ref);
+                if (sIdx === undefined) return full;
+                const cleanAttrs = attrs.replace(/\s*s="\d+"/, '');
+                return `<c r="${ref}" s="${sIdx}"${cleanAttrs}>`;
+            });
+            zip.file('xl/worksheets/sheet1.xml', sheet1);
+
+            const styledBlob = await zip.generateAsync({
+                type: 'blob',
+                mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+            });
+            const url = URL.createObjectURL(styledBlob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = fileName;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+        } catch (err) {
+            console.warn('일자별 취합 스타일 적용 엑셀 생성 실패, 기본 다운로드로 폴백:', err);
+            XLSX.writeFile(wb, fileName);
+        }
     }
     window.downloadClubHistoryByDateExcel = downloadClubHistoryByDateExcel;
 };
