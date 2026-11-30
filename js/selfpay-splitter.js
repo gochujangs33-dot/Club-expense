@@ -570,7 +570,7 @@
                 const targetId = String(rawId);
                 _firebaseSaveTimer = setTimeout(() => {
                     try {
-                        dbRef.ref(`globalHistory/${targetId}/selfPaySplitState`).set(snapshot).catch(() => {});
+                        dbRef.ref(`globalHistory/${targetId}/selfPaySplitState`).set(snapshot).catch(err => window.reportSaveFailure?.('자부담 정산기 진행 상태', err));
                     } catch (_) {}
                 }, 300);
             }

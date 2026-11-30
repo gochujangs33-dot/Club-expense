@@ -498,3 +498,23 @@ function compressReceiptImage(file, callback, policy = MediaStoragePolicy.receip
             else alert(err.message || '이미지 압축에 실패했습니다.');
         });
 }
+
+// 저장 실패 공통 처리 (v1.7.110) — 예전에는 .catch(() => {}) 로 실패를 조용히 버려 사용자가 알 수 없었다.
+// notify=true : 사용자 데이터가 저장되지 않은 경우 화면 하단에 짧은 안내 (같은 종류는 세션당 1회)
+// notify=false: 내부 정리·부가 동기화 실패 — 콘솔에만 기록
+const _saveFailureShown = new Set();
+function reportSaveFailure(label, err, options = {}) {
+    const notify = options.notify !== false;
+    console.warn(`[저장 실패] ${label}:`, err && (err.message || err));
+    if (!notify || _saveFailureShown.has(label) || typeof document === 'undefined' || !document.body) return;
+    _saveFailureShown.add(label);
+    const toast = document.createElement('div');
+    toast.setAttribute('role', 'alert');
+    toast.textContent = options.message || `${label} — 저장하지 못했습니다. 네트워크·저장 공간을 확인해 주세요.`;
+    toast.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:100000;'
+        + 'max-width:min(92vw,520px);padding:0.75rem 1rem;border-radius:10px;font-size:0.88rem;line-height:1.45;'
+        + 'background:#7f1d1d;color:#fff;box-shadow:0 8px 24px rgba(0,0,0,0.35);';
+    document.body.appendChild(toast);
+    setTimeout(() => toast.remove(), 7000);
+}
+window.reportSaveFailure = reportSaveFailure;

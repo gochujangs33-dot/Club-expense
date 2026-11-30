@@ -39,7 +39,9 @@
 
 ## 3. 승인된 보류 항목 (백로그) — 사용자 요청 시 착수
 
-### A. globalHistory 실시간 리스너 구조 전환 (효과 큼, 구조 변경)
+### A. globalHistory 실시간 리스너 구조 전환 (v1.7.110 완료 ✅)
+- **적용 방식**: `js/admin-dashboard.js` `ensureGlobalHistorySync`가 실시간 연결을 유지해 Firebase 로컬 캐시를 최신으로 두고,
+  기존 `.once('value')` 호출은 캐시에서 즉시 응답받는다. `historyLoaded` 세팅 등 `.then()` 처리 흐름은 변경 없음. 로그아웃 시 해제.
 - **현상**: 관리자/차트/클럽이력 탭 전환마다 `globalHistory` 전체 + `users` 전체를 `.once`로 재다운로드 (app.js ~4626행).
   이력이 쌓일수록 탭 전환이 느려지고 Firebase 대역폭 비용 증가.
 - **개선안**: clubRegistry처럼 `.off('value')` 가드된 단일 `.on('value')` 리스너를 관리자 로그인 시 1회 등록,

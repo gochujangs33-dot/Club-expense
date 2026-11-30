@@ -262,7 +262,7 @@
                     if (nameInput && nameInput.value.trim()) {
                         nameInput.dispatchEvent(new Event('input'));
                     }
-                }).catch(() => {});
+                }).catch(err => window.reportSaveFailure?.('최근 참석 이력 조회', err, { notify: false }));
             }
         }
 

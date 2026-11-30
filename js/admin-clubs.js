@@ -686,7 +686,7 @@ window.__installAdminClubs = function (B) {
             });
 
             if (hasPendingSync && firebaseDb && B.historyLoaded) {
-                firebaseDb.ref().update(pendingSyncUpdates).catch(() => {});
+                firebaseDb.ref().update(pendingSyncUpdates).catch(err => window.reportSaveFailure?.('클럽 예산 사용액 동기화', err));
             }
         } finally {
             _isRenderingClubManagement = false;

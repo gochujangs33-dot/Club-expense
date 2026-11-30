@@ -1,7 +1,7 @@
 /**
  * Club Expense Settlement App - Main JavaScript Logic
  */
-const APP_VERSION      = '1.7.109';
+const APP_VERSION      = '1.7.110';
 const APP_VERSION_DATE = '2026.12.01';
 
 // 전역 조회 연도 상태 (기본값: 현재 연도, 'ALL'이면 전체 연도)
@@ -289,11 +289,9 @@ const AppState = {
                     this.memberCount = this.attendees.length;
                 }
             }
-            const savedDirectory = localStorage.getItem('club_expense_directory');
-            if (savedDirectory) {
-                const parsed = JSON.parse(savedDirectory);
-                if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) this.directory = parsed;
-            }
+            // 전사원 명부는 공유 명부(settlements/000000/directory) 실시간 리스너와 기본 명부 파일만 기준으로 한다.
+            // 브라우저에 명부 사본을 남기지 않는다 (0번 데이터 원칙, v1.7.110) — 예전 버전이 남긴 사본은 정리.
+            localStorage.removeItem('club_expense_directory');
             // annualBudget → clubRegistry.budget, usedBudget → 동적 계산 — localStorage 구버전 무시
             const savedReportEmail = localStorage.getItem('club_report_email');
             if (savedReportEmail) this.reportEmail = savedReportEmail;
@@ -630,7 +628,6 @@ const AppState = {
             localStorage.setItem('club_expense_event_note', this.eventNote || '');
             localStorage.setItem('club_custom_note_options', JSON.stringify(this.customNoteOptions || []));
             localStorage.setItem('club_expense_attendees', JSON.stringify(this.attendees));
-            localStorage.setItem('club_expense_directory', JSON.stringify(this.directory));
             localStorage.setItem('club_report_email', this.reportEmail || '');
             localStorage.setItem('club_save_excel_device', this.saveExcelToDevice ? 'true' : 'false');
             // club_expense_rules → globalSettings/rules (관리자 전용, localStorage 저장 중단)
@@ -641,14 +638,15 @@ const AppState = {
             localStorage.setItem('club_id', this.clubId || '');
             // 확정 이력의 첨부 원본은 globalHistory 단일 기준으로 보관해 브라우저·개인 Firebase 용량을 줄인다.
             // 오프라인에서도 기존 첨부를 잃지 않도록 브라우저 백업은 원본 그대로 유지한다.
-            try { localStorage.setItem('club_settlement_history', JSON.stringify(this.settlementHistory)); } catch(_) {}
+            try { localStorage.setItem('club_settlement_history', JSON.stringify(this.settlementHistory)); } catch(e) { window.reportSaveFailure?.('정산 이력 기기 백업', e, { notify: false }); }
             if (this.eventPhotos && this.eventPhotos.length > 0) {
-                try { localStorage.setItem('club_event_photos', JSON.stringify(this.eventPhotos)); } catch(_) {}
+                try { localStorage.setItem('club_event_photos', JSON.stringify(this.eventPhotos)); } catch(e) { window.reportSaveFailure?.('행사 사진 임시 저장', e, { message: '이 기기 저장 공간이 부족해 행사 사진을 임시 저장하지 못했습니다. 새로고침 전에 정산을 확정해 주세요.' }); }
             } else {
                 localStorage.removeItem('club_event_photos');
             }
         } catch (e) {
             console.error("Local storage save failed:", e);
+            window.reportSaveFailure?.('입력 내용 기기 임시 저장', e, { message: '이 기기에 입력 내용을 임시 저장하지 못했습니다(저장 공간 부족 등). 서버 저장은 계속 진행됩니다.' });
         }
 
         // 2. Firebase 온라인 실시간 클라우드 동기화
@@ -660,7 +658,6 @@ const AppState = {
                 eventNote: this.eventNote || '',
                 expenseItems: stripHistoryMedia({ expenseItems: this.expenseItems }).expenseItems,
                 attendees: this.attendees,
-                directory: this.directory,
                 clubName: this.clubName,   // 마지막 선택 클럽명 (편의용)
                 clubId: this.clubId || '', // 마지막 선택 클럽 ID (편의용)
                 reportEmail: this.reportEmail || '',
@@ -680,6 +677,7 @@ const AppState = {
                 .then(() => true)
                 .catch(err => {
                     console.error("Firebase sync failed:", err);
+                    window.reportSaveFailure?.('입력 내용 서버 임시 저장', err, { message: '입력 중인 정산 내용을 서버에 임시 저장하지 못했습니다. 네트워크를 확인해 주세요. (정산 확정은 별도로 저장됩니다)' });
                     return false;
                 });
             // save() 시 globalHistory backfill 제거 — 관리자가 삭제한 항목을 되살리는 원인이 됨
@@ -1161,7 +1159,7 @@ const AppState = {
                 summary: `시스템이 중복 클럽 ${Object.keys(toRemove).length}개 자동 삭제`,
                 details: { 삭제클럽수: Object.keys(toRemove).length }
             }, { pin: 'system', name: '시스템 자동 정리', role: '시스템' });
-            this.firebaseDb.ref().update(rootUpdates).catch(() => {});
+            this.firebaseDb.ref().update(rootUpdates).catch(err => window.reportSaveFailure?.('중복 클럽 자동 정리', err, { notify: false }));
         }
     },
 
@@ -1349,7 +1347,7 @@ const AppState = {
                     }
                 }
                 if (Object.keys(syncUpdates).length > 0) {
-                    this.firebaseDb.ref().update(syncUpdates).catch(() => {});
+                    this.firebaseDb.ref().update(syncUpdates).catch(err => window.reportSaveFailure?.('클럽 사용 예산 동기화', err, { notify: false }));
                 }
             }
         } catch {
@@ -1754,44 +1752,8 @@ const AppState = {
         // 커스텀 드롭다운 방식으로 전환 — datalist는 더 이상 사용 안 함
     },
 
-    deleteFromDirectory(name, id) {
-        if (!this.hasAdminAccess) {
-            alert(t('alert.directory_delete_restricted'));
-            return;
-        }
-        try {
-            const entry = this.directory[name];
-            const deletedId = id || (typeof entry === 'object' ? entry?.id : entry);
-            if (id && typeof entry === 'object' && Array.isArray(entry.ids) && entry.ids.length > 1) {
-                // 동명이인 중 특정 사번만 제거
-                entry.ids = entry.ids.filter(i => String(i) !== String(id));
-                if (String(entry.id) === String(id)) entry.id = entry.ids[0];
-            } else {
-                delete this.directory[name];
-                if (this.editingDirName === name) this.cancelEditDirectory();
-            }
-            if (this.firebaseDb) {
-                const updates = { 'settlements/000000/directory': this.directory };
-                if (this.currentPin && this.currentPin !== '000000') {
-                    updates[`settlements/${this.currentPin}/directory`] = this.directory;
-                }
-                this.firebaseDb.ref().update(updates).catch(e => console.error("공유 명부 삭제 동기화 실패:", e));
-            }
-            const savePromise = this.save();
-            this.writeAuditAfterSave(savePromise, {
-                action: 'DELETE',
-                targetType: '전사원 명부',
-                targetId: deletedId || '',
-                targetLabel: `${name} (${deletedId || '-'})`,
-                summary: `전사원 명부에서 '${name} (${deletedId || '-'})' 삭제`,
-                details: { 이름: name, 사번: deletedId || '' }
-            });
-            this.render();
-            this.updateDatalist();
-        } catch (error) {
-            console.error("Error encountered in deleteFromDirectory:", error);
-        }
-    },
+    // deleteFromDirectory는 js/directory.js 모듈이 담당한다 (사원 키 단위 부분 저장). 예전 버전은 공유 명부 전체를
+    // 덮어쓰는 방식이라 v1.7.110에서 제거.
 
     getMaxDirectoryAttendanceCount() {
         if (!this.directory) return 0;
@@ -1811,81 +1773,8 @@ const AppState = {
         return maxCount;
     },
 
-    addDirectoryEntry(name, employeeId) {
-        const previousName = this.editingDirName;
-        const previousId = this.editingDirId;
-        const isEditing = previousName !== null;
-        const eid = String(employeeId);
-        if (this.editingDirName !== null) {
-            const currentData = this.directory[this.editingDirName];
-            const currentCount = typeof currentData === 'object' ? (currentData.count || 0) : 1;
-            const nameChanged = this.editingDirName !== name;
-
-            if (nameChanged) {
-                delete this.directory[this.editingDirName];
-
-                const existing = this.directory[name];
-                if (existing) {
-                    // 대상 이름이 이미 존재 → 동명이인으로 ids[] 병합
-                    if (typeof existing !== 'object') {
-                        this.directory[name] = { id: String(existing), count: existing.count || 0, ids: [String(existing)] };
-                    }
-                    if (!this.directory[name].ids) this.directory[name].ids = [String(this.directory[name].id)];
-                    if (!this.directory[name].ids.includes(eid)) this.directory[name].ids.push(eid);
-                } else {
-                    this.directory[name] = { id: eid, count: currentCount, ids: [eid] };
-                }
-            } else {
-                // 이름 그대로, 특정 사번만 변경 (editingDirId → eid)
-                let ids = (currentData && Array.isArray(currentData.ids)) ? currentData.ids.map(String) : [String(currentData && currentData.id ? currentData.id : eid)];
-                const oldId = this.editingDirId ? String(this.editingDirId) : null;
-                if (oldId && ids.includes(oldId)) {
-                    ids = ids.map(i => i === oldId ? eid : i);
-                } else if (!ids.includes(eid)) {
-                    ids.push(eid);
-                }
-                const primaryId = (oldId && String(currentData.id) === oldId) ? eid : String(currentData.id || eid);
-                this.directory[name] = { id: primaryId, count: currentCount, ids };
-            }
-        } else {
-            const now = Date.now();
-            const existing = this.directory[name];
-            if (existing && typeof existing === 'object') {
-                // 이미 존재하는 이름 → 사번 추가
-                if (!existing.ids) existing.ids = [String(existing.id)];
-                if (!existing.ids.includes(eid)) existing.ids.push(eid);
-                if (!existing.createdAts) existing.createdAts = {};
-                existing.createdAts[eid] = now;
-                existing.createdAt = now;
-            } else {
-                this.directory[name] = { id: eid, count: 0, ids: [eid], createdAts: { [eid]: now }, createdAt: now };
-            }
-            try {
-                localStorage.setItem(`dir_reg_${name}_${eid}`, String(now));
-            } catch (e) {}
-        }
-        this.cancelEditDirectory();
-        if (this.firebaseDb) {
-            const updates = { 'settlements/000000/directory': this.directory };
-            if (this.currentPin && this.currentPin !== '000000') {
-                updates[`settlements/${this.currentPin}/directory`] = this.directory;
-            }
-            this.firebaseDb.ref().update(updates).catch(e => console.error("공유 명부 등록 동기화 실패:", e));
-        }
-        const savePromise = this.save();
-        this.writeAuditAfterSave(savePromise, {
-            action: isEditing ? 'UPDATE' : 'CREATE',
-            targetType: isEditing ? '전사원 명부 변경' : '전사원 명부 등록',
-            targetId: eid,
-            targetLabel: `${name} (${eid})`,
-            summary: isEditing
-                ? `전사원 명부 수정: '${previousName} (${previousId || '-'})' → '${name} (${eid})'`
-                : `전사원 명부 등록: '${name} (${eid})'`,
-            details: { 이전이름: previousName, 이전사번: previousId, 변경이름: name, 변경사번: eid }
-        });
-        this.render();
-        this.updateDatalist();
-    },
+    // addDirectoryEntry는 js/directory.js 모듈이 담당한다 (사원 키 단위 부분 저장). 예전 버전은 공유 명부 전체를
+    // 덮어쓰는 방식이라 v1.7.110에서 제거.
 
     startEditDirectory(name, id) {
         if (!this.hasAdminAccess) {
@@ -4107,7 +3996,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (emailEl) {
             AppState.reportEmail = emailEl.value.trim();
             if (AppState.isLoggedIn && AppState.firebaseDb && AppState.currentPin) {
-                AppState.firebaseDb.ref(`users/${AppState.currentPin}/email`).set(AppState.reportEmail).catch(() => {});
+                AppState.firebaseDb.ref(`users/${AppState.currentPin}/email`).set(AppState.reportEmail).catch(err => window.reportSaveFailure?.('회원 이메일', err));
             }
         }
         if (checkEl) AppState.saveExcelToDevice = checkEl.checked;
@@ -4614,7 +4503,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     recipientEmail = prompted.trim();
                     AppState.reportEmail = recipientEmail;
                     if (AppState.isLoggedIn && AppState.firebaseDb && AppState.currentPin) {
-                        AppState.firebaseDb.ref(`users/${AppState.currentPin}/email`).set(recipientEmail).catch(() => {});
+                        AppState.firebaseDb.ref(`users/${AppState.currentPin}/email`).set(recipientEmail).catch(err => window.reportSaveFailure?.('회원 이메일', err));
                     }
                     AppState.save();
                     const emailEl = document.getElementById('setting-report-email');
@@ -5340,6 +5229,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // 변경이력 모달
     const CHANGELOG = [
+        { ver: '1.7.110', date: '2026.12.01', items: ['상단 로그인 상태 표시의 이름을 HTML이 아닌 글자로만 표시(스크립트 삽입 차단)하고 PIN은 뒤 2자리만 표시', '전사원 명부 사본을 브라우저 저장소·개인 서버 공간에 저장하지 않도록 정리 (공유 명부만 기준)', '저장 실패 시 화면 하단에 안내 표시 — 행사 사진·입력 내용 임시 저장, 클럽 예산 동기화, 자부담 정산기 상태 등', '관리자 대시보드 정산 이력 실시간 동기화 — 탭을 옮길 때마다 전체 이력을 다시 받지 않음'] },
         { ver: '1.7.109', date: '2026.12.01', items: ['전사원 명부 보호 강화 — 정산 확정·이력 수정·삭제 때 공유 명부 전체를 통째로 덮어쓰던 예외 처리를 없애 명부가 지워질 위험 제거', '기본 명부 파일(employee_directory.json)에 새로 넣은 직원을 관리자 공유 명부에 자동 추가 (추가 전용 — 관리자가 지운 직원은 되살리지 않음)', '새해 첫 접속 시 사번별 참석 횟수까지 0으로 초기화'] },
         { ver: '1.7.108', date: '2026.12.01', items: ['관리자·다른 회원이 내 정산 이력을 수정·삭제한 뒤 내가 정산을 계속 입력하면 개인 이력이 수정 전 상태로 되살아나던 현상 수정 — 개인 이력 실시간 동기화 및 일반 저장 시 개인 이력 덮어쓰기 중단'] },
         { ver: '1.7.107', date: '2026.12.01', items: ['[전체 작업 로그]에서 당사자 추적이 필요 없는 [시스템 자동 동기화(PIN system)] 기록을 저장·표시 대상에서 제외해, 실제 사용자의 입력·추가·수정·삭제 내역만 선명하게 추적할 수 있도록 개선'] },
@@ -5829,7 +5719,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     pinModal.classList.add('hidden');
                     statusBadge.className = 'badge-online';
                     const roleBadgeText = AppState.userRole === 'president' ? ' 👑회장' : (AppState.userRole === 'developer' ? ' 💻개발자' : (AppState.hasAdminAccess ? ' 🛡️관리자' : ''));
-                    statusBadge.innerHTML = `${t('status.online')} (${name}${roleBadgeText} / PIN: ${pin})`;
+                    // 이름은 사용자가 입력한 값 — innerHTML 금지(스크립트 삽입 방지), PIN은 뒤 2자리만 표시 (v1.7.110)
+                    statusBadge.textContent = `${t('status.online')} (${name}${roleBadgeText} / PIN: ${'••••' + String(pin).slice(-2)})`;
                     logoutBtn.style.display = 'inline-block';
                     loginBtn.style.display = 'none';
                     

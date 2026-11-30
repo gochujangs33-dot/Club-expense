@@ -15,6 +15,30 @@ window.__installAdminDashboard = function (B) {
     let _availableQueryYears = [new Date().getFullYear()];
     let _cachedChartHistoryList = [];
 
+    // 정산 이력 실시간 동기화 (v1.7.110, CODE_REVIEW 백로그 A)
+    // globalHistory·deletedHistoryIds에 실시간 연결을 하나 유지하면 Firebase SDK가 로컬 캐시를 최신으로 유지하고,
+    // 같은 경로의 .once('value') 요청은 서버 재다운로드 없이 캐시에서 즉시 응답한다.
+    // → 탭 전환마다 전체 이력을 다시 받던 문제 해결. 기존 .once() 호출부와 .then() 처리 흐름(historyLoaded 세팅 등)은 그대로 둔다.
+    let _historySync = null;
+    function ensureGlobalHistorySync(firebaseDb) {
+        if (!firebaseDb || (_historySync && _historySync.db === firebaseDb)) return;
+        releaseGlobalHistorySync();
+        const keepAlive = () => {};
+        const refs = [firebaseDb.ref('globalHistory'), firebaseDb.ref('deletedHistoryIds')];
+        refs.forEach(ref => ref.on('value', keepAlive, err => {
+            console.warn('정산 이력 실시간 동기화 오류:', err);
+            releaseGlobalHistorySync();
+        }));
+        _historySync = { db: firebaseDb, refs, keepAlive };
+    }
+    function releaseGlobalHistorySync() {
+        if (!_historySync) return;
+        // 특정 콜백만 해제 — 다른 코드의 리스너에는 영향 없음
+        _historySync.refs.forEach(ref => ref.off('value', _historySync.keepAlive));
+        _historySync = null;
+    }
+    window.__releaseGlobalHistorySync = releaseGlobalHistorySync;
+
     function renderAdminDashboard({ animateChartsOnLoad = false } = {}) {
         const firebaseDb = B.firebaseDb;
         if (!firebaseDb) return;
@@ -48,7 +72,7 @@ window.__installAdminDashboard = function (B) {
                 }
             });
             if (Object.keys(dbCleanupUpdates).length > 0) {
-                firebaseDb.ref().update(dbCleanupUpdates).catch(() => {});
+                firebaseDb.ref().update(dbCleanupUpdates).catch(err => window.reportSaveFailure?.('회원 권한 정리', err, { notify: false }));
             }
 
             // 정렬: 회장 -> 개발자 -> 추가 관리자 -> 일반 회원 순, 그 다음 이름순
@@ -142,6 +166,7 @@ window.__installAdminDashboard = function (B) {
         });
 
         // 2. Fetch Global History (삭제 tombstone 필터링 포함)
+        ensureGlobalHistorySync(firebaseDb);
         Promise.all([
             firebaseDb.ref('globalHistory').once('value'),
             firebaseDb.ref('deletedHistoryIds').once('value')

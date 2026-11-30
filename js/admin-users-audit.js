@@ -402,8 +402,8 @@ window.__installAdminUsersAudit = function (B) {
                 if (overlay.style.display === 'flex' && emailPrefixInput && !emailTouched && !emailPrefixInput.value.trim()) {
                     emailPrefixInput.value = fallbackEmail.replace(/@.*$/, '');
                 }
-                firebaseDb.ref(`users/${oldPin}/email`).set(fallbackEmail).catch(() => {});
-            }).catch(() => {});
+                firebaseDb.ref(`users/${oldPin}/email`).set(fallbackEmail).catch(err => window.reportSaveFailure?.('회원 이메일 보완', err, { notify: false }));
+            }).catch(err => window.reportSaveFailure?.('회원 이메일 조회', err, { notify: false }));
         }
 
         const close = () => { overlay.style.display = 'none'; cleanup(); };

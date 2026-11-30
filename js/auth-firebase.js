@@ -104,7 +104,7 @@ window.__installAuthFirebaseState = function (targetAppState) {
                         if (this.hasAdminAccess) {
                             userMetaUpdates['users/000000'] = null;
                         }
-                        this.firebaseDb.ref().update(userMetaUpdates).catch(() => {});
+                        this.firebaseDb.ref().update(userMetaUpdates).catch(err => window.reportSaveFailure?.('로그인 정보 갱신', err, { notify: false }));
                         this._bindUserRoleListener(pin);
 
                         this.firebaseDb.ref(`settlements/${pin}`).once('value')
@@ -149,11 +149,11 @@ window.__installAuthFirebaseState = function (targetAppState) {
                                     if (data.reportEmail !== undefined && data.reportEmail && data.reportEmail !== 'finance@club.com') {
                                         this.reportEmail = data.reportEmail;
                                         if (!userData.email) {
-                                            this.firebaseDb.ref(`users/${pin}/email`).set(data.reportEmail).catch(() => {});
+                                            this.firebaseDb.ref(`users/${pin}/email`).set(data.reportEmail).catch(err => window.reportSaveFailure?.('회원 이메일 보완', err, { notify: false }));
                                         }
                                     } else if (userData.email) {
                                         this.reportEmail = userData.email;
-                                        this.firebaseDb.ref(`settlements/${pin}/reportEmail`).set(userData.email).catch(() => {});
+                                        this.firebaseDb.ref(`settlements/${pin}/reportEmail`).set(userData.email).catch(err => window.reportSaveFailure?.('회원 이메일 보완', err, { notify: false }));
                                     }
                                     if (data.saveExcelToDevice !== undefined) this.saveExcelToDevice = data.saveExcelToDevice !== false;
                                     this.settlementHistory = data.settlementHistory || [];
@@ -197,7 +197,7 @@ window.__installAuthFirebaseState = function (targetAppState) {
                                                 .then(() => {
                                                     this.save();
                                                     if (this.hasAdminAccess) {
-                                                        this.cleanupExpiredHistoryMedia().catch(() => {});
+                                                        this.cleanupExpiredHistoryMedia().catch(err => window.reportSaveFailure?.('보존 기한 지난 첨부 정리', err, { notify: false }));
                                                     }
                                                     resolve(true);
                                                 })
@@ -205,7 +205,7 @@ window.__installAuthFirebaseState = function (targetAppState) {
                                                     this.recalculateDirectoryCounts();
                                                     this.save();
                                                     if (this.hasAdminAccess) {
-                                                        this.cleanupExpiredHistoryMedia().catch(() => {});
+                                                        this.cleanupExpiredHistoryMedia().catch(err => window.reportSaveFailure?.('보존 기한 지난 첨부 정리', err, { notify: false }));
                                                     }
                                                     resolve(true);
                                                 });
@@ -440,7 +440,7 @@ window.__installAuthFirebaseUI = function (B) {
                         pinModal.classList.add('hidden');
                         statusBadge.className = 'badge-online';
                         const roleBadgeText = AppState.userRole === 'president' ? ' 👑회장' : (AppState.userRole === 'developer' ? ' 💻개발자' : (AppState.hasAdminAccess ? ' 🛡️관리자' : ''));
-                        statusBadge.innerHTML = `${t('status.online')} (${AppState.userName || t('status.unknown') || '?'}${roleBadgeText} / PIN: ${pin})`;
+                        statusBadge.textContent = `${t('status.online')} (${AppState.userName || t('status.unknown') || '?'}${roleBadgeText} / PIN: ${'••••' + String(pin).slice(-2)})`;
                         logoutBtn.style.display = 'inline-block';
                         loginBtn.style.display = 'none';
                         resetPinInput();
@@ -516,7 +516,7 @@ window.__installAuthFirebaseUI = function (B) {
         }
         if (AppState.isLoggedIn && statusBadge && AppState.currentPin) {
             const roleBadgeText = AppState.userRole === 'president' ? ' 👑회장' : (AppState.userRole === 'developer' ? ' 💻개발자' : (AppState.hasAdminAccess ? ' 🛡️관리자' : ''));
-            statusBadge.innerHTML = `${t('status.online')} (${AppState.userName || t('status.unknown') || '?'}${roleBadgeText} / PIN: ${AppState.currentPin})`;
+            statusBadge.textContent = `${t('status.online')} (${AppState.userName || t('status.unknown') || '?'}${roleBadgeText} / PIN: ${'••••' + String(AppState.currentPin).slice(-2)})`;
         }
     }
     window._syncHeaderAdminButton = syncHeaderAdminButton;
@@ -620,6 +620,7 @@ window.__installAuthFirebaseUI = function (B) {
 
     function switchToOfflineMode() {
         AppState._unbindUserRoleListener();
+        if (typeof window.__releaseGlobalHistorySync === 'function') window.__releaseGlobalHistorySync();
         AppState.userRole = 'member';
         AppState.hasAdminAccess = false;
         AppState.isAdminMode = false;

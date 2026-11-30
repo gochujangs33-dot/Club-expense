@@ -521,12 +521,6 @@
                     if (isEditing && previousName && previousName !== cleanName && !INVALID_FB_KEY_RE.test(previousName)) {
                         updates[`settlements/000000/directory/${previousName}`] = null;
                     }
-                    if (this.currentPin && this.currentPin !== '000000') {
-                        updates[`settlements/${this.currentPin}/directory/${cleanName}`] = this.directory[cleanName];
-                        if (isEditing && previousName && previousName !== cleanName && !INVALID_FB_KEY_RE.test(previousName)) {
-                            updates[`settlements/${this.currentPin}/directory/${previousName}`] = null;
-                        }
-                    }
                     syncPromise = this.firebaseDb.ref().update(updates).then(() => true).catch(e => {
                         console.error('공유 명부 등록 동기화 실패:', e);
                         alert('전사원 명부 서버 저장에 실패했습니다. 네트워크 상태를 확인 후 다시 시도해 주세요.');
@@ -579,9 +573,6 @@
                     if (this.firebaseDb && !INVALID_FB_KEY_RE.test(name)) {
                         const updates = {};
                         updates[`settlements/000000/directory/${name}`] = remainingEntry;
-                        if (this.currentPin && this.currentPin !== '000000') {
-                            updates[`settlements/${this.currentPin}/directory/${name}`] = remainingEntry;
-                        }
                         syncPromise = this.firebaseDb.ref().update(updates).then(() => true).catch(e => {
                             console.error('공유 명부 삭제 동기화 실패:', e);
                             return false;
@@ -628,10 +619,6 @@
                     const updates = {};
                     updates[`settlements/000000/directory/${dirName}/count`] = totalCount;
                     updates[`settlements/000000/directory/${dirName}/counts`] = curCounts;
-                    if (this.currentPin && this.currentPin !== '000000') {
-                        updates[`settlements/${this.currentPin}/directory/${dirName}/count`] = totalCount;
-                        updates[`settlements/${this.currentPin}/directory/${dirName}/counts`] = curCounts;
-                    }
                     syncPromise = this.firebaseDb.ref().update(updates).then(() => true).catch(e => {
                         console.error('공유 명부 카운트 동기화 실패:', e);
                         return false;

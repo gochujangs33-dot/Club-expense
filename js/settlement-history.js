@@ -198,7 +198,7 @@ function extractValidGlobalHistory(historyData, deletedMap, db = null) {
 
     if (db && Object.keys(zombieCleanup).length > 0) {
         try {
-            db.ref().update(zombieCleanup).catch(() => {});
+            db.ref().update(zombieCleanup).catch(err => window.reportSaveFailure?.('삭제 이력 잔여 정리', err, { notify: false }));
         } catch (_) {}
     }
     return result;
