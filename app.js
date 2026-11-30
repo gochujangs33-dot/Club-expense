@@ -1,8 +1,8 @@
 /**
  * Club Expense Settlement App - Main JavaScript Logic
  */
-const APP_VERSION      = '1.7.107';
-const APP_VERSION_DATE = '2026.11.30';
+const APP_VERSION      = '1.7.108';
+const APP_VERSION_DATE = '2026.12.01';
 
 // 전역 조회 연도 상태 (기본값: 현재 연도, 'ALL'이면 전체 연도)
 let _selectedQueryYear = String(new Date().getFullYear());
@@ -745,7 +745,9 @@ const AppState = {
                 clubId: this.clubId || '', // 마지막 선택 클럽 ID (편의용)
                 reportEmail: this.reportEmail || '',
                 saveExcelToDevice: this.saveExcelToDevice !== false,
-                settlementHistory: this.buildPersonalHistoryForSync(),
+                // settlementHistory는 여기서 쓰지 않는다 (v1.7.108) — 정산 확정·이력 수정·삭제 시
+                // 해당 흐름이 원자 update로 직접 저장한다. 일반 저장에서 낡은 로컬 사본으로 전체를
+                // 덮어쓰면 다른 회원·관리자가 수정·삭제한 이력이 되살아난다.
                 eventPhotos: null,
                 lastUpdated: this.lastSessionUpdated || Date.now()
                 // rules → globalSettings/rules (관리자 전용)
@@ -753,7 +755,8 @@ const AppState = {
                 // usedBudget → 동적 계산, 저장 불필요
                 // previousPrizeTotal → clubRegistry.prizeUsed (관리자 전용)
             };
-            return this.firebaseDb.ref(`settlements/${this.currentPin}`).set(dataToSync)
+            // set()이 아닌 update() — set()은 위 목록에 없는 settlementHistory 키를 지워 버린다.
+            return this.firebaseDb.ref(`settlements/${this.currentPin}`).update(dataToSync)
                 .then(() => true)
                 .catch(err => {
                     console.error("Firebase sync failed:", err);
@@ -5417,6 +5420,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // 변경이력 모달
     const CHANGELOG = [
+        { ver: '1.7.108', date: '2026.12.01', items: ['관리자·다른 회원이 내 정산 이력을 수정·삭제한 뒤 내가 정산을 계속 입력하면 개인 이력이 수정 전 상태로 되살아나던 현상 수정 — 개인 이력 실시간 동기화 및 일반 저장 시 개인 이력 덮어쓰기 중단'] },
         { ver: '1.7.107', date: '2026.12.01', items: ['[전체 작업 로그]에서 당사자 추적이 필요 없는 [시스템 자동 동기화(PIN system)] 기록을 저장·표시 대상에서 제외해, 실제 사용자의 입력·추가·수정·삭제 내역만 선명하게 추적할 수 있도록 개선'] },
         { ver: '1.7.106', date: '2026.12.01', items: ['관리자 [클럽 관리] 목록에서 상단 제목줄(추가 배정·85k·시설 장비·관리)과 아래 행 버튼 열 너비·스크롤바 여백이 어긋나던 CSS 그리드 정렬을 일치시켜 수직 정렬 보정'] },
         { ver: '1.7.105', date: '2026.12.01', items: ['사용자 페이지 [정산 이력]의 클럽 사용 요약 카드 헤더에도 [📥 전체 요약 엑셀] 버튼을 추가해, 해당 클럽의 일자별 정리된 엑셀(.xlsx) 파일을 한 번에 내려받을 수 있도록 지원'] },

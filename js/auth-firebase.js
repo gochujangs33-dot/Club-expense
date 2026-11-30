@@ -15,11 +15,38 @@ window.__installAuthFirebaseState = function (targetAppState) {
                 this._userRoleRef.off('value');
                 this._userRoleRef = null;
             }
+            this._unbindPersonalHistoryListener();
+        },
+
+        _unbindPersonalHistoryListener() {
+            if (this._personalHistoryRef) {
+                this._personalHistoryRef.off('value');
+                this._personalHistoryRef = null;
+            }
+        },
+
+        // 다른 회원·관리자가 이 계정의 개인 이력(settlements/{pin}/settlementHistory)을 수정·삭제하면
+        // 로컬 사본을 즉시 갱신한다. 로그인 시 1회만 읽으면 낡은 사본이 이후 정산 확정/수정 시
+        // 개인 이력 전체 쓰기로 다시 올라가 삭제·수정분이 되살아난다 (v1.7.108).
+        _bindPersonalHistoryListener(pin) {
+            this._unbindPersonalHistoryListener();
+            if (!this.firebaseDb || !pin || pin === '000000') return;
+            const ref = this.firebaseDb.ref(`settlements/${pin}/settlementHistory`);
+            this._personalHistoryRef = ref;
+            ref.on('value', snap => {
+                if (!this.isLoggedIn || String(this.currentPin) !== String(pin)) return;
+                const val = snap.val();
+                this.settlementHistory = Array.isArray(val)
+                    ? val.filter(Boolean)
+                    : (val && typeof val === 'object' ? Object.values(val).filter(Boolean) : []);
+                try { localStorage.setItem('club_settlement_history', JSON.stringify(this.settlementHistory)); } catch (_) {}
+            });
         },
 
         _bindUserRoleListener(pin) {
             this._unbindUserRoleListener();
             if (!this.firebaseDb || !pin || pin === '000000') return;
+            this._bindPersonalHistoryListener(pin);
             const ref = this.firebaseDb.ref(`users/${pin}`);
             this._userRoleRef = ref;
             ref.on('value', snap => {
