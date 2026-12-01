@@ -4,6 +4,12 @@
 
 > v1.7.x 항목은 앱의 "업데이트 내역"(app.js `CHANGELOG`)에서 옮긴 기록입니다.
 
+## v1.7.121 (2026.12.01)
+
+- app.js 분리 S1: 정산 확정·엑셀·이메일 보고서 액션 구역을 js/init-settlement-actions.js 로 이동 (공유 변수 0개 구역, 동작·실행 순서 동일)
+
+---
+
 ## v1.7.120 (2026.12.01)
 
 - app.js 시작 블록 분리 1단계: 초기화·PIN 키패드 위임(js/init-core.js)과 설정 패널·Google 웹훅(js/init-settings.js)을 별도 파일로 이동 (동작·실행 순서 동일)
