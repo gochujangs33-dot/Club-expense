@@ -1235,3 +1235,11 @@ body:has(.update-banner:not(.hidden)) {
 #manage-regular-members-btn.is-registered:hover {
     background: rgba(16, 185, 129, 0.3);
 }
+
+/* 정회원 불러오기 버튼: 인라인 스타일을 덮어 등록 상태 색 표시 (v1.7.131) */
+#load-regular-members-btn.is-registered {
+    background: rgba(16, 185, 129, 0.18) !important;
+    border-color: rgba(16, 185, 129, 0.65) !important;
+    color: #34d399 !important;
+    font-weight: 700 !important;
+}
