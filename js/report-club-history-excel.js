@@ -404,6 +404,20 @@ window.__installClubHistoryExcel = function (B) {
     }
     window.downloadClubHistoryByDateExcel = downloadClubHistoryByDateExcel;
 
+    // 실참석(중복 제외) 인원: 사번 우선, 사번 없으면 이름 기준 (연간 결산 PPT의 실인원과 같은 기준)
+    function countUniqueAttendeesForSummary(entryList) {
+        const seen = new Set();
+        (entryList || []).forEach(entry => {
+            if (!entry) return;
+            (entry.attendees || []).forEach(a => {
+                if (!a) return;
+                const key = a.employeeId ? `id:${a.employeeId}` : (a.name ? `name:${a.name}` : null);
+                if (key) seen.add(key);
+            });
+        });
+        return seen.size;
+    }
+
     async function downloadAllClubsHistoryBySheetExcel({ entries = [], yearLabel = '전체' } = {}) {
         if (typeof XLSX === 'undefined') {
             alert('엑셀 라이브러리가 준비되지 않았습니다.');
@@ -444,11 +458,12 @@ window.__installClubHistoryExcel = function (B) {
                 selfPay: acc.selfPay + r.selfPay,
                 totalCost: acc.totalCost + r.totalCost
             }), { count: 0, memberCount: 0, nonMemberCount: 0, eventCost: 0, facilityCost: 0, prizeCost: 0, support: 0, selfPay: 0, totalCost: 0 });
-            return { seq: idx + 1, clubName: cName, sheetName, rows: cRows, totals };
+            const uniqueCount = countUniqueAttendeesForSummary(clubMap.get(cName));
+            return { seq: idx + 1, clubName: cName, sheetName, rows: cRows, totals, uniqueCount };
         });
 
         // Sheet 1: 전체 클럽 요약 시트
-        const sumHeaders = ['순번', '클럽명', '정산 건수', '참석 인원(명)', '비회원(명)', '행사비(원)', '시설·장비(원)', '상품비(원)', '회사 지원금(원)', '자부담 비용(원)', '총 비용(원)'];
+        const sumHeaders = ['순번', '클럽명', '정산 건수', '참석 인원(명)', '실참석(중복 제외, 명)', '비회원(명)', '행사비(원)', '시설·장비(원)', '상품비(원)', '회사 지원금(원)', '자부담 비용(원)', '총 비용(원)'];
         const sumTitle = `전체 클럽 정산이력 총정리 요약 (${yearLabel} · ${clubSheetsData.length}개 클럽 · 총 ${allRows.length}건)`;
         const grandTotals = clubSheetsData.reduce((acc, c) => ({
             count: acc.count + c.totals.count,
@@ -471,6 +486,7 @@ window.__installClubHistoryExcel = function (B) {
                 c.clubName,
                 c.totals.count,
                 c.totals.memberCount,
+                c.uniqueCount,
                 c.totals.nonMemberCount,
                 c.totals.eventCost,
                 c.totals.facilityCost,
@@ -481,7 +497,7 @@ window.__installClubHistoryExcel = function (B) {
             ]),
             [
                 '합계', `${clubSheetsData.length}개 클럽`,
-                grandTotals.count, grandTotals.memberCount, grandTotals.nonMemberCount,
+                grandTotals.count, grandTotals.memberCount, countUniqueAttendeesForSummary(entries), grandTotals.nonMemberCount,
                 grandTotals.eventCost, grandTotals.facilityCost, grandTotals.prizeCost,
                 grandTotals.support, grandTotals.selfPay, grandTotals.totalCost
             ]
@@ -506,7 +522,7 @@ window.__installClubHistoryExcel = function (B) {
             { hpt: 25 }
         ];
         for (let rIdx = 3; rIdx < 3 + clubSheetsData.length + 1; rIdx++) {
-            for (let cIdx = 2; cIdx <= 10; cIdx++) {
+            for (let cIdx = 2; cIdx <= 11; cIdx++) {
                 const cellRef = XLSX.utils.encode_cell({ r: rIdx, c: cIdx });
                 if (sumWs[cellRef] && typeof sumWs[cellRef].v === 'number') {
                     sumWs[cellRef].z = '#,##0';
@@ -515,7 +531,7 @@ window.__installClubHistoryExcel = function (B) {
         }
         XLSX.utils.book_append_sheet(wb, sumWs, '전체 요약');
 
-        const sumColLetters = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K'];
+        const sumColLetters = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L'];
         const sumStyleMap = new Map();
         sumColLetters.forEach(c => sumStyleMap.set(`${c}1`, 1));
         sumColLetters.forEach(c => sumStyleMap.set(`${c}3`, 2));
@@ -526,9 +542,9 @@ window.__installClubHistoryExcel = function (B) {
                 let s;
                 if (cIdx === 0) s = zebra ? 5 : 4;
                 else if (cIdx === 1) s = zebra ? 7 : 6;
-                else if (cIdx === 8) s = zebra ? 11 : 10;
-                else if (cIdx === 9) s = zebra ? 13 : 12;
-                else if (cIdx === 10) s = zebra ? 15 : 14;
+                else if (cIdx === 9) s = zebra ? 11 : 10;
+                else if (cIdx === 10) s = zebra ? 13 : 12;
+                else if (cIdx === 11) s = zebra ? 15 : 14;
                 else s = zebra ? 9 : 8;
                 sumStyleMap.set(`${c}${rowNum}`, s);
             });
@@ -537,9 +553,9 @@ window.__installClubHistoryExcel = function (B) {
         sumColLetters.forEach((c, cIdx) => {
             let s;
             if (cIdx <= 1) s = 18;
-            else if (cIdx === 8) s = 20;
-            else if (cIdx === 9) s = 21;
-            else if (cIdx === 10) s = 22;
+            else if (cIdx === 9) s = 20;
+            else if (cIdx === 10) s = 21;
+            else if (cIdx === 11) s = 22;
             else s = 19;
             sumStyleMap.set(`${c}${sumTotalRowNum}`, s);
         });
