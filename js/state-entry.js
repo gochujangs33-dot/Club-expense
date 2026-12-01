@@ -253,7 +253,17 @@ Object.assign(AppState, {
         const normalizedName = String(name || '').trim();
         const normalizedEmployeeId = String(employeeId || '').trim();
         const registeredOwners = this.findDirectoryNamesByEmployeeId(normalizedEmployeeId);
-        if (registeredOwners.length > 0 && !registeredOwners.includes(normalizedName)) {
+        // 전사원 명부에 없는 사번은 참석자로 추가할 수 없음 (v1.7.134)
+        if (registeredOwners.length === 0) {
+            const msg = `사번 ${normalizedEmployeeId}은(는) 전사원 명부에 없습니다. 명부에 등록된 사번만 참석자로 추가할 수 있습니다.`;
+            if (typeof window.showAttendeeError === 'function') {
+                window.showAttendeeError(msg);
+            } else if (typeof showAlertModal === 'function') {
+                showAlertModal(msg, '명부에 없는 사번', '⚠️');
+            }
+            return false;
+        }
+        if (!registeredOwners.includes(normalizedName)) {
             const msg = `사번 ${normalizedEmployeeId}은(는) '${registeredOwners.join(', ')}'의 사번입니다. 이름과 사번이 일치하지 않아 추가할 수 없습니다.`;
             if (typeof window.showAttendeeError === 'function') {
                 window.showAttendeeError(msg);
