@@ -461,6 +461,16 @@
                 alert('사번을 입력하거나 드롭다운에서 사원을 선택해 주세요.');
                 return;
             }
+            // 전사원 명부에 없는 사번(또는 명부와 이름이 다른 사번)은 정회원으로 등록하지 않음 (v1.7.136, 참석자 추가와 같은 기준)
+            const dirOwners = AppState.findDirectoryNamesByEmployeeId(empId);
+            if (dirOwners.length === 0) {
+                alert(`사번 ${empId}은(는) 전사원 명부에 없습니다. 명부에 등록된 사번만 정회원으로 추가할 수 있습니다.`);
+                return;
+            }
+            if (!dirOwners.includes(name)) {
+                alert(`사번 ${empId}은(는) '${dirOwners.join(', ')}'의 사번입니다. 이름과 사번이 일치하지 않아 추가할 수 없습니다.`);
+                return;
+            }
             const current = AppState.getRegularMembersForYear(clubId, activeY);
             if (current.some(m => String(m.employeeId) === empId)) {
                 alert(`이미 정회원으로 등록된 사번입니다: ${name} (${empId})`);
