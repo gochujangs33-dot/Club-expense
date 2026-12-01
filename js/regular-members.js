@@ -64,6 +64,16 @@
                 : [];
         };
 
+        // 정회원 명단 마우스 오버 안내 문구 (관리자 클럽 표·사용자 정회원 관리 버튼 공용)
+        AppState.regularMembersTooltipText = function (clubId, year = null) {
+            const list = clubId ? this.getRegularMembersForYear(clubId, year) : [];
+            if (list.length === 0) return '등록된 정회원이 없습니다.\n클릭하면 정회원을 등록합니다.';
+            const MAX_LINES = 15;
+            const lines = list.slice(0, MAX_LINES).map((m, i) => `${i + 1}. ${m.name}${m.employeeId ? ` (${m.employeeId})` : ''}`);
+            if (list.length > MAX_LINES) lines.push(`… 외 ${list.length - MAX_LINES}명`);
+            return `현재 등록된 정회원 ${list.length}명\n` + lines.join('\n') + '\n\n클릭하면 명단을 수정합니다.';
+        };
+
         // 클럽별 정회원 명단 저장 (조회 연도 기준 독립 저장 + 전년도 보호 백업)
         AppState.setClubRegularMembers = function (clubId, membersArray, year = null) {
             if (!clubId || !this.clubRegistry || !this.clubRegistry[clubId]) return Promise.resolve(false);
@@ -150,6 +160,27 @@
             return first || [null, null];
         }
 
+        // 사용자 페이지 '정회원 관리' 버튼: 선택 클럽에 정회원이 있으면 색 표시 + 마우스 오버 명단 안내
+        function refreshManageRegBtn() {
+            if (!manageRegBtn) return;
+            const [cid] = resolveClubEntry('');
+            const count = cid ? AppState.getRegularMembersForYear(cid, AppState.getActiveQueryYear()).length : 0;
+            manageRegBtn.classList.toggle('is-registered', count > 0);
+            manageRegBtn.setAttribute('data-tooltip', cid
+                ? AppState.regularMembersTooltipText(cid)
+                : '상단에서 클럽을 선택하면 정회원 명단을 확인할 수 있습니다.');
+            manageRegBtn.removeAttribute('title');
+        }
+
+        // 화면이 다시 그려질 때(클럽 변경·명단 변경 등) 버튼 상태도 같이 갱신
+        const _baseRenderForRegBtn = AppState.render;
+        AppState.render = function () {
+            const result = _baseRenderForRegBtn.apply(this, arguments);
+            refreshManageRegBtn();
+            return result;
+        };
+        refreshManageRegBtn();
+
         function loadRegularMembersToAttendees(clubId) {
             const [cid, club] = resolveClubEntry(clubId);
             if (!cid || !club) {
@@ -193,6 +224,7 @@
         }
 
         function renderRegularMembersList() {
+            refreshManageRegBtn();
             if (!listContainer) return;
             const clubId = getActiveRegularClubId();
             const activeY = AppState.getActiveQueryYear();

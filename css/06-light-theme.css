@@ -313,3 +313,9 @@ html[data-app-theme="light"] #club-list-container .btn-manage-club-regular.is-re
     border: 1px solid rgba(5, 150, 105, 0.55);
     color: #047857;
 }
+
+html[data-app-theme="light"] #manage-regular-members-btn.is-registered {
+    background: rgba(5, 150, 105, 0.12);
+    border: 1px solid rgba(5, 150, 105, 0.55);
+    color: #047857;
+}

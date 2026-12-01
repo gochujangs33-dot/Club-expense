@@ -1224,3 +1224,14 @@ body:has(.update-banner:not(.hidden)) {
     background: rgba(239, 68, 68, 1) !important;
 }
 
+/* 사용자 페이지 정회원 관리 버튼: 선택 클럽에 정회원이 등록된 경우 (v1.7.129) */
+#manage-regular-members-btn.is-registered {
+    background: rgba(16, 185, 129, 0.18);
+    border: 1px solid rgba(16, 185, 129, 0.65);
+    color: #34d399;
+    font-weight: 700;
+}
+
+#manage-regular-members-btn.is-registered:hover {
+    background: rgba(16, 185, 129, 0.3);
+}
