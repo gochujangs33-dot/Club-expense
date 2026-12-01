@@ -1,7 +1,7 @@
 /**
  * Club Expense Settlement App - Main JavaScript Logic
  */
-const APP_VERSION      = '1.7.119';
+const APP_VERSION      = '1.7.120';
 const APP_VERSION_DATE = '2026.12.01';
 
 // 전역 조회 연도 상태 (기본값: 현재 연도, 'ALL'이면 전체 연도)
@@ -377,62 +377,7 @@ function resetSettlementSession(auditEvent = null) {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-    // Firebase 인증·권한 리스너·공유 로더 장착 (js/auth-firebase.js, v1.7.69)
-    if (typeof window.__installAuthFirebaseState === 'function') {
-        window.__installAuthFirebaseState(AppState);
-    }
-    // 연도별 정산 구간·비율 설정 상태 메서드 장착 (js/rules-manager.js, v1.7.70)
-    if (typeof window.__installRulesState === 'function') {
-        window.__installRulesState(AppState);
-    }
-
-    // 언어 설정 초기 적용
-    if (typeof applyTranslations === 'function') applyTranslations();
-
-
-    // 현재 정산 초기화 버튼
-    const resetSessionBtn = document.getElementById('reset-session-btn');
-    const resetSessionModal = document.getElementById('reset-session-modal');
-    const resetSessionConfirmBtn = document.getElementById('reset-session-confirm-btn');
-    const resetSessionCancelBtn = document.getElementById('reset-session-cancel-btn');
-    if (resetSessionBtn && resetSessionModal) {
-        resetSessionBtn.addEventListener('click', () => resetSessionModal.classList.remove('hidden'));
-        resetSessionCancelBtn.addEventListener('click', () => resetSessionModal.classList.add('hidden'));
-        resetSessionModal.addEventListener('click', (e) => {
-            if (e.target === resetSessionModal) resetSessionModal.classList.add('hidden');
-        });
-        resetSessionConfirmBtn.addEventListener('click', () => {
-            resetSessionModal.classList.add('hidden');
-            resetSettlementSession();
-        });
-    }
-
-    // 정산 날짜 입력 필드 오늘 날짜로 초기화
-    const settleDateEl = document.getElementById('settlement-date-input');
-    if (settleDateEl) settleDateEl.value = formatLocalDateYMD();
-    if (typeof window._onSettleDateReset === 'function') window._onSettleDateReset();
-
-    // PIN 키패드 클릭이 항상 동작하도록 가장 먼저 위임 방식으로 등록
-    // (이후 초기화 코드에서 오류가 발생해도 키패드 입력은 막히지 않음)
-    document.addEventListener('click', (e) => {
-        const key = e.target.closest && e.target.closest('.pin-key');
-        if (key) {
-            try {
-                handlePinKeyPress(key.getAttribute('data-value'));
-            } catch (err) {
-                console.error('PIN 키패드 처리 오류:', err);
-            }
-        }
-    });
-
-    // Load state from local storage
-    AppState.load();
-
-    // 번들된 전사원 데이터 중 아직 명부에 없는 사람을 자동 등록
-    fetch('./lib/employee_directory.json?_=' + Date.now(), { cache: 'no-store' })
-        .then(res => res.json())
-        .then(list => AppState.bulkImportDirectory(list))
-        .catch(err => console.error("전사원 명부 자동 등록 실패:", err));
+    window.__initCore(() => handlePinKeyPress);
 
     // Club name dropdown init
     const clubNameInput = document.getElementById('club-name-select');
@@ -1486,120 +1431,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // Toggle settings panel handler
-    document.getElementById('toggle-settings-btn').addEventListener('click', () => {
-        const panel = document.getElementById('settings-panel');
-        panel.classList.toggle('hidden');
-        if (!panel.classList.contains('hidden')) {
-            const emailEl = document.getElementById('setting-report-email');
-            const checkEl = document.getElementById('setting-save-device-check');
-            if (emailEl) emailEl.value = AppState.reportEmail || '';
-            if (checkEl) checkEl.checked = AppState.saveExcelToDevice !== false;
-        }
-    });
-
-    // Save settings handler
-    document.getElementById('save-settings-btn').addEventListener('click', () => {
-        const emailEl = document.getElementById('setting-report-email');
-        const checkEl = document.getElementById('setting-save-device-check');
-        if (emailEl) {
-            AppState.reportEmail = emailEl.value.trim();
-            if (AppState.isLoggedIn && AppState.firebaseDb && AppState.currentPin) {
-                AppState.firebaseDb.ref(`users/${AppState.currentPin}/email`).set(AppState.reportEmail).catch(err => window.reportSaveFailure?.('회원 이메일', err));
-            }
-        }
-        if (checkEl) AppState.saveExcelToDevice = checkEl.checked;
-        AppState.save();
-        AppState.render();
-        alert('정산 및 발송 설정이 저장되었습니다.');
-
-        // Hide panel after saving
-        document.getElementById('settings-panel').classList.add('hidden');
-    });
-
-    // Admin: 연도별 정산 구간·비율 설정 UI는 js/rules-manager.js 로 분리됨 (v1.7.70)
-    const {
-        setAdminRulesFormValues
-    } = window.__installRulesUI({
-        getSelectedQueryYear: () => _selectedQueryYear
-    });
-
-    // Admin: Google Apps Script 첨부 메일 웹훅 설정
-    const emailWebhookInput = document.getElementById('admin-email-webhook-input');
-    const saveEmailWebhookBtn = document.getElementById('save-email-webhook-btn');
-    const emailWebhookStatus = document.getElementById('admin-email-webhook-status');
-    const copyGasScriptBtn = document.getElementById('copy-gas-script-btn');
-    const testEmailWebhookBtn = document.getElementById('test-email-webhook-btn');
-    if (emailWebhookInput && AppState.emailWebhookUrl) {
-        emailWebhookInput.value = AppState.emailWebhookUrl;
-    }
-    if (saveEmailWebhookBtn && emailWebhookInput) {
-        saveEmailWebhookBtn.addEventListener('click', async () => {
-            const url = emailWebhookInput.value.trim();
-            if (url && !/^https:\/\/script\.google\.com\/macros\//i.test(url)) {
-                alert('올바른 Google Apps Script 웹 앱 URL(https://script.google.com/macros/...)을 입력해 주세요.');
-                return;
-            }
-            const ok = await AppState.saveEmailWebhookUrl(url);
-            if (ok && emailWebhookStatus) {
-                emailWebhookStatus.style.display = 'block';
-                setTimeout(() => { emailWebhookStatus.style.display = 'none'; }, 2500);
-            } else if (!ok) {
-                alert('웹 앱 URL 저장에 실패했습니다. 네트워크 연결을 확인해 주세요.');
-            }
-        });
-    }
-    if (copyGasScriptBtn) {
-        copyGasScriptBtn.addEventListener('click', async () => {
-            try {
-                const res = await fetch('./google_apps_script_email.gs?_=' + Date.now());
-                const code = await res.text();
-                await navigator.clipboard.writeText(code);
-                alert('Google Apps Script 코드가 클립보드에 복사되었습니다.\nscript.google.com 새 프로젝트에 붙여넣고 웹 앱으로 배포해 주세요.');
-            } catch (err) {
-                alert('코드 복사에 실패했습니다. 저장소의 google_apps_script_email.gs 파일을 확인해 주세요.');
-            }
-        });
-    }
-    if (testEmailWebhookBtn && emailWebhookInput) {
-        testEmailWebhookBtn.addEventListener('click', async () => {
-            const url = emailWebhookInput.value.trim() || AppState.emailWebhookUrl;
-            if (!url || !/^https:\/\/script\.google\.com\/macros\//i.test(url)) {
-                alert('먼저 올바른 Google Apps Script 웹 앱 URL을 입력해 주세요.');
-                return;
-            }
-            const testTo = (AppState.reportEmail || '').trim() || prompt('테스트 메일을 받을 이메일 주소를 입력해 주세요:', '');
-            if (!testTo || !testTo.trim()) return;
-            testEmailWebhookBtn.disabled = true;
-            const prevText = testEmailWebhookBtn.textContent;
-            testEmailWebhookBtn.textContent = '⏳ 발송 중...';
-            try {
-                AppState.emailWebhookUrl = url;
-                const res = await fetch(url, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                    body: JSON.stringify({
-                        to: testTo.trim(),
-                        subject: '[3M 클럽 비용 정산기] 첨부 메일 연동 테스트',
-                        body: 'Google Apps Script 첨부 메일 연동이 정상적으로 완료되었습니다.',
-                        senderName: '3M 클럽 비용 정산기',
-                        attachments: []
-                    })
-                });
-                const data = await res.json().catch(() => ({}));
-                if (res.ok && data.success) {
-                    alert(`✅ 테스트 메일이 [${testTo.trim()}]로 발송되었습니다!`);
-                } else {
-                    alert('❌ 연동 테스트 실패: ' + (data.error || `HTTP ${res.status}`));
-                }
-            } catch (err) {
-                alert('❌ 연동 테스트 중 오류가 발생했습니다: ' + (err.message || err));
-            } finally {
-                testEmailWebhookBtn.disabled = false;
-                testEmailWebhookBtn.textContent = prevText;
-            }
-        });
-    }
+    const { setAdminRulesFormValues } = window.__initSettings();
 
     // 상품비 누적액 표시 갱신 (현재 세션 PRIZE 항목 합계 → prizeInput 반영)
     // previousPrizeTotal은 클럽 레지스트리(prizeUsed)에서 관리하므로 여기서 건드리지 않음
