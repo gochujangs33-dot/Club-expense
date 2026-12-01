@@ -230,6 +230,7 @@
   - `js/init-expense-form.js` (v1.7.128): `app.js` DOMContentLoaded 중 비용 항목 입력 폼(추가·수정·카드 분담·영수증·자동 계산) 구역 분리 (`window.__initExpenseForm({ syncPrizeTotalFromItems })`). 바깥 함수는 인자로 전달, `index.html` 에서 init-attendees 다음에 로드
   - `js/init-club-extras.js` (v1.7.132): `app.js` DOMContentLoaded 중 입력 폼 부가 기능(비고 드롭다운, 금액 콤마, 설정 패널 초기값, datalist) 분리 (`window.__initClubExtras()`, `setSettingsFormValues` 반환). 바깥 공유 변수 없음, `index.html` 에서 init-expense-form 다음에 로드
   - `js/init-club-form.js` (v1.7.133): `app.js` DOMContentLoaded 중 클럽 선택 드롭다운·새 클럽 등록·클럽 레지스트리 콜백·입력 폼 초기값 분리 (`window.__initClubForm(ctx)`). 바깥 변수(`lastHistoryList`, `setSettingsFormValues`, `setAdminRulesFormValues`)는 getter 로 전달, `index.html` 에서 init-club-extras 다음에 로드
+  - `js/init-photo-feedback.js` (v1.7.142): `app.js` DOMContentLoaded 중 행사 사진·영수증 업로드, 요청사항 모달·알림 팝업, 관리자 카드 접기 구역 분리 (`window.__initPhotoFeedback(ctx)`). 바깥 함수는 getter 로 전달, `seenFeedbackKeys`·`feedbackPopupQueue`·`showNextFeedbackPopup` 은 반환. `index.html` 에서 init-club-form 다음에 로드
   - `js/selfpay-splitter.js`: 자부담 정산기(인원별 분담·대납·룰렛) 전용 모듈 (v1.7.88~)
   - **화면 스타일(v1.7.116)**: 예전 `style.css`를 `css/01-…` ~ `css/09-…` 9개 파일로 순서 그대로 분할 — 순서대로 이어 붙이면 예전 파일과 동일.
     CSS는 뒤에 오는 규칙이 이기므로 **`index.html`의 01→09 로드 순서를 절대 바꾸지 말 것**. 새 규칙은 해당 화면 파일 끝에 추가.
@@ -245,7 +246,7 @@
 - [`CODE_REVIEW.md`](CODE_REVIEW.md) — **매 작업 시작 전 필독**: v1.6.201 검증 결과, 재수정 금지 항목 상세, 승인된 백로그(사용자 명시 요청 시에만 착수)
 - [`ADMIN_DASHBOARD_UX_NOTES.md`](ADMIN_DASHBOARD_UX_NOTES.md) — 관리자 첫 화면 UX 진단과 적용한 개선 기록
 
-현재 버전: **v1.7.141** (`sw.js` `APP_VERSION`)
+현재 버전: **v1.7.142** (`sw.js` `APP_VERSION`)
 
 ---
 
