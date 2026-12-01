@@ -53,10 +53,16 @@ window.__installEmailReport = function (targetAppState) {
             body += `- 총 소요 비용: ${SettlementCalculator.formatCurrency(result.totalCost)}\n`;
             body += `- 회사 지원금: ${SettlementCalculator.formatCurrency(finalSupport)}\n`;
             body += `- 총 자부담 금액: ${SettlementCalculator.formatCurrency(finalSelfPay)}\n`;
-            const actualPerPersonEmail = (result.memberCount > 0 && finalSelfPay > 0)
-                ? Math.round(finalSelfPay / result.memberCount)
-                : Math.round(result.perPersonSelfPay);
-            body += `- 인당 자부담 비용: ${SettlementCalculator.formatCurrency(actualPerPersonEmail)}\n`;
+            // 인당 자부담 비용: 화면과 같은 규칙 (v1.7.118) — 구간표 기준 값 + 기준과 다를 때만 실제 1인 부담 함께 표기
+            const policyPerPersonEmail = Math.round(result.perPersonSelfPay || 0);
+            body += `- 인당 자부담 비용(구간표 기준): ${SettlementCalculator.formatCurrency(policyPerPersonEmail)}\n`;
+            if (result.memberCount > 0 && Math.abs(Math.round(finalSelfPay) - Math.round(result.totalSelfPay || 0)) >= 100) {
+                const actualPerPersonEmail = Math.round(finalSelfPay / result.memberCount);
+                const diffEmail = actualPerPersonEmail - policyPerPersonEmail;
+                const diffTextEmail = diffEmail === 0 ? '기준과 같음'
+                    : `기준보다 ${SettlementCalculator.formatCurrency(Math.abs(diffEmail))} ${diffEmail < 0 ? '적음' : '많음'}`;
+                body += `- 실제 1인 부담: ${SettlementCalculator.formatCurrency(actualPerPersonEmail)} (${diffTextEmail})\n`;
+            }
             body += `- 참석 인원: ${result.memberCount}명\n`;
             body += `- 자부담 비율: ${(finalRatio * 100).toFixed(1)}%\n`;
             body += `=========================================\n\n`;

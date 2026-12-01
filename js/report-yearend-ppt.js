@@ -672,8 +672,69 @@ window.__installYearEndPptReport = function (B) {
                     x: 0.95, y: 2.5, w: 4.35, h: 0.4,
                     fontSize: 9.5, color: '94A3B8', fontFace: font, align: 'center'
                 });
+            } else if (chartClubs.length > 8) {
+                // 9개 이상: 전체 클럽을 1줄형으로 압축 배치 (v1.7.118 — 예전에는 상위 8개만 표시되어 나머지 클럽이 누락됨)
+                // [클럽명] [소진율 막대 + %] [사용 / 배정 금액] — 같은 카드 높이 안에 클럽 수만큼 균등 분할
+                const totalRows = chartClubs.length;
+                const startY = 1.56;
+                const availH = 3.52;
+                const rowH = availH / totalRows;
+                const fontSize = Math.max(5.5, Math.min(8.0, rowH * 34));
+                const barH = Math.max(0.08, Math.min(0.15, rowH * 0.55));
+                const textH = Math.min(rowH, 0.22);
+                const nameX = 0.92, nameW = 0.95;
+                const trackX = 1.90, trackW = 1.45;
+                const amountX = 3.42, amountW = 1.92;
+                // 글자 폭 추정(인치): 한글·전각 1.0em, 그 외 0.56em — 칸보다 길면 글자를 줄이고, 최소 크기에서도 길면 말줄임
+                const estWidth = (text, pt) => [...String(text)].reduce((w, ch) => w + (/[ᄀ-￿]/.test(ch) ? 1.0 : 0.56), 0) * pt / 72;
+                const fitText = (text, boxW, pt, minPt = 5.5) => {
+                    let size = pt;
+                    const w = estWidth(text, pt);
+                    if (w > boxW) size = Math.max(minPt, Math.floor((pt * boxW / w) * 10) / 10);
+                    let t = String(text);
+                    while (estWidth(t, size) > boxW && t.length > 2) t = t.slice(0, -2) + '…';
+                    return { t, size };
+                };
+
+                chartClubs.forEach((c, idx) => {
+                    const rowY = startY + idx * rowH;
+                    const midY = rowY + (rowH - textH) / 2;
+                    const barY = rowY + (rowH - barH) / 2;
+                    const rate = Math.max(0, c.burnRate || 0);
+                    const rawColor = clubColorMap[c.name] || '#2563EB';
+                    const clubHex = (rawColor.startsWith('#') ? rawColor.slice(1) : rawColor).toUpperCase();
+
+                    const nameFit = fitText(c.name, nameW - 0.03, fontSize);
+                    s3.addText(nameFit.t, {
+                        x: nameX, y: midY, w: nameW, h: textH,
+                        fontSize: nameFit.size, bold: true, color: clubHex, fontFace: font,
+                        align: 'left', valign: 'middle', margin: 0, wrap: false
+                    });
+                    s3.addShape(pptx.ShapeType.roundRect, {
+                        x: trackX, y: barY, w: trackW, h: barH,
+                        rectRadius: 0.03, fill: { color: 'F1F5F9' }, line: { color: 'E2E8F0', width: 0.5 }
+                    });
+                    const fillW = Math.max(0.05, Math.min(trackW, (rate / 100) * trackW));
+                    s3.addShape(pptx.ShapeType.roundRect, {
+                        x: trackX, y: barY, w: fillW, h: barH,
+                        rectRadius: 0.03, fill: { color: clubHex }, line: { color: clubHex, width: 0 }
+                    });
+                    const rateInside = fillW >= 0.55;
+                    s3.addText(`${rate.toFixed(1)}%`, {
+                        x: rateInside ? trackX + fillW - 0.55 : trackX + fillW + 0.04, y: midY, w: 0.52, h: textH,
+                        fontSize: Math.max(5.5, fontSize - 0.5), bold: true, color: rateInside ? 'FFFFFF' : clubHex, fontFace: font,
+                        align: rateInside ? 'right' : 'left', valign: 'middle', margin: 0, wrap: false
+                    });
+                    const overText = c.remaining < 0 ? ` (초과 ${formatAmount(Math.abs(c.remaining))})` : '';
+                    const amountFit = fitText(`사용 ${formatAmount(c.support)} / 배정 ${formatAmount(c.budget)}원${overText}`, amountW - 0.05, Math.max(5.5, fontSize - 0.8), 5);
+                    s3.addText(amountFit.t, {
+                        x: amountX, y: midY, w: amountW, h: textH,
+                        fontSize: amountFit.size, color: '334155', fontFace: font,
+                        align: 'right', valign: 'middle', margin: 0, wrap: false
+                    });
+                });
             } else {
-                const displayClubs = chartClubs.slice(0, 8); // 상위 8개 클럽을 2단 구조로 여유있게 배치
+                const displayClubs = chartClubs; // 8개 이하: 기존 2단(막대 + 사용 금액) 배치
                 const totalRows = displayClubs.length;
                 const startY = 1.56;
                 const availH = 3.48;
