@@ -350,10 +350,12 @@
                 closeClubRegularMembersModal();
                 return;
             }
-            const msg = '저장하지 않은 정회원 변경 사항이 있습니다. 저장하지 않고 닫으시겠습니까?';
+            const msg = '저장하지 않은 정회원 변경 사항이 있습니다. 저장하시겠습니까?';
             if (typeof global.showConfirmModal === 'function') {
-                global.showConfirmModal(msg, () => closeClubRegularMembersModal(), '확인', '정회원 변경 취소 확인', '⚠️');
+                global.showConfirmModal(msg, () => saveClubRegularMembersDraft(), '저장', '정회원 저장 확인', '💾', () => closeClubRegularMembersModal());
             } else if (confirm(msg)) {
+                saveClubRegularMembersDraft();
+            } else {
                 closeClubRegularMembersModal();
             }
         }
@@ -401,7 +403,6 @@
             });
         }
         if (closeBtn) closeBtn.addEventListener('click', requestCloseClubRegularMembersModal);
-        if (doneBtn) doneBtn.addEventListener('click', requestCloseClubRegularMembersModal);
         if (modal) {
             modal.addEventListener('click', (e) => {
                 if (e.target === modal) requestCloseClubRegularMembersModal();
