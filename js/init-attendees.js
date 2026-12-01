@@ -189,6 +189,8 @@ window.__initAttendees = function () {
     function trySubmitAttendee() {
         const name = attendeeNameInput.value.trim();
         const id = attendeeIdInput.value.trim();
+        // 클럽을 선택하지 않으면 참석자를 추가할 수 없음 (v1.7.139)
+        if (!AppState.clubId && !AppState.clubName) { showAttendeeError('상단에서 먼저 클럽을 선택해 주세요.'); return; }
         if (!name) { showAttendeeError('이름을 입력해 주세요.'); return; }
         if (!id) { showAttendeeError('사번(EMP ID)은 필수입니다.'); return; }
 

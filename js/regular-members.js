@@ -174,8 +174,8 @@
                 const found = Object.entries(registry).find(([, c]) => c && c.name === AppState.clubName);
                 if (found) return found;
             }
-            const first = Object.entries(registry).find(([, c]) => c && c.name);
-            return first || [null, null];
+            // 클럽을 선택하지 않은 경우 다른 클럽으로 대체하지 않음 (v1.7.139)
+            return [null, null];
         }
 
         // 사용자 페이지 '정회원 관리' 버튼: 선택 클럽에 정회원이 있으면 색 표시 + 마우스 오버 명단 안내
@@ -399,6 +399,10 @@
         }
         if (manageRegBtn) {
             manageRegBtn.addEventListener('click', () => {
+                if (!AppState.clubName && !AppState.clubId) {
+                    alert('상단에서 먼저 클럽을 선택해 주세요.');
+                    return;
+                }
                 openClubRegularMembersModal(AppState.clubId);
             });
         }
