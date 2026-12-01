@@ -48,15 +48,19 @@ window.__initSettlementActions = function () {
             const willSaveExcel = AppState.saveExcelToDevice !== false;
             const isEditMode = Boolean(AppState.editingHistoryId);
 
-            const confirmMsg = isEditMode
-                ? (`수신 메일 : ${recipientEmail}\n` +
-                   `디바이스 저장 : ${willSaveExcel ? '활성화' : '비활성화'}\n\n` +
-                   `📷 행사 사진 및 영수증 사진은 엑셀 파일에 첨부되어 이메일로 발송되며, DB 서버에는 저장되지 않습니다.\n\n` +
-                   `수정 완료 확인 시 수정된 정산 내역 저장 및 메일이 재발송되며 현재 화면이 초기화됩니다.`)
-                : (`수신 메일 : ${recipientEmail}\n` +
-                   `디바이스 저장 : ${willSaveExcel ? '활성화' : '비활성화'}\n\n` +
-                   `📷 행사 사진 및 영수증 사진은 엑셀 파일에 첨부되어 이메일로 발송되며, DB 서버에는 저장되지 않습니다.\n\n` +
-                   `정산 완료 확인 시 현재 화면이 초기화됩니다.`);
+            // 확인 팝업 첫 줄: 파일 저장(디바이스 저장 체크 시)·이메일 발송(수신 메일 등록 시) 항목을 조건에 따라 붙인다
+            // (이메일 주소는 위에서 이미 확인·등록되어야 이 지점에 도달함)
+            const doneWord = isEditMode ? '수정 완료' : '정산 완료';
+            const actionParts = [doneWord];
+            if (willSaveExcel) actionParts.push('파일 저장');
+            if (recipientEmail) actionParts.push('이메일 발송');
+            const confirmMsg = `${actionParts.join(' 및 ')} 하겠습니다.\n\n` +
+                `수신 메일 : ${recipientEmail}\n` +
+                `디바이스 저장 : ${willSaveExcel ? '활성화' : '비활성화'}\n\n` +
+                `📷 행사 사진 및 영수증 사진은 엑셀 파일에 첨부되어 이메일로 발송되며, DB 서버에는 저장되지 않습니다.\n\n` +
+                (isEditMode
+                    ? `수정 완료 확인 시 수정된 정산 내역 저장 및 메일이 재발송되며 현재 화면이 초기화됩니다.`
+                    : `정산 완료 확인 시 현재 화면이 초기화됩니다.`);
 
             // ── 관리자 DB 중복 정산 사전 검증 (이메일 발송/엑셀 다운로드 전 원천 차단) ──
             const duplicate = await AppState.checkDuplicateSettlement();
@@ -157,7 +161,7 @@ window.__initSettlementActions = function () {
                         }, 2000);
                     }
                 },
-                isEditMode ? '수정 완료' : '정산 완료',
+                '확인',
                 isEditMode ? '정산 수정 완료 확인' : '정산 완료 확인',
                 isEditMode ? '✅' : '💾'
             );
