@@ -6,7 +6,7 @@
  *   예) '1.0.0' → '1.1.0'
  *   그러면 앱에 자동으로 "업데이트 있음" 알림이 표시됩니다.
  */
-const APP_VERSION = '1.7.142';
+const APP_VERSION = '1.7.143';
 const CACHE_NAME = `club-expense-v${APP_VERSION}`;
 
 const ASSETS = [
@@ -33,6 +33,7 @@ const ASSETS = [
   './js/init-club-extras.js',
   './js/init-club-form.js',
   './js/init-photo-feedback.js',
+  './js/init-admin-rest.js',
   './app.js',
   './js/state-audit.js',
   './js/state-storage.js',
