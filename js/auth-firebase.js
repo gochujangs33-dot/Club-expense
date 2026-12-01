@@ -39,8 +39,66 @@ window.__installAuthFirebaseState = function (targetAppState) {
                 this.settlementHistory = Array.isArray(val)
                     ? val.filter(Boolean)
                     : (val && typeof val === 'object' ? Object.values(val).filter(Boolean) : []);
+                this._personalHistoryReadyPin = String(pin);
                 try { localStorage.setItem('club_settlement_history', JSON.stringify(this.settlementHistory)); } catch (_) {}
             });
+        },
+
+        // 로그인 시 가장 자주 정산한 클럽 자동 선택 (v1.7.140)
+        // 개인 정산 이력(settlementHistory) 기준: 건수가 가장 많은 클럽, 동률이면 가장 최근 정산한 클럽
+        _pickMostFrequentClubFromHistory(history) {
+            const map = new Map();
+            (Array.isArray(history) ? history : []).forEach(e => {
+                if (!e) return;
+                const name = String(e.clubName || '').trim();
+                if (!name) return;
+                const cur = map.get(name) || { name, count: 0, latest: '' };
+                cur.count += 1;
+                const d = String(e.settlementDate || '');
+                if (d > cur.latest) cur.latest = d;
+                map.set(name, cur);
+            });
+            const sorted = Array.from(map.values()).sort((a, b) => {
+                if (b.count !== a.count) return b.count - a.count;
+                return b.latest > a.latest ? 1 : (b.latest < a.latest ? -1 : 0);
+            });
+            return sorted[0] || null;
+        },
+
+        // 로그인 직후 한 번만 시도하고, 이력·클럽 목록이 아직 준비되지 않았으면 잠시 뒤 다시 확인 (최대 약 20초)
+        _scheduleAutoSelectClub(pin) {
+            // 로그인마다 새로 적용 (같은 회원이 다시 로그인해도 한 번 더 선택)
+            this._autoClubDonePin = null;
+            this._personalHistoryReadyPin = null;
+            let tries = 0;
+            const attempt = () => {
+                if (!this.isLoggedIn || String(this.currentPin) !== String(pin)) return;
+                if (this._tryAutoSelectClub(pin)) return;
+                tries += 1;
+                if (tries < 40) setTimeout(attempt, 500);
+            };
+            setTimeout(attempt, 800);
+        },
+
+        // 자동 선택을 끝냈으면 true, 아직 준비 중이면 false
+        _tryAutoSelectClub(pin) {
+            if (this._autoClubDonePin === String(pin)) return true;
+            if (this._personalHistoryReadyPin !== String(pin)) return false;
+            const pick = this._pickMostFrequentClubFromHistory(this.settlementHistory);
+            if (!pick) {
+                this._autoClubDonePin = String(pin);
+                return true;
+            }
+            const sel = document.getElementById('club-name-select');
+            if (!sel) return false;
+            const hasOption = Array.from(sel.options).some(o => o.value === pick.name);
+            if (!hasOption) return false;
+            if (this.clubName !== pick.name) {
+                sel.value = pick.name;
+                sel.dispatchEvent(new Event('change'));
+            }
+            this._autoClubDonePin = String(pin);
+            return true;
         },
 
         _bindUserRoleListener(pin) {
@@ -106,6 +164,7 @@ window.__installAuthFirebaseState = function (targetAppState) {
                         }
                         this.firebaseDb.ref().update(userMetaUpdates).catch(err => window.reportSaveFailure?.('로그인 정보 갱신', err, { notify: false }));
                         this._bindUserRoleListener(pin);
+                        this._scheduleAutoSelectClub(pin);
 
                         this.firebaseDb.ref(`settlements/${pin}`).once('value')
                             .then(snapshot => {
