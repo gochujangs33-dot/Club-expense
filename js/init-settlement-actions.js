@@ -141,7 +141,7 @@ window.__initSettlementActions = function () {
 
                         alert(
                             `✅ ${todayStr} ${isEditMode ? '정산 수정이' : '정산이'} 정상적으로 완료되었습니다!\n\n` +
-                            `📧 ${isEditMode ? '수정 메일 재발송' : '이메일 발송'}: [${senderEmail}] → [${recipientEmail}]\n` +
+                            `📧 ${isEditMode ? '수정 메일 재발송' : '이메일 발송'}: [${recipientEmail}]\n` +
                             attachNotice +
                             saveNotice +
                             `✅ 현재 입력 항목이 초기화되었습니다.\n` +
