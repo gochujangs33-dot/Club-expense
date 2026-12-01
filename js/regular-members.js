@@ -210,11 +210,18 @@
             const baseId = Date.now();
             let addedCount = 0;
 
+            const skippedNotInDirectory = [];
             regList.forEach((m, seq) => {
                 if (!m || !m.name) return;
                 const name = String(m.name).trim();
                 const empId = String(m.employeeId || '').trim();
                 if ((empId && existingIds.has(empId)) || (!empId && existingNames.has(name))) return;
+                // 전사원 명부에 없는 사번(또는 사번·이름 불일치)은 참석자로 추가하지 않고 건너뜀 (v1.7.135, 참석자 추가 검사와 같은 기준)
+                const owners = empId ? AppState.findDirectoryNamesByEmployeeId(empId) : [];
+                if (!empId || owners.length === 0 || !owners.includes(name)) {
+                    skippedNotInDirectory.push(empId ? `${name} (${empId})` : name);
+                    return;
+                }
                 AppState.attendees.push({
                     id: baseId + seq,
                     name,
@@ -225,8 +232,11 @@
                 addedCount++;
             });
 
+            if (skippedNotInDirectory.length > 0) {
+                alert(`전사원 명부에 없는 정회원 ${skippedNotInDirectory.length}명은 참석자에 추가하지 않았습니다.\n\n` + skippedNotInDirectory.join('\n'));
+            }
             if (addedCount === 0) {
-                alert(`'${club.name}' (${activeY}년) 등록 정회원(${regList.length}명)이 이미 모두 현재 참석자 명단에 포함되어 있습니다.`);
+                alert(`'${club.name}' (${activeY}년) 등록 정회원(${regList.length}명)이 이미 모두 현재 참석자 명단에 포함되어 있거나, 전사원 명부에 없어 추가할 수 없습니다.`);
                 return false;
             }
             AppState.memberCount = AppState.attendees.length;
