@@ -68,10 +68,13 @@
         AppState.regularMembersTooltipText = function (clubId, year = null) {
             const list = clubId ? this.getRegularMembersForYear(clubId, year) : [];
             if (list.length === 0) return '등록된 정회원이 없습니다.\n클릭하면 정회원을 등록합니다.';
-            const MAX_LINES = 15;
-            const lines = list.slice(0, MAX_LINES).map((m, i) => `${i + 1}. ${m.name}${m.employeeId ? ` (${m.employeeId})` : ''}`);
-            if (list.length > MAX_LINES) lines.push(`… 외 ${list.length - MAX_LINES}명`);
-            return `현재 등록된 정회원 ${list.length}명\n` + lines.join('\n') + '\n\n클릭하면 명단을 수정합니다.';
+            // 전체 명단 표시 (PC 전용 화면). 높이를 줄이려고 한 줄에 두 명씩 나란히 표시
+            const items = list.map((m, i) => `${i + 1}. ${m.name}${m.employeeId ? ` (${m.employeeId})` : ''}`);
+            const rows = [];
+            for (let i = 0; i < items.length; i += 2) {
+                rows.push(items[i + 1] ? `${items[i]}    ${items[i + 1]}` : items[i]);
+            }
+            return `현재 등록된 정회원 ${list.length}명\n` + rows.join('\n') + '\n\n클릭하면 명단을 수정합니다.';
         };
 
         // 클럽별 정회원 명단 저장 (조회 연도 기준 독립 저장 + 전년도 보호 백업)
