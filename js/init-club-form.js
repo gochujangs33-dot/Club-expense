@@ -113,6 +113,7 @@ window.__initClubForm = function (ctx) {
             }
             AppState.syncBudgetFromClub(AppState.clubName);
             AppState.save();
+            AppState._saveLastClubForCurrentUser?.();
             ctx.setSettingsFormValues(AppState.rules);
             // 클럽 전환 시 globalHistory에서 전체 이력 로드 → 잔여 예산 즉시 반영
             AppState.loadClubHistory().then(() => AppState.render());
