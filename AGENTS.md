@@ -227,6 +227,7 @@
   - `js/init-core.js` / `js/init-settings.js` (v1.7.119): `app.js` DOMContentLoaded 시작 블록 중 초기화·PIN 키패드 위임(`window.__initCore(getPinKeyHandler)`)과 설정 패널·Google 웹훅(`window.__initSettings()`)을 분리. 실행 순서·본문 동일, `index.html` `app.js` 바로 앞에 로드
   - `js/init-settlement-actions.js` (v1.7.121): `app.js` DOMContentLoaded 중 정산 확정·엑셀·이메일 보고서 액션 구역 분리 (`window.__initSettlementActions()`). 공유 변수 0개 구역, 본문 동일, `index.html` 에서 init-settings 다음에 로드
   - `js/init-attendees.js` (v1.7.126): `app.js` DOMContentLoaded 중 참석자 입력·자동완성·전사원 명부 검색·종전 참석자 불러오기 구역 분리 (`window.__initAttendees()`). 바깥 공유 변수 없음, `index.html` 에서 init-settlement-actions 다음에 로드
+  - `js/init-expense-form.js` (v1.7.128): `app.js` DOMContentLoaded 중 비용 항목 입력 폼(추가·수정·카드 분담·영수증·자동 계산) 구역 분리 (`window.__initExpenseForm({ syncPrizeTotalFromItems })`). 바깥 함수는 인자로 전달, `index.html` 에서 init-attendees 다음에 로드
   - `js/selfpay-splitter.js`: 자부담 정산기(인원별 분담·대납·룰렛) 전용 모듈 (v1.7.88~)
   - **화면 스타일(v1.7.116)**: 예전 `style.css`를 `css/01-…` ~ `css/09-…` 9개 파일로 순서 그대로 분할 — 순서대로 이어 붙이면 예전 파일과 동일.
     CSS는 뒤에 오는 규칙이 이기므로 **`index.html`의 01→09 로드 순서를 절대 바꾸지 말 것**. 새 규칙은 해당 화면 파일 끝에 추가.
@@ -242,7 +243,7 @@
 - [`CODE_REVIEW.md`](CODE_REVIEW.md) — **매 작업 시작 전 필독**: v1.6.201 검증 결과, 재수정 금지 항목 상세, 승인된 백로그(사용자 명시 요청 시에만 착수)
 - [`ADMIN_DASHBOARD_UX_NOTES.md`](ADMIN_DASHBOARD_UX_NOTES.md) — 관리자 첫 화면 UX 진단과 적용한 개선 기록
 
-현재 버전: **v1.7.127** (`sw.js` `APP_VERSION`)
+현재 버전: **v1.7.128** (`sw.js` `APP_VERSION`)
 
 ---
 
