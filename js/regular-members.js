@@ -144,6 +144,21 @@
         const idInput = document.getElementById('regular-member-id-input');
         const addBtn = document.getElementById('add-regular-member-btn');
         const clearAllBtn = document.getElementById('clear-regular-members-btn');
+        const saveModalBtn = document.getElementById('save-regular-members-modal-btn');
+        // 인원 관리 모달 임시 편집본: 추가·삭제·전체 삭제는 여기서만 바뀌고, '저장'을 눌러야 실제 저장 (v1.7.137)
+        let memberDraft = null;
+        let memberDraftOriginal = '';
+        let memberDraftClubId = null;
+        let memberDraftYear = null;
+        function isMemberDraftDirty() {
+            return memberDraft !== null && JSON.stringify(memberDraft) !== memberDraftOriginal;
+        }
+        function discardMemberDraft() {
+            memberDraft = null;
+            memberDraftOriginal = '';
+            memberDraftClubId = null;
+            memberDraftYear = null;
+        }
         const countLabel = document.getElementById('regular-members-count-label');
         const listContainer = document.getElementById('regular-members-list-container');
 
@@ -248,13 +263,13 @@
         function renderRegularMembersList() {
             refreshManageRegBtn();
             if (!listContainer) return;
-            const clubId = getActiveRegularClubId();
-            const activeY = AppState.getActiveQueryYear();
+            const clubId = memberDraftClubId || getActiveRegularClubId();
+            const activeY = memberDraftYear || AppState.getActiveQueryYear();
             const club = clubId && AppState.clubRegistry ? AppState.clubRegistry[clubId] : null;
             if (clubNameLabel && club) clubNameLabel.textContent = club.name || '';
             if (yearBadge) yearBadge.textContent = `${activeY}년 기준`;
 
-            const regList = clubId ? AppState.getRegularMembersForYear(clubId, activeY) : [];
+            const regList = memberDraft ? memberDraft : (clubId ? AppState.getRegularMembersForYear(clubId, activeY) : []);
             if (countLabel) countLabel.textContent = String(regList.length);
             listContainer.innerHTML = '';
 
@@ -276,10 +291,8 @@
                     <button type="button" class="regular-member-del-btn" data-idx="${idx}">삭제</button>
                 `;
                 row.querySelector('.regular-member-del-btn')?.addEventListener('click', async () => {
-                    const next = regList.filter((_, i) => i !== idx);
-                    await AppState.setClubRegularMembers(clubId, next, activeY);
+                    memberDraft = regList.filter((_, i) => i !== idx);
                     renderRegularMembersList();
-                    if (typeof global.renderClubManagement === 'function') global.renderClubManagement();
                 });
                 frag.appendChild(row);
             });
@@ -295,6 +308,11 @@
             }
             if (clubIdHidden) clubIdHidden.value = resolvedId;
             if (clubNameLabel) clubNameLabel.textContent = resolvedClub.name || '';
+            const openY = AppState.getActiveQueryYear();
+            memberDraftClubId = resolvedId;
+            memberDraftYear = openY;
+            memberDraft = JSON.parse(JSON.stringify(AppState.getRegularMembersForYear(resolvedId, openY)));
+            memberDraftOriginal = JSON.stringify(memberDraft);
             renderRegularMembersList();
             if (nameInput) nameInput.value = '';
             if (idInput) idInput.value = '';
@@ -321,9 +339,43 @@
         }
 
         function closeClubRegularMembersModal() {
+            discardMemberDraft();
             if (modal) modal.classList.add('hidden');
             if (dropdown) dropdown.classList.add('hidden');
         }
+
+        // 취소·닫기(×, 바깥 클릭): 저장하지 않은 변경이 있으면 확인 후 닫기
+        function requestCloseClubRegularMembersModal() {
+            if (!isMemberDraftDirty()) {
+                closeClubRegularMembersModal();
+                return;
+            }
+            const msg = '저장하지 않은 정회원 변경 사항이 있습니다. 저장하지 않고 닫으시겠습니까?';
+            if (typeof global.showConfirmModal === 'function') {
+                global.showConfirmModal(msg, () => closeClubRegularMembersModal(), '확인', '정회원 변경 취소 확인', '⚠️');
+            } else if (confirm(msg)) {
+                closeClubRegularMembersModal();
+            }
+        }
+
+        // 저장: 임시 편집본을 실제 명단에 반영 (실패 시 창을 닫지 않음)
+        async function saveClubRegularMembersDraft() {
+            if (!memberDraft || !memberDraftClubId || !isMemberDraftDirty()) {
+                closeClubRegularMembersModal();
+                return;
+            }
+            if (saveModalBtn) saveModalBtn.disabled = true;
+            const ok = await AppState.setClubRegularMembers(memberDraftClubId, memberDraft, memberDraftYear);
+            if (saveModalBtn) saveModalBtn.disabled = false;
+            if (!ok) {
+                alert('정회원 명단 저장에 실패했습니다. 네트워크 연결을 확인한 뒤 다시 시도해 주세요.');
+                return;
+            }
+            closeClubRegularMembersModal();
+            refreshManageRegBtn();
+            if (typeof global.renderClubManagement === 'function') global.renderClubManagement();
+        }
+        if (saveModalBtn) saveModalBtn.addEventListener('click', saveClubRegularMembersDraft);
 
         function refreshRegularMembersModalIfOpen() {
             if (modal && !modal.classList.contains('hidden')) {
@@ -348,11 +400,11 @@
                 openClubRegularMembersModal(AppState.clubId);
             });
         }
-        if (closeBtn) closeBtn.addEventListener('click', closeClubRegularMembersModal);
-        if (doneBtn) doneBtn.addEventListener('click', closeClubRegularMembersModal);
+        if (closeBtn) closeBtn.addEventListener('click', requestCloseClubRegularMembersModal);
+        if (doneBtn) doneBtn.addEventListener('click', requestCloseClubRegularMembersModal);
         if (modal) {
             modal.addEventListener('click', (e) => {
-                if (e.target === modal) closeClubRegularMembersModal();
+                if (e.target === modal) requestCloseClubRegularMembersModal();
             });
         }
 
@@ -471,18 +523,17 @@
                 alert(`사번 ${empId}은(는) '${dirOwners.join(', ')}'의 사번입니다. 이름과 사번이 일치하지 않아 추가할 수 없습니다.`);
                 return;
             }
-            const current = AppState.getRegularMembersForYear(clubId, activeY);
+            if (!memberDraft) memberDraft = JSON.parse(JSON.stringify(AppState.getRegularMembersForYear(clubId, activeY)));
+            const current = memberDraft;
             if (current.some(m => String(m.employeeId) === empId)) {
                 alert(`이미 정회원으로 등록된 사번입니다: ${name} (${empId})`);
                 return;
             }
             current.push({ name, employeeId: empId });
-            await AppState.setClubRegularMembers(clubId, current, activeY);
             if (nameInput) nameInput.value = '';
             if (idInput) idInput.value = '';
             if (dropdown) dropdown.classList.add('hidden');
             renderRegularMembersList();
-            if (typeof global.renderClubManagement === 'function') global.renderClubManagement();
             if (nameInput) nameInput.focus();
         }
 
@@ -502,13 +553,12 @@
                 const clubId = getActiveRegularClubId();
                 const activeY = AppState.getActiveQueryYear();
                 const club = clubId && AppState.clubRegistry ? AppState.clubRegistry[clubId] : null;
-                const currentList = clubId ? AppState.getRegularMembersForYear(clubId, activeY) : [];
+                const currentList = memberDraft || (clubId ? AppState.getRegularMembersForYear(clubId, activeY) : []);
                 if (!club || currentList.length === 0) return;
                 if (typeof global.showConfirmModal === 'function') {
-                    global.showConfirmModal(`'${club.name}' (${activeY}년) 등록 정회원(${currentList.length}명)을 모두 삭제하시겠습니까?`, async () => {
-                        await AppState.setClubRegularMembers(clubId, [], activeY);
+                    global.showConfirmModal(`'${club.name}' (${activeY}년) 등록 정회원(${currentList.length}명)을 모두 삭제하시겠습니까?`, () => {
+                        memberDraft = [];
                         renderRegularMembersList();
-                        if (typeof global.renderClubManagement === 'function') global.renderClubManagement();
                     });
                 }
             });
