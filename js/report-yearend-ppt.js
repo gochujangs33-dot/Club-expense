@@ -806,11 +806,16 @@ window.__installYearEndPptReport = function (B) {
             // 우측: 올해의 우수 클럽 & 경영 인사이트 카드
             const mostActiveClub = [...data.clubStats].sort((a, b) => b.eventCount - a.eventCount)[0] || { name: '-', eventCount: 0 };
             const mostPopularClub = [...data.clubStats].sort((a, b) => b.uniqueCount - a.uniqueCount)[0] || { name: '-', uniqueCount: 0 };
-            // 배정 예산 내 100% 소진을 이상적으로 평가: 100% 이하이면서 가장 많이 소진한 클럽 우선 (불용 최소화)
-            const eligibleUnder100 = data.clubStats.filter(c => c.budget > 0 && c.burnRate <= 100);
-            const bestBudgetClub = (eligibleUnder100.length > 0
-                ? [...eligibleUnder100].sort((a, b) => b.burnRate - a.burnRate)[0]
-                : [...data.clubStats].filter(c => c.budget > 0).sort((a, b) => Math.abs(100 - a.burnRate) - Math.abs(100 - b.burnRate))[0]) || { name: '-', burnRate: 0 };
+            // 열기 최고 클럽: 행사당 평균 참석 인원(연인원 ÷ 행사 수)이 가장 많은 클럽
+            // 행사 1회만 연 클럽이 우연히 1위가 되지 않도록 2회 이상 연 클럽을 우선, 없으면 행사 1회 이상 전체에서 선정
+            // 동률이면 행사 수가 많은 클럽 → 연인원이 많은 클럽 순
+            const avgPerEvent = c => (c.eventCount > 0 ? (c.attendeesSum || 0) / c.eventCount : 0);
+            const heatPool = data.clubStats.filter(c => c.eventCount >= 2).length > 0
+                ? data.clubStats.filter(c => c.eventCount >= 2)
+                : data.clubStats.filter(c => c.eventCount > 0);
+            const hottestClub = [...heatPool].sort((a, b) =>
+                (avgPerEvent(b) - avgPerEvent(a)) || (b.eventCount - a.eventCount) || ((b.attendeesSum || 0) - (a.attendeesSum || 0))
+            )[0] || { name: '-', eventCount: 0, attendeesSum: 0 };
 
             s3.addShape(pptx.ShapeType.roundRect, {
                 x: 5.6, y: 1.15, w: 3.6, h: 4.05,
@@ -835,9 +840,9 @@ window.__installYearEndPptReport = function (B) {
                     color: 'D97706', bg: 'FFFBEB'
                 },
                 {
-                    badge: '🎯 알뜰 예산 운용 클럽',
-                    name: bestBudgetClub.name,
-                    detail: `소진율 ${bestBudgetClub.burnRate.toFixed(1)}% (배정 예산 내 불용 최소화)`,
+                    badge: '🔥 열기 최고 클럽',
+                    name: hottestClub.name,
+                    detail: `행사당 평균 ${avgPerEvent(hottestClub).toFixed(1)}명 참석 (총 ${hottestClub.eventCount}회)`,
                     color: '059669', bg: 'ECFDF5'
                 }
             ];
