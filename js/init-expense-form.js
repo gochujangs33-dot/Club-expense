@@ -238,7 +238,6 @@ window.__initExpenseForm = function (ctx) {
     const corpCheck = document.getElementById('expense-corp-check');
     const personalCheck = document.getElementById('expense-personal-check');
     const corporateAmountInput = document.getElementById('expense-corporate-amount-input');
-    const personalAmountInput = document.getElementById('expense-personal-amount-input');
     if (corpCheck) corpCheck.addEventListener('change', () => { resetCorpAmount(); updateCardTypeUI(); });
     if (personalCheck) personalCheck.addEventListener('change', updateCardTypeUI);
     if (corporateAmountInput) {

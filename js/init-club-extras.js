@@ -94,8 +94,6 @@ window.__initClubExtras = function () {
     });
 
     // Settings panel: init email and save-to-device fields
-    const reportEmailInput = document.getElementById('setting-report-email');
-    const saveDeviceCheck = document.getElementById('setting-save-device-check');
 
     // Set settings form input values
     const setSettingsFormValues = () => {

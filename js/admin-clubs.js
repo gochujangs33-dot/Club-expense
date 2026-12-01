@@ -13,7 +13,6 @@ window.__installAdminClubs = function (B) {
     let editingClubId = null;
 
     const clubTotalBudgetInput = document.getElementById('club-total-budget-input');
-    const clubBudgetSummary = document.getElementById('club-budget-summary');
     const clubForm = document.getElementById('club-form');
     const clubNameFormInput = document.getElementById('club-name-form-input');
     const clubBudgetFormInput = document.getElementById('club-budget-form-input');
@@ -405,8 +404,6 @@ window.__installAdminClubs = function (B) {
                 // 공유 clubRegistry를 덮어써 다른 접속자에게 잔여예산이 잘못 표시되는 사고 방지
                 const needsUpdate = (club.prizeUsed || 0) !== prizeUsed || (club.usedBudget || 0) !== usedBudget;
                 if (needsUpdate && firebaseDb && B.historyLoaded) {
-                    const previousPrizeUsed = club.prizeUsed || 0;
-                    const previousUsedBudget = club.usedBudget || 0;
                     club.prizeUsed  = prizeUsed;
                     club.usedBudget = usedBudget;
                     if (AppState.baseClubRegistry && AppState.baseClubRegistry[clubId]) {

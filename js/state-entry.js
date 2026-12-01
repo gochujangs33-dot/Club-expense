@@ -7,10 +7,6 @@
 Object.assign(AppState, {
     addExpense(description, amount, category, corpChecked, personalChecked, corporateAmountInput) {
         let cardType, corpAmount, personalAmount, receiptImage, corporateReceiptImage, personalReceiptImage;
-        const editingItemId = this.editingItemId;
-        const previousItem = editingItemId !== null
-            ? this.expenseItems.find(item => item.id === editingItemId)
-            : null;
 
         if (corpChecked) {
             corpAmount = Math.min(Math.max(corporateAmountInput || 0, 0), amount);
@@ -246,10 +242,6 @@ Object.assign(AppState, {
     },
 
     addAttendee(name, employeeId) {
-        const editingAttendeeId = this.editingAttendeeId;
-        const previousAttendee = editingAttendeeId !== null
-            ? this.attendees.find(attendee => attendee.id === editingAttendeeId)
-            : null;
         const normalizedName = String(name || '').trim();
         const normalizedEmployeeId = String(employeeId || '').trim();
         const registeredOwners = this.findDirectoryNamesByEmployeeId(normalizedEmployeeId);
@@ -509,9 +501,6 @@ Object.assign(AppState, {
     // updateRules / resetRules 는 js/rules-manager.js 로 분리됨 (v1.7.70)
 
     clearClubData(previousClub = null) {
-        const deletedExpenseCount = this.expenseItems.length;
-        const deletedAttendeeCount = this.attendees.length;
-        const deletedPhotoCount = this.eventPhotos.length;
         this.expenseItems = [];
         this.attendees = [];
         this.memberCount = 0;

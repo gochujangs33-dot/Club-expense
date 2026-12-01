@@ -135,7 +135,6 @@
         const manageRegBtn = document.getElementById('manage-regular-members-btn');
         const modal = document.getElementById('club-regular-members-modal');
         const closeBtn = document.getElementById('close-regular-members-modal-btn');
-        const doneBtn = document.getElementById('done-regular-members-modal-btn');
         const clubNameLabel = document.getElementById('regular-members-club-name');
         const yearBadge = document.getElementById('regular-members-year-badge');
         const clubIdHidden = document.getElementById('regular-members-club-id');

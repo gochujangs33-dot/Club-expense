@@ -14,7 +14,6 @@ window.__initAdminRest = function (ctx) {
         statusBadge,
         logoutBtn,
         loginBtn,
-        updatePinDots,
         resetPinInput,
         handlePinKeyPress,
         syncHeaderAdminButton,
@@ -296,17 +295,7 @@ window.__initAdminRest = function (ctx) {
     const {
         renderAdminDashboard,
         updateAdminStartGuide,
-        deleteAdminHistoryEntry,
-        getAdminTheme,
-        getChartThemeColors,
-        applyAdminTheme,
         renderClubFilters,
-        openClubUsageSummaryModal,
-        openAttendanceRosterModal,
-        updateGlobalYearPickerUI,
-        selectQueryYear,
-        openYearPickerModal,
-        closeYearPickerModal,
         renderAdminHistory
     } = window.__installAdminDashboard({
         get firebaseDb() { return firebaseDb; },
