@@ -463,7 +463,7 @@ window.__installClubHistoryExcel = function (B) {
         });
 
         // Sheet 1: 전체 클럽 요약 시트
-        const sumHeaders = ['순번', '클럽명', '정산 건수', '참석 인원(명)', '실참석(중복 제외, 명)', '비회원(명)', '행사비(원)', '시설·장비(원)', '상품비(원)', '회사 지원금(원)', '자부담 비용(원)', '총 비용(원)'];
+        const sumHeaders = ['순번', '클럽명', '정산 건수', '참석 인원(명)', '실참석(명)', '비회원(명)', '행사비(원)', '시설·장비(원)', '상품비(원)', '회사 지원금(원)', '자부담 비용(원)', '총 비용(원)'];
         const sumTitle = `전체 클럽 정산이력 총정리 요약 (${yearLabel} · ${clubSheetsData.length}개 클럽 · 총 ${allRows.length}건)`;
         const grandTotals = clubSheetsData.reduce((acc, c) => ({
             count: acc.count + c.totals.count,
