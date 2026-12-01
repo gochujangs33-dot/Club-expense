@@ -308,3 +308,8 @@ html[data-app-theme="light"] #history-export-excel-btn {
     border-color: rgba(5, 150, 105, 0.35) !important;
 }
 
+html[data-app-theme="light"] #club-list-container .btn-manage-club-regular.is-registered {
+    background: rgba(5, 150, 105, 0.12);
+    border: 1px solid rgba(5, 150, 105, 0.55);
+    color: #047857;
+}

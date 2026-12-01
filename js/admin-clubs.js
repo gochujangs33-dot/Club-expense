@@ -506,6 +506,8 @@ window.__installAdminClubs = function (B) {
             filteredClubRows.forEach(({ clubId, club, budget, displayPrizeUsed, remaining }, idx) => {
                 const overLimitApproved = !!club.allowOverLimitSupport;
                 const facilityFullApproved = !!club.allowFacilityFullBudget;
+                // 정회원 명단이 등록된 클럽은 정회원 버튼 색을 바꿔 등록 여부를 표시 (조회 연도 기준, 명단 모달과 같은 데이터)
+                const regularMemberCount = (AppState.getRegularMembersForYear ? AppState.getRegularMembersForYear(clubId) : []).length;
                 const chartColor = clubColorMap[club.name] || resolveClubBaseColor(clubId, club);
 
                 // 해당 클럽의 상품비 입력 내역(날짜별 금액) 추출 — 마우스 오버 툴팁용
@@ -569,7 +571,7 @@ window.__installAdminClubs = function (B) {
                             style="width:100%; padding:0.28rem 0.35rem; font-size:0.74rem; border-radius:5px; cursor:pointer; white-space:nowrap;">${facilityFullApproved ? '승인' : '미승인'}</button>
                     </div>
                     <div class="expense-row-right club-cell-actions">
-                        <button class="btn-manage-club-regular btn-secondary" data-id="${AppState.escapeHtml(clubId)}" title="이 클럽의 정회원 명단을 등록·관리합니다" style="padding:0.28rem 0.48rem; font-size:0.72rem; white-space:nowrap;">정회원</button>
+                        <button class="btn-manage-club-regular btn-secondary${regularMemberCount > 0 ? ' is-registered' : ''}" data-id="${AppState.escapeHtml(clubId)}" title="${regularMemberCount > 0 ? `정회원 ${regularMemberCount}명 등록됨 · ` : ''}이 클럽의 정회원 명단을 등록·관리합니다" style="padding:0.28rem 0.48rem; font-size:0.72rem; white-space:nowrap;">정회원</button>
                         <button class="btn-edit-club btn-secondary" data-id="${AppState.escapeHtml(clubId)}" style="padding:0.3rem 0.45rem; font-size:0.76rem; white-space:nowrap;">${t('btn.edit')}</button>
                         <button class="btn-delete-club btn-text-danger" data-id="${AppState.escapeHtml(clubId)}" style="padding:0.3rem 0.45rem; font-size:0.76rem; white-space:nowrap;">${t('btn.delete')}</button>
                     </div>

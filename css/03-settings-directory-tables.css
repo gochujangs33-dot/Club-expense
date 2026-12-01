@@ -763,3 +763,14 @@ html[data-app-theme="light"] .club-progress-subtext {
     background: rgba(255, 255, 255, 0.24);
 }
 
+/* 정회원 명단이 등록된 클럽 표시 (관리자 클럽 관리 표 · v1.7.127) */
+#club-list-container .btn-manage-club-regular.is-registered {
+    background: rgba(16, 185, 129, 0.18);
+    border: 1px solid rgba(16, 185, 129, 0.65);
+    color: #34d399;
+    font-weight: 700;
+}
+
+#club-list-container .btn-manage-club-regular.is-registered:hover {
+    background: rgba(16, 185, 129, 0.3);
+}
