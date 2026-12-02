@@ -46,6 +46,7 @@ window.__installYearEndPptReport = function (B) {
 
             const companyUniqueAttendees = new Map();
             let totalAttendeesSum = 0;
+            let totalNonMembers = 0;
 
             yearEntries.forEach(entry => {
                 const entryCost = Number(entry.totalCost) || 0;
@@ -55,6 +56,7 @@ window.__installYearEndPptReport = function (B) {
                 totalSpend += entryCost;
                 totalSupport += entrySupport;
                 totalSelfPay += entrySelfPay;
+                totalNonMembers += Math.max(0, parseInt(entry.nonMemberCount, 10) || 0);
 
                 const items = getHistoryExpenseItems(entry);
                 if (items.length > 0) {
@@ -117,6 +119,7 @@ window.__installYearEndPptReport = function (B) {
                     facilitySpend: 0,
                     prizeSpend: 0,
                     attendeesSum: 0,
+                    nonMembers: 0,
                     uniqueMap: new Map(),
                     entries: []
                 };
@@ -136,6 +139,7 @@ window.__installYearEndPptReport = function (B) {
                         facilitySpend: 0,
                         prizeSpend: 0,
                         attendeesSum: 0,
+                        nonMembers: 0,
                         uniqueMap: new Map(),
                         entries: []
                     };
@@ -145,6 +149,7 @@ window.__installYearEndPptReport = function (B) {
                 c.spend += Number(entry.totalCost) || 0;
                 c.support += Number(entry.finalSupportAmount) || 0;
                 c.selfPay += Number(entry.totalSelfPay) || 0;
+                c.nonMembers += Math.max(0, parseInt(entry.nonMemberCount, 10) || 0);
 
                 const items = getHistoryExpenseItems(entry);
                 if (items.length > 0) {
@@ -183,6 +188,7 @@ window.__installYearEndPptReport = function (B) {
                         remaining,
                         burnRate,
                         avgAttendees,
+                        totalAttendees: c.attendeesSum + c.nonMembers,
                         uniqueCount: c.uniqueMap.size,
                         eventCount: c.entries.length
                     };
@@ -207,6 +213,8 @@ window.__installYearEndPptReport = function (B) {
                 prizeSelfPay,
                 companyUniqueCount: companyUniqueAttendees.size,
                 totalAttendeesSum,
+                totalNonMembers,
+                totalAllAttendees: totalAttendeesSum + totalNonMembers,
                 totalEventCount,
                 avgAttendeesPerEvent,
                 clubStats,
@@ -302,7 +310,7 @@ window.__installYearEndPptReport = function (B) {
                 { label: '총 배정 예산', val: formatAmount(data.totalBudget) + '원', sub: '전사 연간 배정 예산', col: '0F172A' },
                 { label: '회사 지원금 실집행액', val: formatAmount(data.totalSupport) + '원', sub: `잔여 예산 ${formatAmount(data.totalRemaining)}원`, col: '2563EB' },
                 { label: '지원금 예산 소진율', val: `${data.totalBurnRate.toFixed(1)}%`, sub: `총 결제액 ${formatAmount(data.totalSpend)}원 (자부담 ${formatAmount(data.totalSelfPay)}원)`, col: data.totalBurnRate >= 80 ? 'D97706' : '059669' },
-                { label: '임직원 실참석 인원', val: `실인원 ${data.companyUniqueCount}명`, sub: `연인원 ${data.totalAttendeesSum}명 (행사 ${data.totalEventCount}회)`, col: '0F172A' }
+                { label: '임직원 실참석 인원', val: `실인원 ${data.companyUniqueCount}명`, sub: `전체 참석 ${data.totalAllAttendees}명 (행사 ${data.totalEventCount}회)`, col: '0F172A' }
             ];
 
             kpiList.forEach((kpi, idx) => {
@@ -488,20 +496,20 @@ window.__installYearEndPptReport = function (B) {
 
             // 하단 2대 성과 카드
             s2.addShape(pptx.ShapeType.roundRect, {
-                x: 0.8, y: 4.38, w: 4.12, h: 0.88,
+                x: 0.8, y: 4.38, w: 4.12, h: 1.08,
                 rectRadius: 0.08, fill: { color: 'EFF6FF' }, line: { color: 'BFDBFE', width: 1 }
             });
             s2.addText('👥 임직원 참여 성과 요약', {
                 x: 0.95, y: 4.46, w: 3.82, h: 0.20,
                 fontSize: 10, bold: true, color: '1D4ED8', fontFace: font
             });
-            s2.addText(`• 전사 실참석 인원 : 총 ${data.companyUniqueCount}명 (동일인 중복 제외 실인원)\n• 누적 참석 연인원 : ${data.totalAttendeesSum}명 (행사당 평균 ${data.avgAttendeesPerEvent}명 참여)`, {
-                x: 0.95, y: 4.69, w: 3.82, h: 0.50,
+            s2.addText(`• 전사 실참석 인원 : 총 ${data.companyUniqueCount}명 (동일인 중복 제외 실인원)\n• 전체 참석 연인원 : ${data.totalAllAttendees}명 (정회원 ${data.totalAttendeesSum}명 + 비회원 ${data.totalNonMembers}명)\n• 행사당 평균 ${data.avgAttendeesPerEvent}명 참여`, {
+                x: 0.95, y: 4.69, w: 3.82, h: 0.70,
                 fontSize: 8.8, color: '1E3A8A', fontFace: font, lineSpacingMultiple: 1.35
             });
 
             s2.addShape(pptx.ShapeType.roundRect, {
-                x: 5.08, y: 4.38, w: 4.12, h: 0.88,
+                x: 5.08, y: 4.38, w: 4.12, h: 1.08,
                 rectRadius: 0.08, fill: { color: 'FEF3C7' }, line: { color: 'FDE68A', width: 1 }
             });
             const yearRules = AppState.getRulesForYear(targetYear, historyList);
@@ -903,8 +911,8 @@ window.__installYearEndPptReport = function (B) {
                 line: { color: 'E2E8F0', width: 1 }
             });
 
-            const tableColWidths = [0.92, 1.08, 1.08, 1.08, 0.88, 0.54, 0.52, 0.76, 0.98, 0.56];
-            const tableHeaders = ['클럽명', '배정 예산', '총 결제액', '회사 지원금', '자부담', '소진율', '실인원', '평균인원', '상품비', '행사수'];
+            const tableColWidths = [0.85, 0.86, 0.86, 0.86, 0.84, 0.5, 0.5, 0.56, 0.6, 0.56, 0.91, 0.5];
+            const tableHeaders = ['클럽명', '배정 예산', '총 결제액', '회사 지원금', '자부담', '소진율', '실인원', '평균인원', '전체 참석', '비회원', '상품비', '행사수'];
             const s4HeaderRow = tableHeaders.map(h => ({
                 text: h,
                 options: { fill: '1E293B', color: 'FFFFFF', bold: true, align: 'center', fontSize: 8.0, margin: [2, 1, 2, 1] }
@@ -923,6 +931,8 @@ window.__installYearEndPptReport = function (B) {
                     `${c.burnRate.toFixed(1)}%`,
                     `${c.uniqueCount}명`,
                     `${c.avgAttendees}명`,
+                    `${c.totalAttendees}명`,
+                    `${c.nonMembers}명`,
                     formatAmount(c.prizeSpend) + '원',
                     `${c.eventCount}회`
                 ];
@@ -946,6 +956,8 @@ window.__installYearEndPptReport = function (B) {
                 `${data.totalBurnRate.toFixed(1)}%`,
                 `${data.companyUniqueCount}명`,
                 `${data.avgAttendeesPerEvent}명`,
+                `${data.totalAllAttendees}명`,
+                `${data.totalNonMembers}명`,
                 formatAmount(data.prizeSpend) + '원',
                 `${data.totalEventCount}회`
             ];
@@ -991,7 +1003,7 @@ window.__installYearEndPptReport = function (B) {
                     rectRadius: 0.06, fill: { color: 'FFFFFF' }, line: { color: 'E2E8F0', width: 1 }
                 });
                 const metaLine1 = `연간 예산 : ${formatAmount(club.budget)}원   |   총 집행액 : ${formatAmount(club.spend)}원 (지원금 소진율 ${club.burnRate.toFixed(1)}%)   |   상품비 : ${formatAmount(club.prizeSpend)}원`;
-                const metaLine2 = `참석 : 실인원 ${club.uniqueCount}명 (회당 ${club.avgAttendees}명)`;
+                const metaLine2 = `참석 : 실인원 ${club.uniqueCount}명 (회당 ${club.avgAttendees}명)   |   전체 ${club.totalAttendees}명 (정회원 ${club.attendeesSum}명 · 비회원 ${club.nonMembers}명)`;
                 sc.addText(`${metaLine1}\n${metaLine2}`, {
                     x: 0.95, y: 1.16, w: 8.1, h: 0.50,
                     fontSize: 8.8, bold: true, color: '1E293B', fontFace: font,
