@@ -6,6 +6,25 @@
 // ═══════════════════════════════════════════════════════════════════════
 
 window.__installYearEndPptReport = function (B) {
+    // 표 열 너비: 각 열에서 가장 긴 값(한글은 넓게 계산)에 맞춰 비율 배분 → 합계 totalW(in)
+    const fitColW = (rows, totalW) => {
+        const cellUnits = (cell) => {
+            const text = String(cell && cell.text !== undefined ? cell.text : (cell ?? ''));
+            let units = 0;
+            Array.from(text).forEach(ch => {
+                if (/[ᄀ-ᇿ㄰-㆏가-힯]/.test(ch)) units += 1.0;
+                else if (ch === ',') units += 0.25;
+                else units += 0.6;
+            });
+            return units;
+        };
+        const need = rows[0].map((_, cIdx) => rows.reduce((max, row) => Math.max(max, cellUnits(row[cIdx])), 0) + 1.4);
+        const sum = need.reduce((a, b) => a + b, 0);
+        const widths = need.map(n => Math.max(0.45, (n / sum) * totalW));
+        const wSum = widths.reduce((a, b) => a + b, 0);
+        return widths.map(w => (w / wSum) * totalW);
+    };
+
     // ══════════════════════════════════════════════════════════════════
     // 연간 클럽 결산 및 마감 PPT 보고서 자동 생성기 (YearEndPptGenerator)
     // ══════════════════════════════════════════════════════════════════
@@ -972,24 +991,8 @@ window.__installYearEndPptReport = function (B) {
                 }
             })));
 
-            // 열 너비: 각 열에서 가장 긴 값(한글은 넓게 계산)에 맞춰 비율 배분 → 합계 8.4in
-            const colNeed = s4Rows[0].map((_, cIdx) => s4Rows.reduce((max, row) => {
-                const text = String(row[cIdx] && row[cIdx].text !== undefined ? row[cIdx].text : '');
-                let units = 0;
-                Array.from(text).forEach(ch => {
-                    if (/[ᄀ-ᇿ㄰-㆏가-힯]/.test(ch)) units += 1.0;
-                    else if (ch === ',') units += 0.25;
-                    else units += 0.6;
-                });
-                return Math.max(max, units);
-            }, 0) + 1.4);
-            const colNeedSum = colNeed.reduce((a, b) => a + b, 0);
-            const dataColW = colNeed.map(n => Math.max(0.45, (n / colNeedSum) * 8.4));
-            const dataColWSum = dataColW.reduce((a, b) => a + b, 0);
-            dataColW.forEach((w, i) => { dataColW[i] = (w / dataColWSum) * 8.4; });
-
             s4.addTable(s4Rows, {
-                x: 0.8, y: 1.15, w: 8.4, colW: dataColW,
+                x: 0.8, y: 1.15, w: 8.4, colW: fitColW(s4Rows, 8.4),
                 fontFace: font,
                 border: { type: 'solid', pt: 0.5, color: 'CBD5E1' }
             });
@@ -1025,9 +1028,8 @@ window.__installYearEndPptReport = function (B) {
                     lineSpacingMultiple: 1.25
                 });
 
-                // 표: 클럽명은 슬라이드 제목에 이미 있으므로 행사명 컬럼을 생략하고 6개 열로 넓고 쾌적하게 배치
-                const timelineColW = [1.15, 1.40, 1.40, 1.40, 1.25, 1.80];
-                const timelineHeaders = ['진행 일자', '총 결제액', '회사 지원금', '개인 자부담', '상품비', '참석 인원'];
+                // 표: 클럽명은 슬라이드 제목에 이미 있으므로 행사명 컬럼을 생략. 참석 인원(정회원)·비회원·전체·실인원을 함께 표시
+                const timelineHeaders = ['진행 일자', '총 결제액', '회사 지원금', '개인 자부담', '상품비', '참석 인원', '비회원', '전체 참석', '실인원'];
                 const tHeaderRow = timelineHeaders.map(h => ({
                     text: h,
                     options: { fill: '1E293B', color: 'FFFFFF', bold: true, align: 'center', fontSize: 8.5, margin: [3.5, 3, 3.5, 3] }
@@ -1041,6 +1043,9 @@ window.__installYearEndPptReport = function (B) {
                         { text: '0원', options: { align: 'right', fontSize: 8.5, margin: [3, 4, 3, 4] } },
                         { text: '0원', options: { align: 'right', fontSize: 8.5, margin: [3, 4, 3, 4] } },
                         { text: '0원', options: { align: 'right', fontSize: 8.5, margin: [3, 4, 3, 4] } },
+                        { text: '0명', options: { align: 'center', fontSize: 8.5, margin: [3, 4, 3, 4] } },
+                        { text: '0명', options: { align: 'center', fontSize: 8.5, margin: [3, 4, 3, 4] } },
+                        { text: '0명', options: { align: 'center', fontSize: 8.5, margin: [3, 4, 3, 4] } },
                         { text: '0명 (등록 내역 없음)', options: { align: 'center', fontSize: 8.5, margin: [3, 4, 3, 4] } }
                     ]);
                 } else {
@@ -1048,19 +1053,20 @@ window.__installYearEndPptReport = function (B) {
                         const isAlt = eIdx % 2 === 1;
                         const bg = isAlt ? 'F8FAFC' : 'FFFFFF';
                         const dateStr = (e.settlementDate || (e.date ? formatLocalDateYMD(e.date) : '-')).slice(0, 10);
-                        const attCount = (e.attendees && e.attendees.length) ? `${e.attendees.length}명` : `${e.attendeeCount || 0}명`;
+                        const regNum = (e.attendees && e.attendees.length) ? e.attendees.length : (Number(e.attendeeCount) || 0);
+                        const nonNum = Math.max(0, parseInt(e.nonMemberCount, 10) || 0);
                         const spendStr = formatAmount(e.totalCost || 0) + '원';
                         const suppStr = formatAmount(e.finalSupportAmount || 0) + '원';
                         const selfStr = formatAmount(e.totalSelfPay || 0) + '원';
                         const prizeStr = formatAmount(getHistoryPrizeCost(e)) + '원';
 
                         tRows.push([
-                            dateStr, spendStr, suppStr, selfStr, prizeStr, attCount
+                            dateStr, spendStr, suppStr, selfStr, prizeStr, `${regNum}명`, `${nonNum}명`, `${regNum + nonNum}명`, '-'
                         ].map((val, cIdx) => ({
                             text: val,
                             options: {
                                 fill: bg,
-                                align: (cIdx === 0 || cIdx === 5) ? 'center' : 'right',
+                                align: (cIdx === 0 || cIdx >= 5) ? 'center' : 'right',
                                 fontSize: 8.5,
                                 margin: [3, 4, 3, 4]
                             }
@@ -1073,14 +1079,17 @@ window.__installYearEndPptReport = function (B) {
                         formatAmount(club.support) + '원',
                         formatAmount(club.selfPay) + '원',
                         formatAmount(club.prizeSpend) + '원',
-                        `실인원 ${club.uniqueCount}명`
+                        `${club.attendeesSum}명`,
+                        `${club.nonMembers}명`,
+                        `${club.totalAttendees}명`,
+                        `${club.uniqueCount}명`
                     ].map((val, cIdx) => ({
                         text: val,
                         options: {
                             fill: 'EFF6FF',
                             color: '1E40AF',
                             bold: true,
-                            align: (cIdx === 0 || cIdx === 5) ? 'center' : 'right',
+                            align: (cIdx === 0 || cIdx >= 5) ? 'center' : 'right',
                             fontSize: 8.5,
                             margin: [4, 4, 4, 4]
                         }
@@ -1088,7 +1097,7 @@ window.__installYearEndPptReport = function (B) {
                 }
 
                 sc.addTable(tRows, {
-                    x: 0.8, y: 1.78, w: 8.4, colW: timelineColW,
+                    x: 0.8, y: 1.78, w: 8.4, colW: fitColW(tRows, 8.4),
                     fontFace: font,
                     border: { type: 'solid', pt: 0.5, color: 'CBD5E1' }
                 });
