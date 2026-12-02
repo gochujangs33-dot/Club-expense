@@ -911,7 +911,6 @@ window.__installYearEndPptReport = function (B) {
                 line: { color: 'E2E8F0', width: 1 }
             });
 
-            const tableColWidths = [0.85, 0.86, 0.86, 0.86, 0.84, 0.5, 0.5, 0.56, 0.6, 0.56, 0.91, 0.5];
             const tableHeaders = ['클럽명', '배정 예산', '총 결제액', '회사 지원금', '자부담', '소진율', '실인원', '평균인원', '전체 참석', '비회원', '상품비', '행사수'];
             const s4HeaderRow = tableHeaders.map(h => ({
                 text: h,
@@ -973,8 +972,24 @@ window.__installYearEndPptReport = function (B) {
                 }
             })));
 
+            // 열 너비: 각 열에서 가장 긴 값(한글은 넓게 계산)에 맞춰 비율 배분 → 합계 8.4in
+            const colNeed = s4Rows[0].map((_, cIdx) => s4Rows.reduce((max, row) => {
+                const text = String(row[cIdx] && row[cIdx].text !== undefined ? row[cIdx].text : '');
+                let units = 0;
+                Array.from(text).forEach(ch => {
+                    if (/[ᄀ-ᇿ㄰-㆏가-힯]/.test(ch)) units += 1.0;
+                    else if (ch === ',') units += 0.25;
+                    else units += 0.6;
+                });
+                return Math.max(max, units);
+            }, 0) + 1.4);
+            const colNeedSum = colNeed.reduce((a, b) => a + b, 0);
+            const dataColW = colNeed.map(n => Math.max(0.45, (n / colNeedSum) * 8.4));
+            const dataColWSum = dataColW.reduce((a, b) => a + b, 0);
+            dataColW.forEach((w, i) => { dataColW[i] = (w / dataColWSum) * 8.4; });
+
             s4.addTable(s4Rows, {
-                x: 0.8, y: 1.15, w: 8.4, colW: tableColWidths,
+                x: 0.8, y: 1.15, w: 8.4, colW: dataColW,
                 fontFace: font,
                 border: { type: 'solid', pt: 0.5, color: 'CBD5E1' }
             });
@@ -1307,8 +1322,8 @@ window.__installYearEndPptReport = function (B) {
                     </div>
                 </div>
 
-                <div style="margin-top:0.75rem; padding-top:0.6rem; border-top:1px solid rgba(255,255,255,0.08); display:flex; justify-content:space-between; font-size:0.78rem; color:var(--text-secondary);">
-                    <span>👥 실참석자: <strong style="color:var(--text-primary);">${data.companyUniqueCount}명</strong> (연인원 ${data.totalAttendeesSum}명)</span>
+                <div style="margin-top:0.75rem; padding-top:0.6rem; border-top:1px solid rgba(255,255,255,0.08); display:flex; justify-content:space-between; flex-wrap:wrap; gap:0.3rem; font-size:0.78rem; color:var(--text-secondary);">
+                    <span>👥 실참석자: <strong style="color:var(--text-primary);">${data.companyUniqueCount}명</strong> · 전체 참석 <strong style="color:var(--text-primary);">${data.totalAllAttendees}명</strong> (정회원 ${data.totalAttendeesSum}명 · 비회원 ${data.totalNonMembers}명)</span>
                     <span>🎁 상품비: <strong style="color:#fbbf24;">${formatAmount(data.prizeSpend)}원</strong> (규정 준수 100%)</span>
                 </div>
             `;
