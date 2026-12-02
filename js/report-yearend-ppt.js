@@ -1029,7 +1029,7 @@ window.__installYearEndPptReport = function (B) {
                 });
 
                 // 표: 클럽명은 슬라이드 제목에 이미 있으므로 행사명 컬럼을 생략. 참석 인원(정회원)·비회원·전체·실인원을 함께 표시
-                const timelineHeaders = ['진행 일자', '총 결제액', '회사 지원금', '개인 자부담', '상품비', '참석 인원', '비회원', '전체 참석', '실인원'];
+                const timelineHeaders = ['진행 일자', '총 결제액', '회사 지원금', '개인 자부담', '상품비', '참석 인원', '비회원', '전체 참석'];
                 const tHeaderRow = timelineHeaders.map(h => ({
                     text: h,
                     options: { fill: '1E293B', color: 'FFFFFF', bold: true, align: 'center', fontSize: 8.5, margin: [3.5, 3, 3.5, 3] }
@@ -1045,7 +1045,6 @@ window.__installYearEndPptReport = function (B) {
                         { text: '0원', options: { align: 'right', fontSize: 8.5, margin: [3, 4, 3, 4] } },
                         { text: '0명', options: { align: 'center', fontSize: 8.5, margin: [3, 4, 3, 4] } },
                         { text: '0명', options: { align: 'center', fontSize: 8.5, margin: [3, 4, 3, 4] } },
-                        { text: '0명', options: { align: 'center', fontSize: 8.5, margin: [3, 4, 3, 4] } },
                         { text: '0명 (등록 내역 없음)', options: { align: 'center', fontSize: 8.5, margin: [3, 4, 3, 4] } }
                     ]);
                 } else {
@@ -1055,21 +1054,13 @@ window.__installYearEndPptReport = function (B) {
                         const dateStr = (e.settlementDate || (e.date ? formatLocalDateYMD(e.date) : '-')).slice(0, 10);
                         const regNum = (e.attendees && e.attendees.length) ? e.attendees.length : (Number(e.attendeeCount) || 0);
                         const nonNum = Math.max(0, parseInt(e.nonMemberCount, 10) || 0);
-                        // 행사별 실인원: 이 행사 참석자 중 사번(없으면 이름) 기준 중복 제외 인원
-                        const evUnique = new Set();
-                        (e.attendees || []).forEach(a => {
-                            if (!a) return;
-                            const key = a.employeeId ? `id:${a.employeeId}` : (a.name ? `name:${a.name}` : null);
-                            if (key) evUnique.add(key);
-                        });
-                        const uniqNum = evUnique.size;
                         const spendStr = formatAmount(e.totalCost || 0) + '원';
                         const suppStr = formatAmount(e.finalSupportAmount || 0) + '원';
                         const selfStr = formatAmount(e.totalSelfPay || 0) + '원';
                         const prizeStr = formatAmount(getHistoryPrizeCost(e)) + '원';
 
                         tRows.push([
-                            dateStr, spendStr, suppStr, selfStr, prizeStr, `${regNum}명`, `${nonNum}명`, `${regNum + nonNum}명`, `${uniqNum}명`
+                            dateStr, spendStr, suppStr, selfStr, prizeStr, `${regNum}명`, `${nonNum}명`, `${regNum + nonNum}명`
                         ].map((val, cIdx) => ({
                             text: val,
                             options: {
@@ -1089,8 +1080,7 @@ window.__installYearEndPptReport = function (B) {
                         formatAmount(club.prizeSpend) + '원',
                         `${club.attendeesSum}명`,
                         `${club.nonMembers}명`,
-                        `${club.totalAttendees}명`,
-                        `${club.uniqueCount}명`
+                        `${club.totalAttendees}명`
                     ].map((val, cIdx) => ({
                         text: val,
                         options: {
