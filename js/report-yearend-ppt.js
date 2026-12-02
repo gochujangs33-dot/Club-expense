@@ -1055,13 +1055,21 @@ window.__installYearEndPptReport = function (B) {
                         const dateStr = (e.settlementDate || (e.date ? formatLocalDateYMD(e.date) : '-')).slice(0, 10);
                         const regNum = (e.attendees && e.attendees.length) ? e.attendees.length : (Number(e.attendeeCount) || 0);
                         const nonNum = Math.max(0, parseInt(e.nonMemberCount, 10) || 0);
+                        // 행사별 실인원: 이 행사 참석자 중 사번(없으면 이름) 기준 중복 제외 인원
+                        const evUnique = new Set();
+                        (e.attendees || []).forEach(a => {
+                            if (!a) return;
+                            const key = a.employeeId ? `id:${a.employeeId}` : (a.name ? `name:${a.name}` : null);
+                            if (key) evUnique.add(key);
+                        });
+                        const uniqNum = evUnique.size;
                         const spendStr = formatAmount(e.totalCost || 0) + '원';
                         const suppStr = formatAmount(e.finalSupportAmount || 0) + '원';
                         const selfStr = formatAmount(e.totalSelfPay || 0) + '원';
                         const prizeStr = formatAmount(getHistoryPrizeCost(e)) + '원';
 
                         tRows.push([
-                            dateStr, spendStr, suppStr, selfStr, prizeStr, `${regNum}명`, `${nonNum}명`, `${regNum + nonNum}명`, '-'
+                            dateStr, spendStr, suppStr, selfStr, prizeStr, `${regNum}명`, `${nonNum}명`, `${regNum + nonNum}명`, `${uniqNum}명`
                         ].map((val, cIdx) => ({
                             text: val,
                             options: {
