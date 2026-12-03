@@ -238,13 +238,6 @@
 </head>
 
 <body>
-    <!-- 업데이트 알림 배너 -->
-    <div id="update-banner" class="update-banner hidden">
-        <span data-i18n="update.msg">🔄 새 버전이 있습니다!</span>
-        <button id="update-reload-btn" data-i18n="update.btn">지금 업데이트</button>
-        <button id="update-dismiss-btn" aria-label="닫기">✕</button>
-    </div>
-
     <div class="background-decor">
         <div class="blur-circle circle-1"></div>
         <div class="blur-circle circle-2"></div>
@@ -2341,13 +2334,8 @@
     <!-- Service Worker 등록 & 업데이트 처리 -->
     <script>
         if ('serviceWorker' in navigator) {
-            let pendingWorker = null;
-
-            // 캐시 초기화 직후 리로드인지 확인 — 페이지 로드 시 한 번만 읽어 변수로 보관
-            // (showUpdateBanner와 SW_UPDATED 양쪽에서 removeItem하면 한쪽이 놓침)
-            const _cacheJustCleared = sessionStorage.getItem('cache_just_cleared') === '1';
-            if (_cacheJustCleared) sessionStorage.removeItem('cache_just_cleared');
-            function wasCacheJustCleared() { return _cacheJustCleared; }
+            // 캐시 초기화 후 리로드 표식은 여기서 소비만 한다 (배너는 더 이상 표시하지 않음)
+            sessionStorage.removeItem('cache_just_cleared');
 
             // 로그인 화면 버전 표시
             function updateVersionDisplay(ver, date) {
@@ -2363,36 +2351,19 @@
                 if (ver) updateVersionDisplay(ver, date);
             })();
 
-            function showUpdateBanner(worker) {
-                if (wasCacheJustCleared()) return; // 캐시 초기화 후 배너 억제
-                pendingWorker = worker;
-                document.getElementById('update-banner').classList.remove('hidden');
-            }
+            // 업데이트 알림 배너는 표시하지 않는다. 버전은 로그인 화면의 버전 라벨에서 확인한다.
+            // 최초 방문(SW 컨트롤러 없음)에서는 자동 새로고침하지 않는다 — 로그인 PIN 입력이 새로고침에 끊기는 문제 방지.
+            const hadServiceWorkerController = !!navigator.serviceWorker.controller;
 
             navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(reg => {
-                // 접속 즉시 새 버전이 있는지 확인
+                // 접속 시 새 버전이 있는지 확인 (새 SW는 install 즉시 활성화되어 아래 controllerchange로 반영)
                 reg.update();
-
-                // 이미 대기 중인 새 워커가 있으면 즉시 배너 표시
-                if (reg.waiting) {
-                    showUpdateBanner(reg.waiting);
-                }
-
-                // 새 서비스 워커가 발견되면
-                reg.addEventListener('updatefound', () => {
-                    const newWorker = reg.installing;
-                    newWorker.addEventListener('statechange', () => {
-                        if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
-                            showUpdateBanner(newWorker);
-                        }
-                    });
-                });
             });
 
-            // SW controller가 교체되면 자동 리로드 (skipWaiting 후 activate 시 발동)
+            // 이미 다른 SW가 제어 중이던 페이지에서만, 새 SW로 교체될 때 자동 리로드
             let refreshing = false;
             navigator.serviceWorker.addEventListener('controllerchange', () => {
-                if (refreshing) return;
+                if (!hadServiceWorkerController || refreshing) return;
                 refreshing = true;
                 window.location.reload();
             });
@@ -2417,11 +2388,7 @@
                 }
                 // SW_UPDATED: 새 SW activate 직후
                 if (event.data?.type === 'SW_UPDATED') {
-                    const version = event.data.version;
-                    applyVersionInfo(version);
-                    if (wasCacheJustCleared()) return; // 캐시 초기화 후 배너 억제
-                    document.getElementById('update-banner').dataset.version = version || '';
-                    document.getElementById('update-banner').classList.remove('hidden');
+                    applyVersionInfo(event.data.version);
                 }
             });
 
@@ -2449,36 +2416,6 @@
                 })
                 .catch(() => { });
 
-            function markUpdateSeen() {
-                const version = document.getElementById('update-banner').dataset.version;
-                if (version) localStorage.setItem('app_update_seen_version', version);
-            }
-
-            // 업데이트 버튼 → skipWaiting 후 새로고침
-            document.getElementById('update-reload-btn').addEventListener('click', () => {
-                markUpdateSeen();
-
-                navigator.serviceWorker.addEventListener('controllerchange', () => {
-                    window.location.reload();
-                });
-
-                // pendingWorker가 비어있으면 등록 정보에서 직접 대기 중인 워커를 조회
-                const worker = pendingWorker || (navigator.serviceWorker.controller && navigator.serviceWorker.getRegistration().then(reg => reg && reg.waiting));
-
-                Promise.resolve(worker).then(w => {
-                    if (w) {
-                        w.postMessage({ action: 'skipWaiting' });
-                    }
-                    // 0.5초 내에 controllerchange가 발생하지 않으면 강제 새로고침
-                    setTimeout(() => window.location.reload(), 500);
-                });
-            });
-
-            // 닫기 버튼
-            document.getElementById('update-dismiss-btn').addEventListener('click', () => {
-                markUpdateSeen();
-                document.getElementById('update-banner').classList.add('hidden');
-            });
         }
     </script>
     <!-- 정산 날짜 달력 피커 (일~토 배열 및 대한민국 공휴일·휴일 빨간색 표시 지원) -->
