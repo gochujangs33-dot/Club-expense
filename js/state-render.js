@@ -31,31 +31,42 @@ function getSelfPayStandard(result, finalSelfPay, rules) {
     };
 }
 
-// 판정 상태 키 — 구간이나 충족 여부가 바뀔 때만 배지 등장 애니메이션을 다시 재생하기 위해 사용
+// 판정 상태 키 — 구간·충족 여부·승인 반영 여부가 바뀔 때만 배지 등장 애니메이션을 다시 재생하기 위해 사용
 function selfPayStandardKey(std) {
-    return std ? `${std.tier}|${std.ok ? 1 : 0}` : '';
+    return std ? `${std.tier}|${std.ok ? 1 : 0}|${std.approved ? 1 : 0}` : '';
+}
+
+// 판정 상태: 'ok'(충족) / 'approved'(미달이지만 이사진·관리자 승인 반영) / 'ng'(불충족)
+function selfPayStandardState(std) {
+    return std.ok ? 'ok' : (std.approved ? 'approved' : 'ng');
 }
 
 // 구간 기준 충족/불충족 한 줄 (결과 화면·입력 미리보기 공통)
 // 예) "나구간 · 행사비 기준 자부담 20.2% [충족]" — 최소 기준 금액은 마우스를 올리면 보이는 설명(title)으로
+// 승인된 미달 건(v1.7.156)은 빨간 "불충족" 대신 파란 "이사진 승인 반영" 배지로 표시
 // 내용은 숫자와 고정 문구뿐이라 innerHTML 로 넣어도 안전함
 function selfPayStandardHtml(std, pop) {
     const fmt = v => SettlementCalculator.formatCurrency(v);
-    const tip = `최소 자부담 ${fmt(std.minTotal)} (행사비의 ${std.minRatio}%) · 실제 ${fmt(std.actual)}`;
-    const badge = `<span class="std-badge ${std.ok ? 'ok' : 'ng'}${pop ? ' pop' : ''}">${std.ok ? '✔ 충족' : '✖ 불충족'}</span>`;
-    const short = std.ok ? '' : ` <span class="std-short">(${fmt(std.shortBy)} 부족)</span>`;
+    const state = selfPayStandardState(std);
+    const tip = `최소 자부담 ${fmt(std.minTotal)} (행사비의 ${std.minRatio}%) · 실제 ${fmt(std.actual)}` +
+        (state === 'approved' ? ` · 최소보다 ${fmt(std.shortBy)} 적지만 승인 반영` : '');
+    const label = state === 'ok' ? '✔ 충족' : (state === 'approved' ? '✔ 이사진 승인 반영' : '✖ 불충족');
+    const badge = `<span class="std-badge ${state}${pop ? ' pop' : ''}">${label}</span>`;
+    const short = state === 'ng' ? ` <span class="std-short">(${fmt(std.shortBy)} 부족)</span>` : '';
     return `<span class="std-line" title="${tip}">${std.tier}구간 · 행사비 기준 자부담 <strong>${std.actualRatio}%</strong> ${badge}${short}</span>`;
 }
 
-// 결과 화면 판정 줄 갱신. 반환: { std, changed } — changed 는 구간·충족 여부가 직전과 달라졌는지
-function updateSelfPayStandardStatus(result, finalSelfPay, rules) {
+// 결과 화면 판정 줄 갱신. approved: 미달이어도 승인 예외인지 (isSelfPayShortfallApproved)
+// 반환: { std, changed } — changed 는 구간·충족·승인 반영 여부가 직전과 달라졌는지
+function updateSelfPayStandardStatus(result, finalSelfPay, rules, approved) {
     const el = document.getElementById('result-self-pay-standard');
     const std = getSelfPayStandard(result, finalSelfPay, rules);
+    if (std) std.approved = !std.ok && Boolean(approved);
     if (!el) return { std, changed: false };
     if (!std) {
         el.classList.add('hidden');
         el.textContent = '';
-        el.classList.remove('ok', 'ng');
+        el.classList.remove('ok', 'ng', 'approved');
         el.dataset.stdKey = '';
         return { std, changed: false };
     }
@@ -63,8 +74,8 @@ function updateSelfPayStandardStatus(result, finalSelfPay, rules) {
     const changed = el.dataset.stdKey !== key;
     el.dataset.stdKey = key;
     el.innerHTML = selfPayStandardHtml(std, changed);
-    el.classList.toggle('ok', std.ok);
-    el.classList.toggle('ng', !std.ok);
+    const state = selfPayStandardState(std);
+    ['ok', 'ng', 'approved'].forEach(c => el.classList.toggle(c, c === state));
     el.classList.remove('hidden');
     return { std, changed };
 }
@@ -105,9 +116,9 @@ Object.assign(AppState, {
     // 미달이고 승인 예외가 아니면: 판정이 바뀐 순간 안내 팝업, 정산 완료 버튼 비활성화
     // 과거 이력 수정 중에는 당시 승인 기록이 없을 수 있어 안내만 하고 막지는 않는다
     applySelfPayStandard(result, finalSelfPay) {
-        const { std, changed } = updateSelfPayStandardStatus(result, finalSelfPay, this.rules);
+        const { std, changed } = updateSelfPayStandardStatus(result, finalSelfPay, this.rules, isSelfPayShortfallApproved(this));
         const isEditMode = Boolean(this.editingHistoryId);
-        const shortfall = Boolean(std && !std.ok && !isSelfPayShortfallApproved(this));
+        const shortfall = Boolean(std && !std.ok && !std.approved);
         this._selfPayShortfallStd = shortfall ? std : null;
         this._selfPayStandardBlocked = shortfall && !isEditMode;
         if (shortfall && changed) showSelfPayShortfallAlert(std, isEditMode);

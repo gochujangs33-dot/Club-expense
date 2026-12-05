@@ -1304,6 +1304,16 @@ body:has(.update-banner:not(.hidden)) {
     background: linear-gradient(135deg, #f87171, #dc2626);
 }
 
+/* 미달이지만 이사진·관리자 승인 반영 (v1.7.156) */
+.std-badge.approved {
+    background: linear-gradient(135deg, #60a5fa, #2563eb);
+}
+
+.self-pay-standard.approved,
+.pending-standard.approved {
+    color: #2563eb;
+}
+
 .std-badge.pop {
     animation: std-pop 0.55s cubic-bezier(0.34, 1.56, 0.64, 1);
 }

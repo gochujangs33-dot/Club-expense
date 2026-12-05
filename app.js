@@ -1,7 +1,7 @@
 /**
  * Club Expense Settlement App - Main JavaScript Logic
  */
-const APP_VERSION      = '1.7.155';
+const APP_VERSION      = '1.7.156';
 const APP_VERSION_DATE = '2026.12.05';
 
 // 전역 조회 연도 상태 (기본값: 현재 연도, 'ALL'이면 전체 연도)
@@ -1051,11 +1051,16 @@ function updatePendingSelfPayPreview() {
 
     // 구간 기준 충족/불충족 (결과 화면과 같은 판정 — 행사비 기준, 시설비 제외)
     const stdInfo = getSelfPayStandard(policyResult, projectedTotalSelfPay, rules);
+    // 미달이어도 승인 예외(기존 승인 항목·클럽 승인·지금 입력 중인 항목의 이사진 승인)면 "이사진 승인 반영" 표시 (v1.7.156)
+    if (stdInfo) {
+        stdInfo.approved = !stdInfo.ok && (isSelfPayShortfallApproved(AppState) ||
+            (currentCat === ExpenseCategory.EVENT && _corpOverLimitApproved));
+    }
     const stdKey = selfPayStandardKey(stdInfo);
     const stdPop = stdKey !== updatePendingSelfPayPreview._lastStdKey; // 판정이 바뀔 때만 배지 등장 효과
     updatePendingSelfPayPreview._lastStdKey = stdKey;
     const stdHtml = stdInfo
-        ? `<div class="pending-standard ${stdInfo.ok ? 'ok' : 'ng'}">${selfPayStandardHtml(stdInfo, stdPop)}</div>`
+        ? `<div class="pending-standard ${selfPayStandardState(stdInfo)}">${selfPayStandardHtml(stdInfo, stdPop)}</div>`
         : '';
 
     let policyReasonText = '';
