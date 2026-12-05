@@ -240,7 +240,8 @@ previousPrizeTotal = clubRegistry[clubId].prizeUsed  (관리자 기준 단일 �
 | 최종 지원금 (지원 한도 내) | `totalCost − finalSelfPay` | 실제 카드 배정 및 수동 수정 반영 |
 | 총 자부담 금액 (수정 가능) | 기본 `itemSelfPay`, 수동 수정 시 `lastCalculatedSelfPay` | 직접 수정 가능, 0원도 유효 |
 | 인당 자부담 비용 | `perPersonSelfPay` | 수정 불가, 자동 계산 |
-| 자부담 비율 | `finalSelfPay / totalCost` | |
+| 총 자부담 비율 | `finalSelfPay / totalCost` | 분모 총비용(시설비 포함), 엑셀 K25와 동일 (v1.7.157 "자부담 비율" → "총 자부담 비율") |
+| 구간 기준 판정 줄 | `getSelfPayStandard` (js/state-render.js) | 아래 7-1 참조 (v1.7.151~157) |
 | 총 소요 비용 | 모든 항목 합계 | |
 | 행사비 합계 | EVENT 항목 합계 | |
 | 시설 및 장비 합계 | FACILITY 항목 합계 | |
@@ -248,6 +249,28 @@ previousPrizeTotal = clubRegistry[clubId].prizeUsed  (관리자 기준 단일 �
 | 인당 행사비 | 행사비 ÷ 참석자 수 | |
 | 클럽 잔여 예산 | `getClubBudget() − getClubUsedBudget()` | |
 | 이후 남은 잔여 금액 | 클럽 잔여 − 이번 최종 지원금 | |
+
+### 7-1. 구간 기준 최소 자부담 충족/불충족 (v1.7.151~157)
+
+표시 전용 — 계산은 `SettlementCalculator.calculate` 결과를 그대로 읽으며 계산 로직·엑셀 셀은 바꾸지 않는다.
+
+- **구간**: 1인 행사비(`perPersonEventCost` = 행사비 ÷ 정회원 수, **시설비·상품비 제외**)로 가·나·다·라 판정
+- **최소 자부담**: `result.totalSelfPay` (구간표 1인 최소 자부담 × 정회원 수)
+- **실제 자부담**: `finalSelfPay` (항목별 개인카드 합계, 수동 수정 시 수정값)
+- **판정**: `실제 ≥ 최소` 이면 충족. 비율은 **행사비 기준**(최소 또는 실제 ÷ 행사비)
+- **표시 위치**: 결과 화면 "총 자부담 비율" 아래, 비용 입력 미리보기("이번 금액 반영 시") 아래
+  - 예) `나구간 · 행사비 기준 자부담 20.2% [✔ 충족]` (최소 기준 금액은 마우스 올리면 툴팁)
+
+| 상태 | 배지 | 팝업 | [정산 완료]·[정산 확정] |
+|---|---|---|---|
+| 충족 | 초록 "✔ 충족" | 없음 | 활성 |
+| 미달 | 빨간 "✖ 불충족 (N원 부족)" | 판정이 바뀐 순간 "자부담 최소 기준 미달" | **비활성** (클릭 핸들러도 차단) |
+| 미달 + 관리자 85k 승인 클럽(`clubRegistry.allowOverLimitSupport`) | 파란 "✔ 관리자 85k 승인" | 없음 | 활성 |
+| 미달 + 과거 이력 수정 중 | 빨간 "✖ 불충족" | 표시 | 활성 (이미 확정된 정산이라 안내만) |
+
+- 이사진 승인 팝업(`showCorpOverLimitModal`) 답변은 **예외가 아니다** — 승인하고 법인카드를 더 써서 미달이면 비활성화된다.
+- 85k 승인은 정산 확정 시 자동 해제되는 1회성(9번 정산 확정 흐름 참조).
+- 결과 화면 총 자부담 직접 수정(8번) 시에도 `AppState.applySelfPayStandard` + `syncSettlementActionButtons`로 즉시 재판정.
 
 ---
 

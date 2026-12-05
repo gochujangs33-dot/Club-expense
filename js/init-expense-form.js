@@ -221,8 +221,6 @@ window.__initExpenseForm = function (ctx) {
                 }
             }
             const hadReceipt = !!(AppState.tempCorpReceiptImage || AppState.tempPersonalReceiptImage);
-            // 이사진 승인 팝업에서 승인한 항목임을 기록 — 최소 자부담 미달이어도 정산을 막지 않는 근거 (v1.7.155)
-            AppState._pendingOverLimitApproved = category === ExpenseCategory.EVENT && _corpOverLimitApproved;
             const syncResult = AppState.addExpense(description, amount, category, corpChecked, personalChecked, corporateAmount);
             if (hadReceipt) {
                 const synced = await syncResult;

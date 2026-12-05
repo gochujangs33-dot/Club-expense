@@ -31,32 +31,44 @@ function getSelfPayStandard(result, finalSelfPay, rules) {
     };
 }
 
-// 판정 상태 키 — 구간·충족 여부·승인 반영 여부가 바뀔 때만 배지 등장 애니메이션을 다시 재생하기 위해 사용
+// 판정 상태 키 — 구간·충족 여부·85k 승인 반영 여부가 바뀔 때만 배지 등장 애니메이션을 다시 재생하기 위해 사용
 function selfPayStandardKey(std) {
     return std ? `${std.tier}|${std.ok ? 1 : 0}|${std.approved ? 1 : 0}` : '';
 }
 
-// 판정 상태: 'ok'(충족) / 'approved'(미달이지만 이사진·관리자 승인 반영) / 'ng'(불충족)
+// 판정 상태: 'ok'(충족) / 'approved'(미달이지만 관리자 85k 승인 클럽) / 'ng'(불충족)
 function selfPayStandardState(std) {
     return std.ok ? 'ok' : (std.approved ? 'approved' : 'ng');
 }
 
+// 최소 자부담 미달의 유일한 예외 (v1.7.157): 관리자가 [클럽 관리]에서 "85,000원 초과 지원"을 승인한 클럽
+// (이사진 승인 팝업 답변은 예외가 아님) — 승인은 정산 확정 시 자동 해제되는 1회성
+// 클럽 찾는 방식은 비용 입력 폼의 85k 검사(init-expense-form.js)와 동일: clubId 우선, 없으면 클럽명
+function isOverLimitClubApproved(state) {
+    const registry = state.clubRegistry || {};
+    const club = (state.clubId && registry[state.clubId])
+        ? registry[state.clubId]
+        : (state.clubName ? Object.values(registry).find(c => c && c.name === state.clubName) : null);
+    if (club && club.allowOverLimitSupport) return true;
+    return Boolean(state.editingHistoryId && state._editingOverLimitApproved);
+}
+
 // 구간 기준 충족/불충족 한 줄 (결과 화면·입력 미리보기 공통)
 // 예) "나구간 · 행사비 기준 자부담 20.2% [충족]" — 최소 기준 금액은 마우스를 올리면 보이는 설명(title)으로
-// 승인된 미달 건(v1.7.156)은 빨간 "불충족" 대신 파란 "이사진 승인 반영" 배지로 표시
+// 85k 승인 클럽의 미달은 빨간 "불충족" 대신 파란 "관리자 85k 승인" 배지
 // 내용은 숫자와 고정 문구뿐이라 innerHTML 로 넣어도 안전함
 function selfPayStandardHtml(std, pop) {
     const fmt = v => SettlementCalculator.formatCurrency(v);
     const state = selfPayStandardState(std);
     const tip = `최소 자부담 ${fmt(std.minTotal)} (행사비의 ${std.minRatio}%) · 실제 ${fmt(std.actual)}` +
-        (state === 'approved' ? ` · 최소보다 ${fmt(std.shortBy)} 적지만 승인 반영` : '');
-    const label = state === 'ok' ? '✔ 충족' : (state === 'approved' ? '✔ 이사진 승인 반영' : '✖ 불충족');
+        (state === 'approved' ? ` · 최소보다 ${fmt(std.shortBy)} 적지만 관리자 85,000원 초과 지원 승인 클럽` : '');
+    const label = state === 'ok' ? '✔ 충족' : (state === 'approved' ? '✔ 관리자 85k 승인' : '✖ 불충족');
     const badge = `<span class="std-badge ${state}${pop ? ' pop' : ''}">${label}</span>`;
     const short = state === 'ng' ? ` <span class="std-short">(${fmt(std.shortBy)} 부족)</span>` : '';
     return `<span class="std-line" title="${tip}">${std.tier}구간 · 행사비 기준 자부담 <strong>${std.actualRatio}%</strong> ${badge}${short}</span>`;
 }
 
-// 결과 화면 판정 줄 갱신. approved: 미달이어도 승인 예외인지 (isSelfPayShortfallApproved)
+// 결과 화면 판정 줄 갱신. approved: 85k 승인 클럽인지 (isOverLimitClubApproved)
 // 반환: { std, changed } — changed 는 구간·충족·승인 반영 여부가 직전과 달라졌는지
 function updateSelfPayStandardStatus(result, finalSelfPay, rules, approved) {
     const el = document.getElementById('result-self-pay-standard');
@@ -80,23 +92,12 @@ function updateSelfPayStandardStatus(result, finalSelfPay, rules, approved) {
     return { std, changed };
 }
 
-// 최소 자부담 미달이 "승인된 예외"인지 — 이 경우 미달이어도 막지 않는다 (v1.7.155)
-// - 항목 입력 시 이사진 승인 팝업에서 승인한 행사비 항목 (item.overLimitApproved)
-// - 관리자가 클럽 관리에서 승인한 인당 85,000원 초과 지원 (clubRegistry.allowOverLimitSupport)
-// - 위 승인으로 확정된 과거 이력을 수정 중 (_editingOverLimitApproved)
-function isSelfPayShortfallApproved(state) {
-    if ((state.expenseItems || []).some(i => i && i.overLimitApproved === true)) return true;
-    const club = state.clubId && state.clubRegistry ? state.clubRegistry[state.clubId] : null;
-    if (club && club.allowOverLimitSupport) return true;
-    return Boolean(state.editingHistoryId && state._editingOverLimitApproved);
-}
-
 // 최소 자부담 미달 안내 팝업
 function showSelfPayShortfallAlert(std, isEditMode) {
     if (!std || std.ok) return;
     const fmt = v => SettlementCalculator.formatCurrency(v);
     const tail = isEditMode
-        ? '수정 중인 과거 정산은 당시 승인 여부가 기록되지 않았을 수 있어 [수정 완료]를 막지 않습니다. 내용을 다시 확인해 주세요.'
+        ? '이미 확정된 과거 정산을 수정 중이라 [수정 완료]는 막지 않습니다. 내용을 다시 확인해 주세요.'
         : '최소 기준을 충족할 때까지 [정산 완료] 버튼이 비활성화됩니다.';
     const msg =
         `정산 구간 기준 최소 자부담에 미달합니다.\n\n` +
@@ -104,8 +105,7 @@ function showSelfPayShortfallAlert(std, isEditMode) {
         `• 최소 자부담: ${fmt(std.minTotal)} (행사비의 ${std.minRatio}%)\n` +
         `• 현재 자부담: ${fmt(std.actual)} (행사비의 ${std.actualRatio}%)\n` +
         `• 부족 금액: ${fmt(std.shortBy)}\n\n` +
-        `비용 항목의 개인카드(자부담) 금액을 늘리거나 법인카드 금액을 줄여 주세요.\n` +
-        `이사진 승인을 받은 건이라면 해당 항목을 수정해 승인 확인 팝업에서 승인을 선택해 주세요.\n\n` +
+        `비용 항목의 개인카드(자부담) 금액을 늘리거나 법인카드 금액을 줄여 주세요.\n\n` +
         tail;
     if (typeof showAlertModal === 'function') showAlertModal(msg, '자부담 최소 기준 미달', '⚠️');
     else alert(msg);
@@ -113,10 +113,11 @@ function showSelfPayShortfallAlert(std, isEditMode) {
 
 Object.assign(AppState, {
     // 구간 기준 최소 자부담 판정 반영 (v1.7.155) — render() 와 총 자부담 직접 수정 경로 공통
-    // 미달이고 승인 예외가 아니면: 판정이 바뀐 순간 안내 팝업, 정산 완료 버튼 비활성화
-    // 과거 이력 수정 중에는 당시 승인 기록이 없을 수 있어 안내만 하고 막지는 않는다
+    // 미달이면: 판정이 바뀐 순간 안내 팝업, 정산 완료 버튼 비활성화
+    // 예외(v1.7.157): 관리자 85k 승인 클럽은 미달이어도 막지 않음 (이사진 승인 팝업 답변은 예외 아님)
+    // 이미 확정된 과거 이력 수정 중에는 안내만 하고 막지는 않는다
     applySelfPayStandard(result, finalSelfPay) {
-        const { std, changed } = updateSelfPayStandardStatus(result, finalSelfPay, this.rules, isSelfPayShortfallApproved(this));
+        const { std, changed } = updateSelfPayStandardStatus(result, finalSelfPay, this.rules, isOverLimitClubApproved(this));
         const isEditMode = Boolean(this.editingHistoryId);
         const shortfall = Boolean(std && !std.ok && !std.approved);
         this._selfPayShortfallStd = shortfall ? std : null;
@@ -124,7 +125,7 @@ Object.assign(AppState, {
         if (shortfall && changed) showSelfPayShortfallAlert(std, isEditMode);
     },
 
-    // 정산 완료 / 정산 확정 버튼 활성 상태: 클럽 미선택 또는 최소 자부담 미달(승인 예외 제외) 시 비활성화
+    // 정산 완료 / 정산 확정 버튼 활성 상태: 클럽 미선택 또는 최소 자부담 미달(85k 승인 클럽 제외) 시 비활성화
     syncSettlementActionButtons() {
         const hasClubSelected = this.hasSelectedClub();
         const stdBlocked = Boolean(this._selfPayStandardBlocked);

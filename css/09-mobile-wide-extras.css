@@ -294,8 +294,6 @@
     .club-usage-delete-button { min-height: 2rem; }
 
     .admin-start-guide-heading { align-items: flex-start; }
-    .update-banner { flex-wrap: wrap; gap: 0.4rem 0.65rem; }
-    .update-banner span { flex-basis: calc(100% - 6rem); text-align: left; }
     .diff-popup { width: min(calc(100vw - 1.5rem), 340px); min-width: 0; padding: 0.75rem 1rem; }
 
     .chart-canvas-wrap:has(#club-activity-chart),

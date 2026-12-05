@@ -89,6 +89,7 @@
    | 저장 실패 처리 (`reportSaveFailure`, js/ui-modals.js) | Firebase·localStorage 쓰기 실패를 `.catch(() => {})`로 버리지 말고 `window.reportSaveFailure?.(...)`로 기록 (사용자 데이터는 안내, 내부 정리는 `notify:false`) | v1.7.110 | 저장 실패를 사용자가 모름 |
    | 관리자 이력 실시간 동기화 (`ensureGlobalHistorySync`) | `renderAdminDashboard` 2단계 직전 `globalHistory`·`deletedHistoryIds` 실시간 연결 유지(특정 콜백만 `off`), 로그아웃 시 `__releaseGlobalHistorySync`. 기존 `.once().then()` 처리 흐름은 그대로. 차트 탭이 열려 있을 때 `.then()`의 최종 `renderAllCharts`(진입 애니메이션)는 `requestAnimationFrame`으로 미뤄 탭 진입 rAF 렌더 **뒤에** 실행 | v1.7.110~111 | 탭 전환마다 전체 이력 재다운로드 / 캐시 즉시 응답으로 진입 애니메이션이 덮어써져 사라짐 |
    | 정산 결과 "인당 자부담 비용" 표시 (`updatePerPersonSelfPayDisplay`) | 큰 숫자는 **항상 구간표 값**(`perPersonSelfPay`), 실제 1인 부담(`finalSelfPay ÷ 인원`)은 기준과 다를 때만 아래 작은 줄에 표시. 정산 화면 렌더와 총 자부담 직접 수정 두 경로 모두 이 함수만 사용 | v1.7.117 | 한 칸에 실제 값·기준 값이 섞여 표시 (실제 0원인데 기준 값 표시 등) |
+   | 구간 기준 최소 자부담 판정 (`getSelfPayStandard` / `AppState.applySelfPayStandard` / `syncSettlementActionButtons`, js/state-render.js) | 판정은 **1인 행사비(시설비 제외) 구간의 최소 총 자부담(`result.totalSelfPay`) ≤ 실제 자부담(`finalSelfPay`)**. 미달이면 판정이 바뀐 순간 안내 팝업 + [정산 완료]·[정산 확정] 비활성화(클릭 핸들러 이중 차단). **유일한 예외는 관리자 85k 승인 클럽(`allowOverLimitSupport`)** — 이사진 승인 팝업 답변은 예외 아님. 과거 이력 수정 중에는 안내만. 총 자부담 직접 수정 경로도 `applySelfPayStandard` 호출 필수. 표시 전용 — 계산 로직·엑셀 셀 불변 | v1.7.151~157 | 최소 자부담 미달 정산이 그대로 확정됨 / 총 자부담 수정 후 버튼 상태가 갱신 안 됨 |
 
    - 위 항목 중 하나라도 되돌리거나 "리팩토링"하면 대응하는 버그가 즉시 재발함.
    - 구조 변경이 꼭 필요한 경우 먼저 사용자에게 위 표를 보여주고 명시적 승인을 받아야 함.
@@ -137,6 +138,10 @@
   카테고리 무관) — 최종 지원금·클럽 예산 차감·엑셀 K24/K25/L25/K30·이메일 보고서가 이 값을 기준으로 함.
   사용자가 "총 자부담 금액" 직접 수정 가능 (`lastCalculatedSelfPay` + `selfPayManuallyOverridden` 플래그),
   수정 시 그 값이 `finalSelfPay`로 우선 적용됨.
+- **구간 기준 충족/불충족 표시(v1.7.151~157)**: 결과 화면 "총 자부담 비율" 아래와 입력 미리보기에
+  "나구간 · 행사비 기준 자부담 20.2% [✔ 충족]" 형태로 표시. 비율 분모는 **행사비**(시설비 제외) — "총 자부담 비율"
+  (분모 총비용, 엑셀 K25와 동일)과 별개. 미달이면 빨간 "✖ 불충족 (N원 부족)" + 안내 팝업 + [정산 완료] 비활성화.
+  관리자 85k 승인 클럽만 파란 "관리자 85k 승인"으로 예외 허용.
 - 엑셀(`lib/template.xlsx`) 수식 캐시 문제로 K4~K30 등 핵심 셀은 앱이 직접 값 계산해 덮어씀.
 - **행사비 인당 지원 한도 초과 확인(v1.6.221)**: (기존 법인카드 합계 + 이번 항목 법인카드) ÷ 인원이
   **정책 계산값**(구간표로 실제 행사비 계산한 인당 지원액)을 초과~85,000원 이내면 그 자리에서 이사진
@@ -247,7 +252,7 @@
 - [`CODE_REVIEW.md`](CODE_REVIEW.md) — **매 작업 시작 전 필독**: v1.6.201 검증 결과, 재수정 금지 항목 상세, 승인된 백로그(사용자 명시 요청 시에만 착수)
 - [`ADMIN_DASHBOARD_UX_NOTES.md`](ADMIN_DASHBOARD_UX_NOTES.md) — 관리자 첫 화면 UX 진단과 적용한 개선 기록
 
-현재 버전: **v1.7.149** (`sw.js` `APP_VERSION`)
+현재 버전: **v1.7.157** (`sw.js` `APP_VERSION`)
 
 ---
 

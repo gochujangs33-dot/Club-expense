@@ -1,7 +1,7 @@
 /**
  * Club Expense Settlement App - Main JavaScript Logic
  */
-const APP_VERSION      = '1.7.156';
+const APP_VERSION      = '1.7.157';
 const APP_VERSION_DATE = '2026.12.05';
 
 // 전역 조회 연도 상태 (기본값: 현재 연도, 'ALL'이면 전체 연도)
@@ -1051,11 +1051,8 @@ function updatePendingSelfPayPreview() {
 
     // 구간 기준 충족/불충족 (결과 화면과 같은 판정 — 행사비 기준, 시설비 제외)
     const stdInfo = getSelfPayStandard(policyResult, projectedTotalSelfPay, rules);
-    // 미달이어도 승인 예외(기존 승인 항목·클럽 승인·지금 입력 중인 항목의 이사진 승인)면 "이사진 승인 반영" 표시 (v1.7.156)
-    if (stdInfo) {
-        stdInfo.approved = !stdInfo.ok && (isSelfPayShortfallApproved(AppState) ||
-            (currentCat === ExpenseCategory.EVENT && _corpOverLimitApproved));
-    }
+    // 관리자 85k 승인 클럽이면 미달이어도 "관리자 85k 승인" 표시 (결과 화면과 같은 예외, v1.7.157)
+    if (stdInfo) stdInfo.approved = !stdInfo.ok && isOverLimitClubApproved(AppState);
     const stdKey = selfPayStandardKey(stdInfo);
     const stdPop = stdKey !== updatePendingSelfPayPreview._lastStdKey; // 판정이 바뀔 때만 배지 등장 효과
     updatePendingSelfPayPreview._lastStdKey = stdKey;
@@ -1088,6 +1085,15 @@ function updatePendingSelfPayPreview() {
         const stdWrap = previewEl.querySelector('.pending-standard-wrap');
         if (stdWrap) stdWrap.innerHTML = stdHtml;
         const tagSpan = previewEl.querySelector('.manual-tag');
+        // 최소 미달 입력 중 "입력값 미반영" 경고로 바뀐 태그를 실제 상태로 되돌림 (v1.7.157)
+        if (tagSpan) {
+            if (isManual) {
+                tagSpan.textContent = '✍️ 1인당 자부담 직접 입력 반영됨';
+                tagSpan.classList.remove('manual-tag-warn');
+            } else {
+                tagSpan.remove();
+            }
+        }
         if (isManual && !tagSpan) {
             const sub = previewEl.querySelector('.preview-sub');
             if (sub) {
@@ -1148,6 +1154,44 @@ function updatePendingSelfPayPreview() {
     if (perPersonInput) {
         setupCurrencyInput(perPersonInput);
 
+        // 최소 미달 값을 입력하는 동안: 카드 금액은 최소 기준으로 유지하되, 미리보기의 총 자부담·총 자부담 비율·
+        // 구간 판정은 "입력값을 적용했다면" 기준으로 보여 준다 (왜 불충족인지 바로 확인, v1.7.157)
+        // 적용 계산은 applyManualPerPersonToCards 와 동일: 이번 항목 개인카드 = 목표 총액 − 기존 개인카드 (0 ~ 항목 금액)
+        const showTypedShortfallPreview = (typedPerPerson) => {
+            const targetTotal = typedPerPerson * memberCount;
+            const itemPersonal = Math.min(totalAmount, Math.max(0, targetTotal - existingSelfPay));
+            const typedTotalSelfPay = existingSelfPay + itemPersonal;
+            const typedRatio = projectedTotalCost > 0 ? (typedTotalSelfPay / projectedTotalCost * 100) : 0;
+
+            const totalSpan = previewEl.querySelector('.pending-total-val');
+            if (totalSpan) totalSpan.textContent = `${formatAmount(typedTotalSelfPay)}원`;
+            const ratioSpan = previewEl.querySelector('.pending-ratio-val');
+            if (ratioSpan) ratioSpan.textContent = `${typedRatio.toFixed(1)}%`;
+
+            const typedStd = getSelfPayStandard(policyResult, typedTotalSelfPay, rules);
+            if (typedStd) typedStd.approved = !typedStd.ok && isOverLimitClubApproved(AppState);
+            const stdWrap = previewEl.querySelector('.pending-standard-wrap');
+            if (stdWrap) {
+                stdWrap.innerHTML = typedStd
+                    ? `<div class="pending-standard ${selfPayStandardState(typedStd)}"><span class="std-typed-note">입력값 ${formatAmount(typedPerPerson)}원 적용 시 →</span> ${selfPayStandardHtml(typedStd, false)}</div>`
+                    : '';
+            }
+
+            let tag = previewEl.querySelector('.manual-tag');
+            if (!tag) {
+                const sub = previewEl.querySelector('.preview-sub');
+                if (sub) {
+                    tag = document.createElement('span');
+                    tag.className = 'manual-tag';
+                    sub.appendChild(tag);
+                }
+            }
+            if (tag) {
+                tag.textContent = '⚠️ 입력값 미반영 (최소 미달)';
+                tag.classList.add('manual-tag-warn');
+            }
+        };
+
         const validateAndSync = (isCommit = false) => {
             const rawVal = perPersonInput.value.replace(/[^0-9]/g, '');
             const errorEl = document.getElementById('pending-per-person-error');
@@ -1156,6 +1200,7 @@ function updatePendingSelfPayPreview() {
                 _manualPendingPerPerson = null;
                 if (errorEl) { errorEl.textContent = ''; errorEl.classList.add('hidden'); }
                 perPersonInput.classList.remove('input-error');
+                updatePendingSelfPayPreview(); // 입력값 기준 표시를 실제 카드 금액 기준으로 되돌림
                 return;
             }
 
@@ -1182,6 +1227,7 @@ function updatePendingSelfPayPreview() {
                     updatePendingSelfPayPreview();
                 } else {
                     applyManualPerPersonToCards(totalAmount, minRequiredPerPerson, existingSelfPay, memberCount);
+                    showTypedShortfallPreview(enteredVal);
                 }
             } else {
                 if (errorEl) { errorEl.textContent = ''; errorEl.classList.add('hidden'); }

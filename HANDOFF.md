@@ -12,7 +12,7 @@
 - **이름**: 클럽 비용 정산기 (웹앱, GitHub Pages 배포)
 - **기술**: 순수 JavaScript(프레임워크 없음), HTML/CSS, Firebase Realtime Database (compat SDK 10.8.0, 익명 인증), Service Worker(PWA)
 - **작업 폴더**: `C:\Users\0op64\.gemini\antigravity\scratch\Club expense` (git 저장소, 브랜치 `main`, 원격 `origin/main`)
-- **현재 버전**: **v1.7.150** (커밋 `e374e38`, origin/main에 푸시 완료)
+- **현재 버전**: **v1.7.157** (v1.7.150 이후 작업은 아래 2번 표 참조)
 - **주의**: `app\src\main\assets\` 안의 파일은 예전 APK 시절 복사본입니다. **동기화·수정 금지** (CLAUDE.md 3번).
 
 ---
@@ -26,9 +26,19 @@
 | v1.7.147 | `a430dcd` | 연간결산 PPT 클럽별 슬라이드 표에 참석 인원·비회원·전체 참석·실인원 추가 |
 | v1.7.148 | `aecbf58` | 클럽별 행사별 행에 실인원 표시 |
 | v1.7.149 | `3c2c331` | 클럽별 활동 표의 실인원 열 제거 (실인원은 상단 클럽 비교표에만 표시) — 사용자 요청 |
-| **v1.7.150** | **`e374e38`** | **최초 접속 PIN 입력 끊김 수정 + 상단 업데이트 배너 제거** (아래 상세) |
+| v1.7.150 | `e374e38` | 최초 접속 PIN 입력 끊김 수정 + 상단 업데이트 배너 제거 (아래 상세) |
+| v1.7.151~153 | `8d0ee12` | 결과 화면·입력 미리보기에 정산 구간 기준 최소 자부담 충족/불충족 줄(배지·애니메이션) 추가 |
+| v1.7.154 | `bcb9ec8` | 로그인 PIN 키패드 버튼 간격 확대 |
+| v1.7.155 | `2e26317` | 최소 자부담 미달 시 안내 팝업 + [정산 완료]·[정산 확정] 비활성화, 미리보기 "예상 총 자부담 비율" |
+| v1.7.156 | `9bd8985` | 승인 건 "이사진 승인 반영" 배지 (v1.7.157에서 대체됨) |
+| **v1.7.157** | — | **미달 예외를 관리자 85k 승인 클럽 하나로 한정**(이사진 승인 팝업 답변은 예외 아님), 결과 화면·이메일 "총 자부담 비율"로 통일. 규칙 상세는 [`APP_SPEC.md`](APP_SPEC.md) 7-1 |
 
-### v1.7.150 상세 (가장 최근 작업)
+### 최소 자부담 판정 규칙 요약 (v1.7.151~157)
+- 판정: 1인 행사비(시설비 제외) 구간의 최소 총 자부담(`result.totalSelfPay`) ≤ 실제 자부담(`finalSelfPay`). 표시 전용 — `calc-locked.js`·엑셀 셀 변경 없음.
+- 미달이면 팝업 + 버튼 비활성화. 예외는 관리자 85k 승인 클럽뿐. 과거 이력 수정 중에는 안내만.
+- 남은 과제: 비용 입력 때의 이사진 승인 팝업(정책값 초과~85,000원)은 그대로라, [네]를 눌러 법인카드를 더 쓰면 미달로 [정산 완료]가 막힌다. 팝업 유지/제거는 사용자 결정 대기.
+
+### v1.7.150 상세
 
 **문제 1 — 최초 접속 시 로그인 PIN 입력이 새로고침에 끊김**
 - 원인: `index.html`의 서비스 워커 등록 스크립트에서 `navigator.serviceWorker.addEventListener('controllerchange', …)`가 **무조건** `window.location.reload()`를 호출했습니다. 서비스 워커가 처음 설치되는 방문(컨트롤러 없음 → 새 SW가 `clients.claim()`)에서도 리로드가 일어나, 로그인 화면에서 입력 중이던 PIN이 사라졌습니다.
@@ -40,7 +50,7 @@
 - `index.html`에서 `#update-banner` 마크업과 배너 관련 JS(`showUpdateBanner`, `SW_UPDATED` 배너 표시, `#update-reload-btn`/`#update-dismiss-btn` 핸들러, `markUpdateSeen`, `pendingWorker`, `wasCacheJustCleared`)를 삭제했습니다.
 - 버전 확인은 로그인 화면의 `#app-version-info`(`v1.7.150 · 2026.12.03 업데이트`)에서 합니다. 클릭하면 업데이트 내역 모달이 열립니다 (`js/init-admin-rest.js`의 `initChangelog`).
 - 업데이트 자체는 기존처럼 자동 반영됩니다 (`sw.js`는 install 시 `skipWaiting`, activate 시 `clients.claim`).
-- 남겨 둔 것: 배너용 CSS(`css/04-settlement.css`의 `.update-banner` 규칙들, `css/09-mobile-wide-extras.css`의 `.update-banner` 규칙 2줄)는 쓰이지 않지만 제거하지 않았습니다. 정리하려면 해당 규칙만 지우면 됩니다 (CSS 로드 순서 01→09 유지).
+- 배너용 CSS(`.update-banner`, `#update-reload-btn`, `#update-dismiss-btn`)는 v1.7.157에서 모두 제거했습니다.
 
 **버전 갱신 위치 (3곳 모두)**: `sw.js`의 `APP_VERSION`, `app.js` 최상단 `APP_VERSION`/`APP_VERSION_DATE`, `js/changelog-data.js`의 `window.APP_CHANGELOG` 맨 위 항목.
 

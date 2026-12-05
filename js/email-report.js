@@ -64,7 +64,7 @@ window.__installEmailReport = function (targetAppState) {
                 body += `- 실제 1인 부담: ${SettlementCalculator.formatCurrency(actualPerPersonEmail)} (${diffTextEmail})\n`;
             }
             body += `- 참석 인원: ${result.memberCount}명\n`;
-            body += `- 자부담 비율: ${(finalRatio * 100).toFixed(1)}%\n`;
+            body += `- 총 자부담 비율: ${(finalRatio * 100).toFixed(1)}%\n`;
             body += `=========================================\n\n`;
 
             body += `■ 세부 비용 내역\n`;
