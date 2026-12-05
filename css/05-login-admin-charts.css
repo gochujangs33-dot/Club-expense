@@ -32,8 +32,9 @@
 .pin-keypad {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    gap: 0.75rem;
-    max-width: 280px;
+    row-gap: 1.1rem;      /* v1.7.154: 0.75rem → 1.1rem (버튼 위아래 간격 넓힘) */
+    column-gap: 1.25rem;  /* v1.7.154: 0.75rem → 1.25rem */
+    max-width: 300px;     /* v1.7.154: 280px → 300px */
     margin: 0 auto;
 }
 
