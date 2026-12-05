@@ -1,7 +1,7 @@
 /**
  * Club Expense Settlement App - Main JavaScript Logic
  */
-const APP_VERSION      = '1.7.154';
+const APP_VERSION      = '1.7.155';
 const APP_VERSION_DATE = '2026.12.05';
 
 // 전역 조회 연도 상태 (기본값: 현재 연도, 'ALL'이면 전체 연도)
@@ -1131,7 +1131,7 @@ function updatePendingSelfPayPreview() {
             </div>
             <div id="pending-per-person-error" class="pending-per-person-error hidden"></div>
             <div class="preview-sub">
-                <span>예상 자부담 비율:</span> <strong class="pending-ratio-val">${projectedRatioText}</strong>
+                <span>예상 총 자부담 비율:</span> <strong class="pending-ratio-val">${projectedRatioText}</strong>
                 ${isManual ? '<span class="manual-tag">✍️ 1인당 자부담 직접 입력 반영됨</span>' : ''}
             </div>
             <div class="pending-standard-wrap">${stdHtml}</div>

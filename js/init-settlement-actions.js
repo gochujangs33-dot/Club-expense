@@ -18,6 +18,11 @@ window.__initSettlementActions = function () {
                 alert('정산할 비용 항목을 하나 이상 등록해주세요.');
                 return;
             }
+            // 구간 기준 최소 자부담 미달(승인 예외 제외)이면 진행 차단 — 버튼 비활성화의 이중 안전장치 (v1.7.155)
+            if (AppState._selfPayStandardBlocked) {
+                showSelfPayShortfallAlert(AppState._selfPayShortfallStd, false);
+                return;
+            }
 
             // 회사 이메일 주소 확인
             let recipientEmail = (AppState.reportEmail || '').trim();
@@ -198,6 +203,10 @@ window.__initSettlementActions = function () {
     const finalizeBtn = document.getElementById('finalize-settlement-btn');
     if (finalizeBtn) {
         finalizeBtn.addEventListener('click', async () => {
+            if (AppState._selfPayStandardBlocked) {
+                showSelfPayShortfallAlert(AppState._selfPayShortfallStd, false);
+                return;
+            }
             const originalText = finalizeBtn.innerHTML;
             let completed = false;
             finalizeBtn.disabled = true;

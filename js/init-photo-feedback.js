@@ -340,6 +340,9 @@ window.__initPhotoFeedback = function (ctx) {
         const totalCost = AppState.expenseItems.reduce((sum, item) => sum + item.amount, 0);
         const ratio = totalCost > 0 ? newValue / totalCost : 0;
         document.getElementById('result-self-pay-ratio').textContent = `${(ratio * 100).toFixed(1)}%`;
+        // 구간 기준 충족 판정·정산 완료 버튼 상태도 수정한 총 자부담 기준으로 갱신 (v1.7.155)
+        AppState.applySelfPayStandard(calcResult, newValue);
+        AppState.syncSettlementActionButtons();
 
         // 최종 지원금 = 총 소요 비용 - 실제 자부담 (CALCULATION_SPEC.md 4번)
         const finalSupport = totalCost - newValue;

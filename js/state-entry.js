@@ -40,6 +40,10 @@ Object.assign(AppState, {
             personalReceiptImage = null;
         }
 
+        // 이사진 승인(인당 정책값 초과 법인카드) 여부 — 최소 자부담 미달 판정의 승인 예외 근거 (v1.7.155)
+        const overLimitApproved = this._pendingOverLimitApproved === true;
+        this._pendingOverLimitApproved = false;
+
         if (this.editingItemId !== null) {
             const index = this.expenseItems.findIndex(item => item.id === this.editingItemId);
             if (index !== -1) {
@@ -53,6 +57,7 @@ Object.assign(AppState, {
                 item.receiptImage = receiptImage;
                 item.corporateReceiptImage = corporateReceiptImage;
                 item.personalReceiptImage = personalReceiptImage;
+                item.overLimitApproved = overLimitApproved;
             }
         } else {
             const item = {
@@ -65,7 +70,8 @@ Object.assign(AppState, {
                 personalAmount: personalAmount,
                 receiptImage,
                 corporateReceiptImage,
-                personalReceiptImage
+                personalReceiptImage,
+                overLimitApproved
             };
             this.expenseItems.push(item);
         }

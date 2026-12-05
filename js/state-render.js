@@ -21,6 +21,7 @@ function getSelfPayStandard(result, finalSelfPay, rules) {
     const actual = Math.round(finalSelfPay || 0);
     return {
         tier,
+        perPersonEventCost: Math.round(per),
         minTotal,
         actual,
         minRatio: (minTotal / result.eventCost * 100).toFixed(1),
@@ -46,27 +47,87 @@ function selfPayStandardHtml(std, pop) {
     return `<span class="std-line" title="${tip}">${std.tier}구간 · 행사비 기준 자부담 <strong>${std.actualRatio}%</strong> ${badge}${short}</span>`;
 }
 
+// 결과 화면 판정 줄 갱신. 반환: { std, changed } — changed 는 구간·충족 여부가 직전과 달라졌는지
 function updateSelfPayStandardStatus(result, finalSelfPay, rules) {
     const el = document.getElementById('result-self-pay-standard');
-    if (!el) return;
     const std = getSelfPayStandard(result, finalSelfPay, rules);
+    if (!el) return { std, changed: false };
     if (!std) {
         el.classList.add('hidden');
         el.textContent = '';
         el.classList.remove('ok', 'ng');
         el.dataset.stdKey = '';
-        return;
+        return { std, changed: false };
     }
     const key = selfPayStandardKey(std);
-    const pop = el.dataset.stdKey !== key;
+    const changed = el.dataset.stdKey !== key;
     el.dataset.stdKey = key;
-    el.innerHTML = selfPayStandardHtml(std, pop);
+    el.innerHTML = selfPayStandardHtml(std, changed);
     el.classList.toggle('ok', std.ok);
     el.classList.toggle('ng', !std.ok);
     el.classList.remove('hidden');
+    return { std, changed };
+}
+
+// 최소 자부담 미달이 "승인된 예외"인지 — 이 경우 미달이어도 막지 않는다 (v1.7.155)
+// - 항목 입력 시 이사진 승인 팝업에서 승인한 행사비 항목 (item.overLimitApproved)
+// - 관리자가 클럽 관리에서 승인한 인당 85,000원 초과 지원 (clubRegistry.allowOverLimitSupport)
+// - 위 승인으로 확정된 과거 이력을 수정 중 (_editingOverLimitApproved)
+function isSelfPayShortfallApproved(state) {
+    if ((state.expenseItems || []).some(i => i && i.overLimitApproved === true)) return true;
+    const club = state.clubId && state.clubRegistry ? state.clubRegistry[state.clubId] : null;
+    if (club && club.allowOverLimitSupport) return true;
+    return Boolean(state.editingHistoryId && state._editingOverLimitApproved);
+}
+
+// 최소 자부담 미달 안내 팝업
+function showSelfPayShortfallAlert(std, isEditMode) {
+    if (!std || std.ok) return;
+    const fmt = v => SettlementCalculator.formatCurrency(v);
+    const tail = isEditMode
+        ? '수정 중인 과거 정산은 당시 승인 여부가 기록되지 않았을 수 있어 [수정 완료]를 막지 않습니다. 내용을 다시 확인해 주세요.'
+        : '최소 기준을 충족할 때까지 [정산 완료] 버튼이 비활성화됩니다.';
+    const msg =
+        `정산 구간 기준 최소 자부담에 미달합니다.\n\n` +
+        `• 정산 구간: ${std.tier}구간 (1인 행사비 ${fmt(std.perPersonEventCost)})\n` +
+        `• 최소 자부담: ${fmt(std.minTotal)} (행사비의 ${std.minRatio}%)\n` +
+        `• 현재 자부담: ${fmt(std.actual)} (행사비의 ${std.actualRatio}%)\n` +
+        `• 부족 금액: ${fmt(std.shortBy)}\n\n` +
+        `비용 항목의 개인카드(자부담) 금액을 늘리거나 법인카드 금액을 줄여 주세요.\n` +
+        `이사진 승인을 받은 건이라면 해당 항목을 수정해 승인 확인 팝업에서 승인을 선택해 주세요.\n\n` +
+        tail;
+    if (typeof showAlertModal === 'function') showAlertModal(msg, '자부담 최소 기준 미달', '⚠️');
+    else alert(msg);
 }
 
 Object.assign(AppState, {
+    // 구간 기준 최소 자부담 판정 반영 (v1.7.155) — render() 와 총 자부담 직접 수정 경로 공통
+    // 미달이고 승인 예외가 아니면: 판정이 바뀐 순간 안내 팝업, 정산 완료 버튼 비활성화
+    // 과거 이력 수정 중에는 당시 승인 기록이 없을 수 있어 안내만 하고 막지는 않는다
+    applySelfPayStandard(result, finalSelfPay) {
+        const { std, changed } = updateSelfPayStandardStatus(result, finalSelfPay, this.rules);
+        const isEditMode = Boolean(this.editingHistoryId);
+        const shortfall = Boolean(std && !std.ok && !isSelfPayShortfallApproved(this));
+        this._selfPayShortfallStd = shortfall ? std : null;
+        this._selfPayStandardBlocked = shortfall && !isEditMode;
+        if (shortfall && changed) showSelfPayShortfallAlert(std, isEditMode);
+    },
+
+    // 정산 완료 / 정산 확정 버튼 활성 상태: 클럽 미선택 또는 최소 자부담 미달(승인 예외 제외) 시 비활성화
+    syncSettlementActionButtons() {
+        const hasClubSelected = this.hasSelectedClub();
+        const stdBlocked = Boolean(this._selfPayStandardBlocked);
+        const title = !hasClubSelected
+            ? '먼저 상단에서 정산할 클럽을 선택해 주세요.'
+            : (stdBlocked ? '정산 구간 기준 최소 자부담에 미달해 정산을 완료할 수 없습니다. 자부담 금액을 확인해 주세요.' : '');
+        ['send-email-btn', 'finalize-settlement-btn'].forEach(id => {
+            const btn = document.getElementById(id);
+            if (!btn) return;
+            btn.disabled = !hasClubSelected || stdBlocked;
+            btn.title = title;
+        });
+    },
+
     render() {
         if (Array.isArray(this.attendees)) {
             this.memberCount = this.attendees.length;
@@ -109,7 +170,8 @@ Object.assign(AppState, {
         // 인당 자부담 비용: 큰 숫자는 구간표 기준, 실제 1인 부담은 다를 때만 아래 줄에 표시 (v1.7.117)
         updatePerPersonSelfPayDisplay(result, finalSelfPay, this.memberCount);
         document.getElementById('result-self-pay-ratio').textContent = `${(result.totalCost > 0 ? (finalSelfPay / result.totalCost * 100) : 0).toFixed(1)}%`;
-        updateSelfPayStandardStatus(result, finalSelfPay, this.rules);
+        // 구간 기준 최소 자부담 판정 → 미달(승인 예외 제외)이면 안내 팝업 + 정산 완료 버튼 비활성화 (v1.7.155)
+        this.applySelfPayStandard(result, finalSelfPay);
         document.getElementById('result-total-cost').textContent = SettlementCalculator.formatCurrency(result.totalCost);
         document.getElementById('result-event-cost').textContent = SettlementCalculator.formatCurrency(result.eventCost);
         document.getElementById('result-facility-cost').textContent = SettlementCalculator.formatCurrency(result.facilityCost);
@@ -150,17 +212,8 @@ Object.assign(AppState, {
         }
 
         // 클럽 미선택 시 정산 완료 / 정산 확정 버튼 비활성화
-        const hasClubSelected = this.hasSelectedClub();
-        const sendEmailBtn = document.getElementById('send-email-btn');
-        if (sendEmailBtn) {
-            sendEmailBtn.disabled = !hasClubSelected;
-            sendEmailBtn.title = hasClubSelected ? '' : '먼저 상단에서 정산할 클럽을 선택해 주세요.';
-        }
-        const finalizeSettlementBtn = document.getElementById('finalize-settlement-btn');
-        if (finalizeSettlementBtn) {
-            finalizeSettlementBtn.disabled = !hasClubSelected;
-            finalizeSettlementBtn.title = hasClubSelected ? '' : '먼저 상단에서 정산할 클럽을 선택해 주세요.';
-        }
+        // + 구간 기준 최소 자부담 미달(승인 예외 제외) 시에도 비활성화 (v1.7.155)
+        this.syncSettlementActionButtons();
 
         // Event photo display
         const eventPhotoPreview = document.getElementById('event-photo-preview');
