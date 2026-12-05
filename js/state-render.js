@@ -4,6 +4,68 @@
 //  index.html 에서 app.js 바로 뒤, js/directory.js 앞에 로드된다 (명부 모듈의 덮어쓰기 순서 유지).
 // ═══════════════════════════════════════════════════════════════════════
 
+// 정산 구간(가·나·다·라) 기준 최소 자부담 충족 여부 표시 (표시 전용 — 계산은 SettlementCalculator 결과를 그대로 읽음)
+// - 기준: 1인 행사비(시설비 제외)가 속한 구간의 최소 총 자부담(result.totalSelfPay)
+// - 실제: 화면에 확정되는 실제 자부담(finalSelfPay)
+// - 비율은 행사비 기준(최소/실제 ÷ 행사비). 총비용 기준 비율은 자부담 비율 칸에 따로 표시됨
+// 구간 기준 충족 여부 계산 (표시 전용). 행사비가 없거나 참석자가 없으면 null
+function getSelfPayStandard(result, finalSelfPay, rules) {
+    if (!(result.memberCount > 0) || !(result.eventCost > 0)) return null;
+    const r = rules || {};
+    const l1 = r.limit1 ?? 30000;
+    const l2 = r.limit2 ?? 60000;
+    const l3 = r.limit3 ?? 120000;
+    const per = result.perPersonEventCost;
+    const tier = per <= l1 ? '가' : per <= l2 ? '나' : per <= l3 ? '다' : '라';
+    const minTotal = Math.round(result.totalSelfPay || 0);
+    const actual = Math.round(finalSelfPay || 0);
+    return {
+        tier,
+        minTotal,
+        actual,
+        minRatio: (minTotal / result.eventCost * 100).toFixed(1),
+        actualRatio: (actual / result.eventCost * 100).toFixed(1),
+        ok: actual >= minTotal,
+        shortBy: Math.max(0, minTotal - actual)
+    };
+}
+
+// 판정 상태 키 — 구간이나 충족 여부가 바뀔 때만 배지 등장 애니메이션을 다시 재생하기 위해 사용
+function selfPayStandardKey(std) {
+    return std ? `${std.tier}|${std.ok ? 1 : 0}` : '';
+}
+
+// 구간 기준 충족/불충족 한 줄 (결과 화면·입력 미리보기 공통)
+// 예) "나구간 · 행사비 기준 자부담 20.2% [충족]" — 최소 기준 금액은 마우스를 올리면 보이는 설명(title)으로
+// 내용은 숫자와 고정 문구뿐이라 innerHTML 로 넣어도 안전함
+function selfPayStandardHtml(std, pop) {
+    const fmt = v => SettlementCalculator.formatCurrency(v);
+    const tip = `최소 자부담 ${fmt(std.minTotal)} (행사비의 ${std.minRatio}%) · 실제 ${fmt(std.actual)}`;
+    const badge = `<span class="std-badge ${std.ok ? 'ok' : 'ng'}${pop ? ' pop' : ''}">${std.ok ? '✔ 충족' : '✖ 불충족'}</span>`;
+    const short = std.ok ? '' : ` <span class="std-short">(${fmt(std.shortBy)} 부족)</span>`;
+    return `<span class="std-line" title="${tip}">${std.tier}구간 · 행사비 기준 자부담 <strong>${std.actualRatio}%</strong> ${badge}${short}</span>`;
+}
+
+function updateSelfPayStandardStatus(result, finalSelfPay, rules) {
+    const el = document.getElementById('result-self-pay-standard');
+    if (!el) return;
+    const std = getSelfPayStandard(result, finalSelfPay, rules);
+    if (!std) {
+        el.classList.add('hidden');
+        el.textContent = '';
+        el.classList.remove('ok', 'ng');
+        el.dataset.stdKey = '';
+        return;
+    }
+    const key = selfPayStandardKey(std);
+    const pop = el.dataset.stdKey !== key;
+    el.dataset.stdKey = key;
+    el.innerHTML = selfPayStandardHtml(std, pop);
+    el.classList.toggle('ok', std.ok);
+    el.classList.toggle('ng', !std.ok);
+    el.classList.remove('hidden');
+}
+
 Object.assign(AppState, {
     render() {
         if (Array.isArray(this.attendees)) {
@@ -47,6 +109,7 @@ Object.assign(AppState, {
         // 인당 자부담 비용: 큰 숫자는 구간표 기준, 실제 1인 부담은 다를 때만 아래 줄에 표시 (v1.7.117)
         updatePerPersonSelfPayDisplay(result, finalSelfPay, this.memberCount);
         document.getElementById('result-self-pay-ratio').textContent = `${(result.totalCost > 0 ? (finalSelfPay / result.totalCost * 100) : 0).toFixed(1)}%`;
+        updateSelfPayStandardStatus(result, finalSelfPay, this.rules);
         document.getElementById('result-total-cost').textContent = SettlementCalculator.formatCurrency(result.totalCost);
         document.getElementById('result-event-cost').textContent = SettlementCalculator.formatCurrency(result.eventCost);
         document.getElementById('result-facility-cost').textContent = SettlementCalculator.formatCurrency(result.facilityCost);

@@ -1,8 +1,8 @@
 /**
  * Club Expense Settlement App - Main JavaScript Logic
  */
-const APP_VERSION      = '1.7.150';
-const APP_VERSION_DATE = '2026.12.03';
+const APP_VERSION      = '1.7.153';
+const APP_VERSION_DATE = '2026.12.05';
 
 // 전역 조회 연도 상태 (기본값: 현재 연도, 'ALL'이면 전체 연도)
 let _selectedQueryYear = String(new Date().getFullYear());
@@ -1049,6 +1049,15 @@ function updatePendingSelfPayPreview() {
     const minRequiredTotalSelfPay = Math.round(policyResult.totalSelfPay);
     const minRequiredPerPerson = memberCount > 0 ? Math.round(minRequiredTotalSelfPay / memberCount) : 0;
 
+    // 구간 기준 충족/불충족 (결과 화면과 같은 판정 — 행사비 기준, 시설비 제외)
+    const stdInfo = getSelfPayStandard(policyResult, projectedTotalSelfPay, rules);
+    const stdKey = selfPayStandardKey(stdInfo);
+    const stdPop = stdKey !== updatePendingSelfPayPreview._lastStdKey; // 판정이 바뀔 때만 배지 등장 효과
+    updatePendingSelfPayPreview._lastStdKey = stdKey;
+    const stdHtml = stdInfo
+        ? `<div class="pending-standard ${stdInfo.ok ? 'ok' : 'ng'}">${selfPayStandardHtml(stdInfo, stdPop)}</div>`
+        : '';
+
     let policyReasonText = '';
     const pEventCost = policyResult.perPersonEventCost;
     if (pEventCost > rules.limit3) {
@@ -1071,6 +1080,8 @@ function updatePendingSelfPayPreview() {
         if (totalSpan) totalSpan.textContent = `${formatAmount(projectedTotalSelfPay)}원`;
         const ratioSpan = previewEl.querySelector('.pending-ratio-val');
         if (ratioSpan) ratioSpan.textContent = projectedRatioText;
+        const stdWrap = previewEl.querySelector('.pending-standard-wrap');
+        if (stdWrap) stdWrap.innerHTML = stdHtml;
         const tagSpan = previewEl.querySelector('.manual-tag');
         if (isManual && !tagSpan) {
             const sub = previewEl.querySelector('.preview-sub');
@@ -1123,6 +1134,7 @@ function updatePendingSelfPayPreview() {
                 <span>예상 자부담 비율:</span> <strong class="pending-ratio-val">${projectedRatioText}</strong>
                 ${isManual ? '<span class="manual-tag">✍️ 1인당 자부담 직접 입력 반영됨</span>' : ''}
             </div>
+            <div class="pending-standard-wrap">${stdHtml}</div>
         </div>
     `;
     previewEl.classList.remove('hidden');
