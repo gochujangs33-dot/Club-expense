@@ -246,6 +246,8 @@ window.__installSettlementHistory = function (targetAppState) {
             if (this.eventNote && !['온라인', '가족 행사'].includes(this.eventNote) && !(this.customNoteOptions || []).includes(this.eventNote)) {
                 this.customNoteOptions = [...(this.customNoteOptions || []), this.eventNote];
             }
+            const _clubIdBeforeEdit = this.clubId;
+            const _clubNameBeforeEdit = this.clubName;
             if (entry.clubName) this.clubName = entry.clubName;
             // clubId 없는 구버전 데이터: 이름으로 역조회해서 복원
             if (entry.clubId) {
@@ -253,6 +255,12 @@ window.__installSettlementHistory = function (targetAppState) {
             } else if (entry.clubName) {
                 const match = Object.entries(this.clubRegistry || {}).find(([, c]) => c.name === entry.clubName);
                 this.clubId = match ? match[0] : '';
+            }
+            // 관리자 페이지 등에서 다른 클럽의 이력을 열면 clubHistory가 이전 클럽(또는 전체 클럽) 목록으로
+            // 남아 getClubUsedBudget()이 다른 클럽 사용액까지 합산한다 → 클럽이 바뀌었으면 이 클럽 이력으로 다시 로드.
+            // (loadClubHistory가 previousPrizeTotal을 갱신하므로 아래 상품비 기준점 계산보다 먼저 실행해야 함)
+            if (this.clubId !== _clubIdBeforeEdit || this.clubName !== _clubNameBeforeEdit) {
+                await this.loadClubHistory();
             }
             // 수정 대상의 기존 상품비는 이미 확정 누적액에 포함돼 있다. 수정 중에는 이 항목 몫을
             // 제외한 "다른 이력의 누적액"만 기준으로 계산해야 260,000원 → 264,000원이 524,000원으로
