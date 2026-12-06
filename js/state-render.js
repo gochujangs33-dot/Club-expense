@@ -129,13 +129,16 @@ Object.assign(AppState, {
     syncSettlementActionButtons() {
         const hasClubSelected = this.hasSelectedClub();
         const stdBlocked = Boolean(this._selfPayStandardBlocked);
+        // 지난 연도 조회 중에는 정산 완료·확정 불가 (v1.7.160 — 지난 연도는 조회 전용)
+        const pastYearView = ClubYearLedger.isPastYear(this.getActiveQueryYear ? this.getActiveQueryYear() : new Date().getFullYear());
         const title = !hasClubSelected
             ? '먼저 상단에서 정산할 클럽을 선택해 주세요.'
-            : (stdBlocked ? '정산 구간 기준 최소 자부담에 미달해 정산을 완료할 수 없습니다. 자부담 금액을 확인해 주세요.' : '');
+            : (pastYearView ? '지난 연도 자료는 조회 전용입니다. 상단 조회 연도를 올해로 바꿔 주세요.'
+                : (stdBlocked ? '정산 구간 기준 최소 자부담에 미달해 정산을 완료할 수 없습니다. 자부담 금액을 확인해 주세요.' : ''));
         ['send-email-btn', 'finalize-settlement-btn'].forEach(id => {
             const btn = document.getElementById(id);
             if (!btn) return;
-            btn.disabled = !hasClubSelected || stdBlocked;
+            btn.disabled = !hasClubSelected || stdBlocked || pastYearView;
             btn.title = title;
         });
     },
@@ -192,6 +195,12 @@ Object.assign(AppState, {
 
         const clubBudget = this.getClubBudget();
         const clubUsed = this.getClubUsedBudget();
+
+        // 잔여 예산 기준 연도 = 정산 날짜 연도 (v1.7.159) — 작년 날짜 정산은 작년 배정 예산·사용액으로 계산
+        const budgetYearTag = document.getElementById('result-budget-year-tag');
+        if (budgetYearTag) budgetYearTag.textContent = `(${ClubYearLedger.settlementYear()}년 기준)`;
+        // 정산 날짜 아래 "정산이력이 있는 날짜입니다." 표시 갱신
+        if (typeof this.updateSettlementDateDupHint === 'function') this.updateSettlementDateDupHint();
 
         const remainingBudgetRow = document.getElementById('result-club-remaining-budget');
         if (remainingBudgetRow) {
@@ -274,11 +283,37 @@ Object.assign(AppState, {
         // 상품비: 위에는 올해 잔여 한도, 밑에는 누적액 표시 (v1.6.319)
         const prizeInput = document.getElementById('prev-prize-input');
         const prizeRemainingHint = document.getElementById('prize-remaining-hint');
-        const _prizeLimit = (this.rules && this.rules.prizeLimit) || 500000;
-        const _sessionPrize = (this.expenseItems || [])
+        // 상품비 한도·누적은 상단 조회 연도 기준 (v1.7.160)
+        // - 올해: 올해 설정한 한도 + 확정 누적(previousPrizeTotal) + 이번 입력분
+        // - 지난 연도: 그 해에 적용한 기준(연도별 설정 → 그 해 이력의 규칙 스냅샷)의 한도 + 그 해 이력 합계 (조회 전용)
+        const _prizeViewYear = this.getActiveQueryYear ? this.getActiveQueryYear() : new Date().getFullYear();
+        const _prizePastView = ClubYearLedger.isPastYear(_prizeViewYear);
+        const _prizeYearTag = document.getElementById('prize-remaining-year-tag');
+        if (_prizeYearTag) _prizeYearTag.textContent = `${_prizeViewYear}년 `;
+        const _prizeRules = _prizePastView && typeof this.getRulesForYear === 'function'
+            ? this.getRulesForYear(_prizeViewYear, this.clubHistory || [])
+            : this.rules;
+        const _prizeLimit = (_prizeRules && _prizeRules.prizeLimit) || 500000;
+        const _sessionPrize = _prizePastView ? 0 : (this.expenseItems || [])
             .filter(i => i.category === ExpenseCategory.PRIZE)
             .reduce((s, i) => s + (i.amount || 0), 0);
-        const _priorPrize = this.previousPrizeTotal || 0;
+        const _priorPrize = _prizePastView
+            ? (this.clubHistory || [])
+                .filter(e => historyMatchesClub(e, this.clubId, this.clubName) && getHistoryEntryYear(e) === _prizeViewYear)
+                .reduce((s, e) => s + getHistoryPrizeCost(e), 0)
+            : (this.previousPrizeTotal || 0);
+
+        // 지난 연도 조회 중에는 정산 입력·확정이 불가하다는 안내 (v1.7.160)
+        const pastYearBanner = document.getElementById('past-year-readonly-banner');
+        if (pastYearBanner) {
+            if (_prizePastView) {
+                pastYearBanner.textContent = `🔒 ${_prizeViewYear}년 자료는 조회 전용입니다. 새 정산·수정·삭제는 상단 조회 연도를 ${new Date().getFullYear()}년으로 바꾼 뒤 진행해 주세요.`;
+                pastYearBanner.classList.remove('hidden');
+            } else {
+                pastYearBanner.textContent = '';
+                pastYearBanner.classList.add('hidden');
+            }
+        }
         const _prizeLeft = Math.max(0, _prizeLimit - _priorPrize - _sessionPrize);
 
         if (prizeInput) {
@@ -869,7 +904,7 @@ Object.assign(AppState, {
                         : '';
 
                     // 정산인 표시 (본인이면 '나', 타인이면 이름)
-                    const canEditHistory = this.isLoggedIn;
+                    const canEditHistory = this.isLoggedIn && !ClubYearLedger.isPastYearEntry(entry);
                     const creatorLabel = entry.creatorName
                         ? `<span style="font-size:0.72rem;color:var(--text-muted);white-space:nowrap;">👤 ${this.escapeHtml(entry.creatorName)}</span>`
                         : '';

@@ -296,77 +296,77 @@ window.__initPhotoFeedback = function (ctx) {
     // Total self-pay manual adjustment handler
     const selfPayInput = document.getElementById('result-total-self-pay-input');
 
-    function applySelfPayChange() {
-        const newValue = parseAmount(selfPayInput.value);
-        // 차액은 항상 "자동 계산된 최소 자부담(totalSelfPay)" 대비로 계산 (CALCULATION_SPEC.md L25 규칙과 동일)
-        const minSelfPay = Math.round(SettlementCalculator.calculate(
-            AppState.memberCount,
-            AppState.expenseItems,
-            AppState.previousPrizeTotal,
-            AppState.rules
-        ).totalSelfPay);
-        const diff = newValue - minSelfPay;
-
-        if (diff < 0) {
-            const minFmt = minSelfPay.toLocaleString();
-            const absDiff = Math.abs(diff).toLocaleString();
-            showDiffPopup(`⚠️ 사규 최소 기준 미달 ⚠️\n사규 규정상 최소 총 자부담은 ${minFmt}원입니다.\n규정보다 ${absDiff}원 적게 부담할 수 없어 ${minFmt}원으로 자동 복원됩니다.`, diff);
-            selfPayInput.value = formatAmount(minSelfPay);
-            AppState.lastCalculatedSelfPay = minSelfPay;
-            AppState.selfPayManuallyOverridden = false;
-            AppState.render();
-            return;
+    // 총 자부담 직접 수정 시 허용 범위 계산 (v1.7.159)
+    // - 아래 한도: 구간표 최소 자부담(totalSelfPay)과 "클럽 잔여 예산을 넘는 지원금은 자부담" 중 큰 값
+    // - 위 한도: 총 소요 비용 (자부담이 총비용보다 크면 지원금이 음수가 됨)
+    // 잔여 예산은 getClubBudget()/getClubUsedBudget() 기준 — 정산 날짜 연도, 이력 수정 중이면 이 이력 자신의 몫 제외
+    function getSelfPayLimits(calcResult) {
+        const minSelfPay = Math.round(calcResult.totalSelfPay);
+        const totalCost = Math.round(calcResult.totalCost);
+        const clubBudget = AppState.getClubBudget ? AppState.getClubBudget() : 0;
+        let remaining = null;
+        let budgetFloor = 0;
+        if (clubBudget > 0) {
+            remaining = clubBudget - (AppState.getClubUsedBudget ? AppState.getClubUsedBudget() : 0);
+            budgetFloor = Math.max(0, totalCost - Math.max(0, remaining));
         }
+        return { minSelfPay, totalCost, remaining, budgetFloor, lower: Math.min(totalCost, Math.max(minSelfPay, budgetFloor)) };
+    }
 
-        const absDiff = Math.abs(diff).toLocaleString();
-        const minFmt = minSelfPay.toLocaleString();
-        const popupMsg = diff > 0
-            ? `원래 총 자부담: ${minFmt}원 + ${absDiff}원 초과\n정산에 문제 없음`
-            : `총 자부담: ${minFmt}원 (자동 계산값과 동일)\n정산에 문제 없음`;
-        showDiffPopup(popupMsg, diff);
+    function applySelfPayChange() {
+        const typed = parseAmount(selfPayInput.value);
+        const newValue = Number.isFinite(typed) ? Math.max(0, Math.round(typed)) : 0;
+        // 값이 그대로면(포커스만 이동, blur·change 이중 호출) 아무것도 바꾸지 않는다
+        if (newValue === Math.round(AppState.lastCalculatedSelfPay || 0)) return;
 
-        AppState.lastCalculatedSelfPay = newValue;
-        AppState.selfPayManuallyOverridden = true;
-
-        // 인당 자부담 비용: 큰 숫자는 구간표 기준, 수정한 실제 1인 부담은 다를 때만 아래 줄에 표시 (v1.7.117)
+        // 차액은 항상 "자동 계산된 최소 자부담(totalSelfPay)" 대비로 계산 (CALCULATION_SPEC.md L25 규칙과 동일)
         const calcResult = SettlementCalculator.calculate(
             AppState.memberCount,
             AppState.expenseItems,
             AppState.previousPrizeTotal,
             AppState.rules
         );
-        updatePerPersonSelfPayDisplay(calcResult, newValue, AppState.memberCount);
+        const { minSelfPay, totalCost, remaining, budgetFloor, lower } = getSelfPayLimits(calcResult);
+        const finalValue = Math.min(totalCost, Math.max(newValue, lower));
+        const fmt = v => SettlementCalculator.formatCurrency(v);
 
-        const totalCost = AppState.expenseItems.reduce((sum, item) => sum + item.amount, 0);
-        const ratio = totalCost > 0 ? newValue / totalCost : 0;
-        document.getElementById('result-self-pay-ratio').textContent = `${(ratio * 100).toFixed(1)}%`;
-        // 구간 기준 충족 판정·정산 완료 버튼 상태도 수정한 총 자부담 기준으로 갱신 (v1.7.155)
-        AppState.applySelfPayStandard(calcResult, newValue);
-        AppState.syncSettlementActionButtons();
+        // 적용 — 화면 갱신은 render() 한 경로로 (인당 자부담·총 자부담 비율·구간 판정·잔여 예산·버튼 상태 모두 같은 값 사용)
+        AppState.lastCalculatedSelfPay = finalValue;
+        AppState.selfPayManuallyOverridden = true;
+        AppState.render();
 
-        // 최종 지원금 = 총 소요 비용 - 실제 자부담 (CALCULATION_SPEC.md 4번)
-        const finalSupport = totalCost - newValue;
-        document.getElementById('result-final-support').textContent = SettlementCalculator.formatCurrency(finalSupport);
-
-        // 이번 최종 지원금 / 이후 잔여 예산 갱신
-        // getClubBudget()/getClubUsedBudget() 기준 — 이력 수정 모드에서는 이 이력 자신의 기존 기여분이
-        // 자동으로 제외되므로(getClubUsedBudget 참조) 자동계산 표시(render())와 항상 일치함
-        const _clubBudgetForSelfPay = AppState.getClubBudget ? AppState.getClubBudget() : (AppState.annualBudget || 0);
-        if (_clubBudgetForSelfPay > 0) {
-            const clubUsedForSelfPay = AppState.getClubUsedBudget ? AppState.getClubUsedBudget() : AppState.usedBudget;
-            const prevRemaining = _clubBudgetForSelfPay - clubUsedForSelfPay;
-            const afterRemaining = prevRemaining - finalSupport;
-            const supportSubEl = document.getElementById('result-this-support-sub');
-            const afterRemainingEl = document.getElementById('result-after-remaining');
-            if (supportSubEl) supportSubEl.textContent = SettlementCalculator.formatCurrency(finalSupport);
-            if (afterRemainingEl) {
-                afterRemainingEl.textContent = SettlementCalculator.formatCurrency(afterRemaining);
-                afterRemainingEl.style.color = afterRemaining >= 0 ? 'var(--color-secondary)' : 'var(--warning-text)';
+        if (finalValue !== newValue) {
+            // 입력값을 조정한 경우: 실제 적용한 금액과 이유를 그대로 안내 (팝업 문구 = 실제 적용값)
+            const reasons = [];
+            if (newValue > totalCost) {
+                reasons.push(`• 총 소요 비용(${fmt(totalCost)})보다 많이 부담할 수 없습니다.`);
             }
-            if (AppState.updateClubBudgetProgress) {
-                AppState.updateClubBudgetProgress(_clubBudgetForSelfPay, clubUsedForSelfPay, finalSupport);
+            if (newValue < minSelfPay) {
+                reasons.push(`• 정산 구간 기준 최소 총 자부담은 ${fmt(minSelfPay)}입니다. (입력값보다 ${fmt(minSelfPay - newValue)} 많음)`);
             }
+            if (remaining !== null && newValue < budgetFloor && budgetFloor >= minSelfPay) {
+                const requestedSupport = totalCost - newValue;
+                reasons.push(
+                    `• 클럽 잔여 예산은 ${fmt(Math.max(0, remaining))}입니다. 회사 지원금 ${fmt(requestedSupport)} 중 ` +
+                    `잔여 예산을 넘는 ${fmt(requestedSupport - Math.max(0, remaining))}은 자부담으로 정산됩니다.`
+                );
+            }
+            const msg =
+                `입력한 총 자부담 ${fmt(newValue)}을 그대로 적용할 수 없어 ${fmt(finalValue)}으로 조정했습니다.\n\n` +
+                reasons.join('\n') +
+                `\n\n적용된 총 자부담: ${fmt(finalValue)}\n회사 지원금: ${fmt(totalCost - finalValue)}`;
+            if (typeof showAlertModal === 'function') showAlertModal(msg, '총 자부담 금액 조정', '⚠️');
+            else alert(msg);
+            return;
         }
+
+        const diff = finalValue - minSelfPay;
+        const absDiff = Math.abs(diff).toLocaleString();
+        const minFmt = minSelfPay.toLocaleString();
+        const popupMsg = diff > 0
+            ? `원래 총 자부담: ${minFmt}원 + ${absDiff}원 초과\n정산에 문제 없음`
+            : `총 자부담: ${minFmt}원 (자동 계산값과 동일)\n정산에 문제 없음`;
+        showDiffPopup(popupMsg, diff);
     }
 
     if (selfPayInput) {

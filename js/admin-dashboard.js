@@ -311,6 +311,11 @@ window.__installAdminDashboard = function (B) {
     function deleteAdminHistoryEntry(entry, triggerButton) {
         const firebaseDb = B.firebaseDb;
         if (!AppState.isLoggedIn || !entry || !entry.id) return;
+        // 지난 연도 정산 이력은 조회 전용 — 삭제 불가 (v1.7.160)
+        if (ClubYearLedger.isPastYearEntry(entry)) {
+            showAlertModal(ClubYearLedger.pastYearMessage(ClubYearLedger.entryYear(entry), '삭제'), '조회 전용', '🔒');
+            return;
+        }
         showConfirmModal(
             `이 정산 기록을 삭제하시겠습니까?\n참석자 ${entry.memberCount}명의 누적 참석 횟수도 함께 차감되며, 삭제 기록은 로그에 남습니다.`,
             async () => {
@@ -356,13 +361,10 @@ window.__installAdminDashboard = function (B) {
                         }
                     }
 
-                    // 현재 연도 이력 삭제분만 서버 증분으로 차감해 동시 정산 누적액을 덮어쓰지 않는다.
-                    const currentYear = new Date().getFullYear();
+                    // 삭제한 이력의 정산일 연도 누적에서만 서버 증분으로 차감한다 (v1.7.159, js/club-year-ledger.js)
+                    // — 올해 이력이면 공용 clubRegistry 와 올해 스냅샷, 과거 이력이면 그 연도 스냅샷에서만 뺀다.
                     const clubName = entry.clubName;
                     const clubId = entry.clubId;
-                    const affectsCurrentYear = getHistoryEntryYear(entry) === currentYear;
-                    const supportDelta = affectsCurrentYear ? -(entry.finalSupportAmount || 0) : 0;
-                    const prizeDelta = affectsCurrentYear ? -getHistoryPrizeCost(entry) : 0;
                     const registryEntry = clubId
                         ? AppState.clubRegistry[clubId]
                         : Object.values(AppState.clubRegistry).find(club => club.name === clubName);
@@ -383,27 +385,14 @@ window.__installAdminDashboard = function (B) {
                     if (creatorDirectory) {
                         firebaseUpdates[`settlements/${entry.creatorPin}/directory`] = creatorDirectory;
                     }
+                    let usageDeltas = null;
                     if (registryEntry && registryClubId) {
-                        const delYearKey = String(getHistoryEntryYear(entry) || new Date().getFullYear());
-                        const hasYearlyDelSnapshot = Boolean(
-                            AppState.yearlyClubRegistry
-                            && AppState.yearlyClubRegistry[delYearKey]
-                            && AppState.yearlyClubRegistry[delYearKey][registryClubId]
-                        );
-                        if (prizeDelta !== 0) {
-                            firebaseUpdates[`clubRegistry/${registryClubId}/prizeUsed`] = firebase.database.ServerValue.increment(prizeDelta);
-                            if (hasYearlyDelSnapshot) {
-                                firebaseUpdates[`yearlyClubRegistry/${delYearKey}/${registryClubId}/prizeUsed`] = firebase.database.ServerValue.increment(prizeDelta);
-                                AppState.yearlyClubRegistry[delYearKey][registryClubId].prizeUsed = Math.max(0, (AppState.yearlyClubRegistry[delYearKey][registryClubId].prizeUsed || 0) + prizeDelta);
-                            }
-                        }
-                        if (supportDelta !== 0) {
-                            firebaseUpdates[`clubRegistry/${registryClubId}/usedBudget`] = firebase.database.ServerValue.increment(supportDelta);
-                            if (hasYearlyDelSnapshot) {
-                                firebaseUpdates[`yearlyClubRegistry/${delYearKey}/${registryClubId}/usedBudget`] = firebase.database.ServerValue.increment(supportDelta);
-                                AppState.yearlyClubRegistry[delYearKey][registryClubId].usedBudget = Math.max(0, (AppState.yearlyClubRegistry[delYearKey][registryClubId].usedBudget || 0) + supportDelta);
-                            }
-                        }
+                        usageDeltas = ClubYearLedger.addUsageUpdates(AppState, firebaseUpdates, [{
+                            clubId: registryClubId,
+                            year: ClubYearLedger.entryYear(entry),
+                            support: -(entry.finalSupportAmount || 0),
+                            prize: -getHistoryPrizeCost(entry)
+                        }]);
                     }
                     AppState.appendAuditUpdate(firebaseUpdates, {
                         action: 'DELETE',
@@ -439,11 +428,7 @@ window.__installAdminDashboard = function (B) {
                     if (creatorHistory && String(entry.creatorPin) === String(AppState.currentPin)) {
                         AppState.settlementHistory = creatorHistory;
                     }
-                    if (registryEntry && registryClubId) {
-                        const currentRegistryEntry = AppState.clubRegistry[registryClubId] || registryEntry;
-                        currentRegistryEntry.prizeUsed = Math.max(0, (currentRegistryEntry.prizeUsed || 0) + prizeDelta);
-                        currentRegistryEntry.usedBudget = Math.max(0, (currentRegistryEntry.usedBudget || 0) + supportDelta);
-                    }
+                    if (usageDeltas) ClubYearLedger.applyLocal(AppState, usageDeltas);
                     AppState.save(false);
                     AppState.render();
                     renderAdminHistory(nextHistoryList);
@@ -654,8 +639,9 @@ window.__installAdminDashboard = function (B) {
         const realCurrentYear = new Date().getFullYear();
         const isCurrentYearView = year === null || year === undefined || Number(year) === realCurrentYear;
         const priorUsed = (isCurrentYearView && registryClub) ? Math.max(0, parseAmount(registryClub.priorUsed)) : 0;
-        const registryUsed = (isCurrentYearView && registryClub) ? Math.max(0, parseAmount(registryClub.usedBudget)) : 0;
-        const clubUsed = priorUsed + Math.max(totals.support, registryUsed);
+        // 사용액은 조회 연도 이력의 지원금 합계만 사용 — 관리자 [클럽 관리] 잔여 예산과 같은 기준 (v1.7.159)
+        // (누적 캐시 usedBudget 과 큰 값을 고르면 캐시가 어긋났을 때 사용자·관리자 화면 잔여 예산이 달라짐)
+        const clubUsed = priorUsed + totals.support;
         const clubRemaining = clubBudget - clubUsed;
         return { rows, totals, hasAssignedBudget, clubBudget, clubRemaining };
     }
@@ -695,9 +681,10 @@ window.__installAdminDashboard = function (B) {
             values.forEach((value, index) => {
                 const cell = document.createElement('td');
                 cell.dataset.label = columnLabels[index];
-                const canEdit = typeof editableDates === 'function'
+                // 지난 연도 이력은 조회 전용 — 날짜 버튼(수정 진입)을 만들지 않는다 (v1.7.160)
+                const canEdit = !ClubYearLedger.isPastYearEntry(rowData.entry) && (typeof editableDates === 'function'
                     ? editableDates(rowData.entry)
-                    : editableDates;
+                    : editableDates);
                 if (index === 0) {
                     const dateWrap = document.createElement('div');
                     dateWrap.className = 'club-usage-date-wrap';
@@ -795,9 +782,9 @@ window.__installAdminDashboard = function (B) {
             if (deleteEntries) {
                 const deleteCell = document.createElement('td');
                 deleteCell.dataset.label = '삭제';
-                const canDelete = typeof deleteEntries === 'function'
+                const canDelete = !ClubYearLedger.isPastYearEntry(rowData.entry) && (typeof deleteEntries === 'function'
                     ? deleteEntries(rowData.entry)
-                    : deleteEntries;
+                    : deleteEntries);
                 if (canDelete) {
                     const deleteButton = document.createElement('button');
                     deleteButton.type = 'button';
@@ -1044,7 +1031,7 @@ window.__installAdminDashboard = function (B) {
                     dateBtn.type = 'button';
                     dateBtn.className = 'club-usage-date-button';
                     dateBtn.textContent = formatHistoryUsageDate(r.entry);
-                    if (options.editableDates) {
+                    if (options.editableDates && !ClubYearLedger.isPastYearEntry(r.entry)) {
                         dateBtn.title = '이 정산 이력 수정';
                         dateBtn.addEventListener('click', () => AppState.loadHistoryEntryForEdit(r.entry));
                     }
@@ -1340,8 +1327,8 @@ window.__installAdminDashboard = function (B) {
         }
 
         if (editBtn) {
-            const canEdit = Boolean(AppState.isAdmin && AppState.isAdmin())
-                || (entry.creatorPin && AppState.currentPin && String(entry.creatorPin) === String(AppState.currentPin));
+            const canEdit = !ClubYearLedger.isPastYearEntry(entry) && (Boolean(AppState.isAdmin && AppState.isAdmin())
+                || (entry.creatorPin && AppState.currentPin && String(entry.creatorPin) === String(AppState.currentPin)));
             editBtn.classList.toggle('hidden', !canEdit);
             editBtn.onclick = () => {
                 closeSettlementDetailModal();

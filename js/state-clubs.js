@@ -466,31 +466,32 @@ Object.assign(AppState, {
     // 클럽 레지스트리에서 현재 선택 클럽의 예산을 직접 조회 (항상 관리자 설정값 기준)
     getClubBudget() {
         if (!this.hasSelectedClub()) return 0;
-        // 1순위: clubId로 직접 조회
-        if (this.clubId && this.clubRegistry[this.clubId]) {
-            return this.clubRegistry[this.clubId].budget || 0;
-        }
-        // 2순위: 이름으로 검색
+        // 정산 날짜 연도의 관리자 배정 예산 (v1.7.159) — 작년 날짜로 정산하면 작년 배정 예산과 비교
+        const club = this._getClubRegistryEntryForYear(ClubYearLedger.settlementYear());
+        return club ? (club.budget || 0) : 0;
+    },
+
+    // 지정 연도의 클럽 레지스트리에서 현재 선택 클럽 항목 조회 (clubId 우선, 없으면 클럽명)
+    // 조회 연도와 같으면 화면용 clubRegistry, 다르면 그 연도 레지스트리(yearlyClubRegistry 기준)를 사용
+    _getClubRegistryEntryForYear(year) {
+        const registry = (Number(year) === this.getActiveQueryYear())
+            ? (this.clubRegistry || {})
+            : (this.getClubRegistryForYear(year) || {});
+        if (this.clubId && registry[this.clubId]) return registry[this.clubId];
         if (this.clubName) {
-            const club = Object.values(this.clubRegistry).find(c => c.name === this.clubName);
-            if (club) return club.budget || 0;
+            return Object.values(registry).find(c => c && c.name === this.clubName) || null;
         }
-        return 0;
+        return null;
     },
 
     // 현재/조회 연도 내 이 클럽의 정산 이력 합산으로 실제 사용금액 계산
     getClubUsedBudget() {
         if (!this.hasSelectedClub()) return 0;
         const currentYear = new Date().getFullYear();
-        const activeYear = (typeof _selectedQueryYear !== 'undefined' && _selectedQueryYear && _selectedQueryYear !== 'ALL')
-            ? (parseInt(_selectedQueryYear, 10) || currentYear)
-            : currentYear;
-        let regEntry = null;
-        if (this.clubId && this.clubRegistry[this.clubId]) {
-            regEntry = this.clubRegistry[this.clubId];
-        } else if (this.clubName) {
-            regEntry = Object.values(this.clubRegistry).find(c => c.name === this.clubName) || null;
-        }
+        // 기준 연도 = 지금 입력 중인 정산의 정산 날짜 연도 (v1.7.159) — getClubBudget() 과 같은 연도
+        // (예전에는 상단 조회 연도를 써서, 조회 연도와 정산 날짜 연도가 다르면 다른 해 예산·사용액이 섞였음)
+        const activeYear = ClubYearLedger.settlementYear();
+        const regEntry = this._getClubRegistryEntryForYear(activeYear);
         const isRealCurrentYear = activeYear === currentYear;
         const priorUsed = (isRealCurrentYear && regEntry) ? (regEntry.priorUsed || 0) : 0;
 
@@ -499,11 +500,9 @@ Object.assign(AppState, {
         const historySource = useClubHistory ? this.clubHistory : (this.settlementHistory || []);
         const fromHistory = historySource
             .filter(e => {
-                if (!e || !e.date) return false;
-                const entryYear = e.settlementDate
-                    ? parseInt(e.settlementDate.slice(0, 4), 10)
-                    : new Date(e.date).getFullYear();
-                if (entryYear !== activeYear) return false;
+                if (!e) return false;
+                // 연도 판정은 관리자 화면과 같은 getHistoryEntryYear (정산일 우선) — date 필드가 없는 이력도 포함 (v1.7.159)
+                if (getHistoryEntryYear(e) !== activeYear) return false;
                 // clubHistory는 이미 현재 클럽 기준으로 필터됨
                 if (useClubHistory) return true;
                 if (this.clubId) return e.clubId === this.clubId || e.clubName === this.clubName;
@@ -519,8 +518,14 @@ Object.assign(AppState, {
         // 이력 수정 모드: 지금 수정 중인 이 이력 자신이 원래 기여했던 지원금은 "이미 사용한 금액"에서 제외
         // — 그래야 잔여예산이 "이 이력을 뺀 나머지 + 지금 새로 입력 중인 금액" 기준으로 정확히 계산됨
         // (제외하지 않으면 이 이력 자신과 비교되어 잔여예산이 실제보다 작게 표시/차단됨)
+        // v1.7.159: 원본 이력이 기준 연도에 속할 때만 제외 — 다른 해 이력은 애초에 위 합계에 없으므로
+        // 빼면 잔여 예산이 실제보다 크게 보인다
         if (this.editingHistoryId) {
-            used = Math.max(0, used - (this._editingOriginalSupport || 0));
+            const original = this._editingHistoryOriginal;
+            const originalInThisYear = !original || getHistoryEntryYear(original) === activeYear;
+            if (originalInThisYear) {
+                used = Math.max(0, used - (this._editingOriginalSupport || 0));
+            }
         }
         return used;
     },

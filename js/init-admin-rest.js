@@ -283,13 +283,28 @@ window.__initAdminRest = function (ctx) {
             const selectedDate = event?.detail?.date || settlementDateInputForDuplicateCheck.value;
             if (!AppState.isLoggedIn || !selectedDate || (!AppState.clubId && !AppState.clubName)) return;
             const token = ++_lastDuplicateCheckToken;
+            const clubKey = `${AppState.clubId || ''}|${AppState.clubName || ''}`;
             const duplicate = await AppState.checkDuplicateSettlement(AppState.clubId, AppState.clubName, selectedDate);
-            if (token !== _lastDuplicateCheckToken || !duplicate) return;
+            if (token !== _lastDuplicateCheckToken) return;
+            // 관리자 DB 실시간 조회 결과도 날짜 아래 표시에 반영 (다른 사람이 방금 입력한 이력 포함, v1.7.159)
+            AppState._dbDuplicateHint = { date: String(selectedDate).slice(0, 10), clubKey, duplicate: duplicate || null };
+            AppState.updateSettlementDateDupHint?.();
+            if (!duplicate) return;
             AppState.showDuplicateSettlementAlert(duplicate);
         };
         settlementDateInputForDuplicateCheck.addEventListener('settlement-date-selected', handleDateDuplicateCheck);
         settlementDateInputForDuplicateCheck.addEventListener('change', handleDateDuplicateCheck);
     }
+
+    // 달력에 같은 클럽 정산이력이 있는 날짜 표시용 (index.html 달력 renderGrid 에서 호출, v1.7.159)
+    window._getSettledDatesForCalendar = () => (
+        typeof AppState.getSettledDatesForCurrentClub === 'function' ? AppState.getSettledDatesForCurrentClub() : null
+    );
+    // 정산 날짜가 바뀌면 정산 날짜 연도 기준 잔여 예산·날짜 중복 표시를 다시 계산 (v1.7.159)
+    // (오프라인 정산도 연도별 잔여 예산이 바뀌므로 로그인 여부와 관계없이 다시 그린다)
+    window._onSettleDateUpdated = () => {
+        AppState.render();
+    };
 
     // 관리자 대시보드·사용 요약·연도 전환·이력 조회 UI는 js/admin-dashboard.js 로 분리됨 (v1.7.66)
     const {

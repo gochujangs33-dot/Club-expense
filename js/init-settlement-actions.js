@@ -4,6 +4,23 @@
 // v1.7.121: app.js 에서 분리 (공유 변수 0개 구역). 실행 순서·코드 본문은 원래와 동일.
 //   - 이메일 보고서 모달, 엑셀 다운로드, 정산 확정 버튼, 엑셀 저장 후 초기화 확인, 공유 버튼
 
+// 지난 연도 조회 전용 가드 (v1.7.160) — 막았으면 안내 후 true 반환
+// 비용 항목 추가·정산 완료·정산 확정에서 공통 사용
+window.__blockIfPastYearSettlement = function () {
+    const queryYear = AppState.getActiveQueryYear ? AppState.getActiveQueryYear() : new Date().getFullYear();
+    const settleYear = ClubYearLedger.settlementYear();
+    let msg = '';
+    if (ClubYearLedger.isPastYear(queryYear)) {
+        msg = `${queryYear}년 자료는 조회 전용입니다.\n새 정산·수정은 상단 조회 연도를 ${new Date().getFullYear()}년으로 바꾼 뒤 진행해 주세요.`;
+    } else if (ClubYearLedger.isPastYear(settleYear)) {
+        msg = `지난 연도(${settleYear}년) 날짜로는 정산할 수 없습니다.\n정산 날짜를 올해 날짜로 선택해 주세요.`;
+    }
+    if (!msg) return false;
+    if (typeof showAlertModal === 'function') showAlertModal(msg, '조회 전용', '🔒');
+    else alert(msg);
+    return true;
+};
+
 window.__initSettlementActions = function () {
     // Email modal actions
     const emailReportModal = document.getElementById('email-report-modal');
@@ -18,6 +35,8 @@ window.__initSettlementActions = function () {
                 alert('정산할 비용 항목을 하나 이상 등록해주세요.');
                 return;
             }
+            // 지난 연도는 조회 전용 — 조회 연도·정산 날짜 중 하나라도 지난 연도면 진행 차단 (v1.7.160)
+            if (window.__blockIfPastYearSettlement?.()) return;
             // 구간 기준 최소 자부담 미달(승인 예외 제외)이면 진행 차단 — 버튼 비활성화의 이중 안전장치 (v1.7.155)
             if (AppState._selfPayStandardBlocked) {
                 showSelfPayShortfallAlert(AppState._selfPayShortfallStd, false);
@@ -82,6 +101,13 @@ window.__initSettlementActions = function () {
                     sendEmailBtn.innerHTML = `<span class='btn-icon'>⏳</span> ${isEditMode ? '수정 처리 중...' : '정산 처리 중...'}`;
 
                     try {
+                        // 순서 (v1.7.159): ① 엑셀 저장 → ② 정산 이력 저장 → ③ 이메일 발송
+                        // 이력 저장에 실패하면 메일을 보내지 않는다 (회사에 보고됐는데 이력은 없는 상황 방지).
+                        // 이력 저장 후에는 화면이 초기화되므로 메일 본문·첨부를 먼저 만들어 둔다.
+                        sendEmailBtn.innerHTML = `<span class='btn-icon'>⏳</span> 보고서 준비 중...`;
+                        const report = AppState.generateEmailReport();
+                        const preparedMail = await AppState.prepareReportAttachments();
+
                         // 1. 디바이스 저장 옵션 체크 시 엑셀 다운로드 실행 (수정 모드에서는 여기서 이력/세션 초기화를 건너뜀)
                         if (willSaveExcel) {
                             sendEmailBtn.innerHTML = `<span class='btn-icon'>⏳</span> 엑셀 파일 저장 중...`;
@@ -89,14 +115,9 @@ window.__initSettlementActions = function () {
                             excelDownloaded = true;
                         }
 
-                        // 2. 이메일 보고서 생성 및 발송 (수정 모드일 때는 수정된 내역으로 재발송)
-                        sendEmailBtn.innerHTML = `<span class='btn-icon'>⏳</span> ${isEditMode ? '수정 메일 재발송 중...' : '이메일 발송 준비 중...'}`;
-                        const report = AppState.generateEmailReport();
-                        const emailResult = await AppState.sendReportEmail(recipientEmail, senderEmail, report.subject, report.body);
-
                         const todayStr = new Date().toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' });
                         if (isEditMode) {
-                            // 3-A. 수정 모드: 이력 업데이트 후 수정 모드 해제 및 세션 초기화
+                            // 2-A. 수정 모드: 이력 업데이트 후 수정 모드 해제 및 세션 초기화
                             sendEmailBtn.innerHTML = '<span class="btn-icon">⏳</span> 수정 저장 중...';
                             const _sdi = document.getElementById('settlement-date-input');
                             const settlementDate = (_sdi && _sdi.value)
@@ -129,10 +150,28 @@ window.__initSettlementActions = function () {
                             AppState.cancelEditMode();
                             resetSettlementSession();
                         } else {
-                            // 3-B. 신규 정산 확정 (Firebase 이력 저장, 누적 카운트 반영, 세션 초기화)
+                            // 2-B. 신규 정산 확정 (Firebase 이력 저장, 누적 카운트 반영, 세션 초기화)
+                            // 그 사이 다른 사람이 같은 클럽·같은 날짜를 먼저 저장했다면 여기서 "같은 날짜에 정산이력이 있습니다." 안내 후 중단
                             sendEmailBtn.innerHTML = '<span class="btn-icon">⏳</span> 정산 저장 중...';
                             const completed = await runFinalizeSettlement(true);
                             if (!completed) return;
+                        }
+
+                        // 3. 이메일 보고서 발송 (수정 모드일 때는 수정된 내역으로 재발송) — 저장 전에 만든 본문·첨부 사용
+                        sendEmailBtn.innerHTML = `<span class='btn-icon'>⏳</span> ${isEditMode ? '수정 메일 재발송 중...' : '이메일 발송 중...'}`;
+                        let emailResult = null;
+                        try {
+                            emailResult = await AppState.sendReportEmail(recipientEmail, senderEmail, report.subject, report.body, preparedMail);
+                        } catch (mailErr) {
+                            console.error('정산 저장 후 이메일 발송 실패:', mailErr);
+                            window.reportSaveFailure?.('정산 보고 이메일 발송', mailErr, { notify: false });
+                            sendEmailBtn.innerHTML = `<span class='btn-icon'>✓</span> ${t('state.saved')}`;
+                            alert(
+                                `✅ ${isEditMode ? '정산 수정 내용' : '정산 내역'}은 정상적으로 저장되었습니다.\n` +
+                                `❌ 다만 이메일 발송에 실패했습니다: ${mailErr.message || mailErr}\n\n` +
+                                `[정산 이력] 탭에서 해당 정산의 엑셀을 다시 받아 메일로 보내 주세요.`
+                            );
+                            return;
                         }
 
                         sendEmailBtn.innerHTML = `<span class='btn-icon'>✓</span> ${t('state.saved')}`;
@@ -203,6 +242,7 @@ window.__initSettlementActions = function () {
     const finalizeBtn = document.getElementById('finalize-settlement-btn');
     if (finalizeBtn) {
         finalizeBtn.addEventListener('click', async () => {
+            if (window.__blockIfPastYearSettlement?.()) return;
             if (AppState._selfPayStandardBlocked) {
                 showSelfPayShortfallAlert(AppState._selfPayShortfallStd, false);
                 return;

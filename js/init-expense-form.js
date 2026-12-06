@@ -26,6 +26,9 @@ window.__initExpenseForm = function (ctx) {
             return;
         }
 
+        // 지난 연도 조회 중에는 비용 항목을 추가·수정할 수 없음 (v1.7.160)
+        if (window.__blockIfPastYearSettlement?.()) return;
+
         const description = descInput.value.trim();
         const amount = parseAmount(amountInput.value);
         const category = catSelect.value;
@@ -164,23 +167,35 @@ window.__initExpenseForm = function (ctx) {
             }
 
             // ② 전체 총 예산 초과 확인
-            const _totalBudget = AppState.clubTotalBudget || 0;
+            // v1.7.161: 기준은 항상 정산 날짜 연도(지난 연도는 조회 전용이라 사실상 올해)의 총 예산·클럽 목록,
+            // 그리고 ①과 같이 "이번 정산의 다른 항목에 이미 배정한 법인카드"도 먼저 뺀다
+            // (빼지 않으면 항목을 나눠 넣을 때마다 각각 통과해 합계가 총 예산을 넘을 수 있었음)
+            const _totalYear = ClubYearLedger.settlementYear();
+            const _totalBudget = AppState.getClubTotalBudgetForYear
+                ? AppState.getClubTotalBudgetForYear(_totalYear)
+                : (AppState.clubTotalBudget || 0);
             if (_totalBudget > 0 && _requestedCorp > 0) {
-                let _allUsed = Object.values(AppState.clubRegistry || {})
-                    .reduce((sum, c) => sum + (c.usedBudget || 0), 0);
+                const _yearRegistry = (AppState.getActiveQueryYear && _totalYear === AppState.getActiveQueryYear())
+                    ? (AppState.clubRegistry || {})
+                    : (AppState.getClubRegistryForYear ? AppState.getClubRegistryForYear(_totalYear) : (AppState.clubRegistry || {}));
+                let _allUsed = Object.values(_yearRegistry)
+                    .reduce((sum, c) => sum + ((c && c.usedBudget) || 0), 0);
                 // 이력 수정 모드: 이 이력이 원래 기여했던 지원금은 전체 사용액에서도 동일하게 제외
                 if (AppState.editingHistoryId) {
                     _allUsed = Math.max(0, _allUsed - (AppState._editingOriginalSupport || 0));
                 }
-                const _allPriorUsed = Object.values(AppState.clubRegistry || {})
-                    .reduce((sum, c) => sum + (c.priorUsed || 0), 0);
+                const _allPriorUsed = Object.values(_yearRegistry)
+                    .reduce((sum, c) => sum + ((c && c.priorUsed) || 0), 0);
                 const _totalUsed = _allPriorUsed + _allUsed;
-                const _totalLeft = Math.max(0, _totalBudget - _totalUsed);
+                // 이번 정산의 다른 항목에 이미 배정한 법인카드 금액 (수정 중인 항목 자신은 제외됨 — _existItems)
+                const _sessionCorpForTotal = _existItems.reduce((s, i) => s + (i.corporateAmount || 0), 0);
+                const _totalLeft = Math.max(0, _totalBudget - _totalUsed - _sessionCorpForTotal);
 
                 if (_requestedCorp > _totalLeft) {
                     showPrizeModal(
                         `법인카드로 지정한 금액이 전체 클럽 총 잔여 예산을 초과합니다.\n` +
-                        `총 잔여 예산: ${_totalLeft.toLocaleString()}원\n` +
+                        `총 잔여 예산: ${_totalLeft.toLocaleString()}원` +
+                        (_sessionCorpForTotal > 0 ? ` (이번 정산의 다른 항목 법인카드 ${_sessionCorpForTotal.toLocaleString()}원 차감 후)` : '') + `\n` +
                         `법인카드 지정액: ${_requestedCorp.toLocaleString()}원\n` +
                         `법인카드 금액을 줄이세요 (초과분은 개인카드=자부담으로 처리하면 항목 추가가 가능합니다).`,
                         null, 'block'

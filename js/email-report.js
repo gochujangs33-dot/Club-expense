@@ -116,7 +116,15 @@ window.__installEmailReport = function (targetAppState) {
         },
 
         // 이메일 발송 실행 (1. Google Apps Script 엑셀+사진 첨부 자동 발송, 2. EmailJS 텍스트 자동 발송, 3. Web Share / mailto 폴백)
-        async sendReportEmail(recipient, sender = 'Gochujangs33@gmail.com', subject, body) {
+        // 정산 저장 전에 메일 첨부(엑셀 + 사진·영수증)를 미리 만들어 둔다 (v1.7.159)
+        // — 저장 순서가 "엑셀 → 이력 저장 → 이메일"이고 저장 후에는 화면이 초기화되므로
+        async prepareReportAttachments() {
+            const reportFiles = await this.collectReportFiles();
+            return { excelFile: reportFiles[0], reportFiles };
+        },
+
+        // prepared: prepareReportAttachments() 결과. 주면 현재 화면 대신 미리 만든 첨부를 사용한다.
+        async sendReportEmail(recipient, sender = 'Gochujangs33@gmail.com', subject, body, prepared = null) {
             const EMAILJS_SERVICE_ID = 'service_yjm2gpq';
             const EMAILJS_TEMPLATE_ID = 'template_t862eth';
             const EMAILJS_PUBLIC_KEY = 'hx7DFf4XX6BP68qm7';
@@ -132,7 +140,7 @@ window.__installEmailReport = function (targetAppState) {
             }
             if (webhookUrl && /^https:\/\/script\.google\.com\/macros\//i.test(webhookUrl)) {
                 try {
-                    const excelFile = await this.generateExcelFile();
+                    const excelFile = (prepared && prepared.excelFile) || await this.generateExcelFile();
                     const base64 = await this.fileToBase64(excelFile);
                     const attachments = [{
                         name: excelFile.name,
@@ -213,7 +221,7 @@ window.__installEmailReport = function (targetAppState) {
             // 2. Android 네이티브 브릿지 (앱 환경)
             if (window.AndroidShare && typeof window.AndroidShare.shareFiles === 'function') {
                 try {
-                    const files = await this.collectReportFiles();
+                    const files = (prepared && prepared.reportFiles) || await this.collectReportFiles();
                     const filesPayload = await Promise.all(files.map(async f => ({
                         name: f.name,
                         mimeType: f.type || 'application/octet-stream',
@@ -229,7 +237,7 @@ window.__installEmailReport = function (targetAppState) {
             // 3. Web Share API (모바일/태블릿 등 다중 파일 및 텍스트 공유 지원 브라우저)
             if (navigator.canShare) {
                 try {
-                    const files = await this.collectReportFiles();
+                    const files = (prepared && prepared.reportFiles) || await this.collectReportFiles();
                     if (files.length > 0 && navigator.canShare({ title: subject, text: body, files })) {
                         await navigator.share({ title: subject, text: body, files });
                         return { success: true, method: 'webshare' };

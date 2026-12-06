@@ -50,6 +50,14 @@ function getHistoryEntryYear(entry) {
     return date && !Number.isNaN(date.getTime()) ? date.getFullYear() : NaN;
 }
 
+// 이력의 정산 날짜 'YYYY-MM-DD' (중복 정산 확인과 같은 기준: settlementDate 우선, 없으면 저장 시각 앞 10자리)
+function getHistoryEntryYmd(entry) {
+    if (!entry || typeof entry !== 'object') return '';
+    const raw = String(entry.settlementDate || (entry.date ? String(entry.date).slice(0, 10) : '')).trim();
+    const match = raw.match(/\d{4}-\d{2}-\d{2}/);
+    return match ? match[0] : '';
+}
+
 // 실제 정산일 우선 최신순 정렬. 같은 정산일이면 저장 시각(id)이 최신인 항목을 먼저 표시한다.
 function compareHistoryEntriesNewestFirst(a, b) {
     const dateKey = entry => {
@@ -218,6 +226,13 @@ window.__installSettlementHistory = function (targetAppState) {
                 console.error('loadHistoryEntryForEdit: 유효하지 않은 이력 항목', entry);
                 return;
             }
+            // 지난 연도 정산 이력은 조회 전용 (v1.7.160)
+            if (ClubYearLedger.isPastYearEntry(entry)) {
+                const msg = ClubYearLedger.pastYearMessage(ClubYearLedger.entryYear(entry), '수정');
+                if (typeof showAlertModal === 'function') showAlertModal(msg, '조회 전용', '🔒');
+                else alert(msg);
+                return;
+            }
             entry = await this.hydrateHistoryMedia(entry);
             this.editingHistoryId = entry.id;
             // 과거 정산 건에 저장된 규칙(rules) 스냅샷이 있으면 해당 규칙으로 임시 전환 (과거 구간표 기준 유지)
@@ -320,10 +335,21 @@ window.__installSettlementHistory = function (targetAppState) {
             // 수정 시작 때 보관한 원본을 마지막 조회 기준으로 사용한다.
             const oldEntry = clubIdx >= 0 ? this.clubHistory[clubIdx] : (personalEntry || editingOriginal);
             if (!oldEntry) throw new Error('수정할 정산 이력을 찾을 수 없습니다.');
+            // 지난 연도 이력 수정 및 지난 연도 날짜로 옮기기 금지 (v1.7.160)
+            if (ClubYearLedger.isPastYearEntry(oldEntry)) {
+                throw new Error(ClubYearLedger.pastYearMessage(ClubYearLedger.entryYear(oldEntry), '수정'));
+            }
+            if (updatedFields && updatedFields.settlementDate && ClubYearLedger.isPastYear(ClubYearLedger.yearFromDate(updatedFields.settlementDate))) {
+                throw new Error(`정산 날짜를 지난 연도(${ClubYearLedger.yearFromDate(updatedFields.settlementDate)}년)로 바꿀 수 없습니다.`);
+            }
 
             const editedAt = new Date().toISOString();
             // 영수증·행사 사진은 메일로 백업하므로 Firebase DB에는 저장하지 않는다.
             const sanitizedFields = stripHistoryMedia(updatedFields || {});
+            // 정산 날짜를 바꾸면 연도 필드도 함께 갱신 (예전 연도 값이 남으면 연도별 집계가 어긋남)
+            if (sanitizedFields.settlementDate) {
+                sanitizedFields.settlementYear = ClubYearLedger.yearFromDate(sanitizedFields.settlementDate);
+            }
             const merged = stripHistoryMedia({ ...oldEntry, ...sanitizedFields, mediaStoredInGlobal: false, isEdited: true, editedAt });
             const ownIdx = (this.settlementHistory || []).findIndex(e => String(e.id) === String(id));
             const nextSettlementHistory = ownIdx >= 0
@@ -337,7 +363,13 @@ window.__installSettlementHistory = function (targetAppState) {
             const deltaSupport = (merged.finalSupportAmount || 0) - (oldEntry.finalSupportAmount || 0);
             const deltaPrize = newPrize - oldPrize;
             const creatorPin = merged.creatorPin || oldEntry.creatorPin;
-            let persistedClub = null;
+            // 수정 전 이력의 클럽·연도 (연도별 누적 차액 계산용)
+            const oldClubId = oldEntry.clubId || (Object.entries(this.clubRegistry || {}).find(([, c]) => c.name === oldEntry.clubName) || [])[0] || clubId;
+            const usageChanges = [
+                { clubId: oldClubId, year: ClubYearLedger.entryYear(oldEntry), support: -(oldEntry.finalSupportAmount || 0), prize: -oldPrize },
+                { clubId, year: ClubYearLedger.entryYear(merged), support: merged.finalSupportAmount || 0, prize: newPrize }
+            ];
+            let usageDeltas = null;
             const ownPersonalDirectory = nextSettlementHistory
                 ? this.buildDirectoryCountsForHistory(nextSettlementHistory)
                 : null;
@@ -416,27 +448,10 @@ window.__installSettlementHistory = function (targetAppState) {
                         firebaseUpdates[`settlements/${creatorPin}/directory`] = creatorDirectory;
                     }
                     // 클럽 예산·상품비는 반드시 수정 전/후 차액(delta)만 반영한다.
-                    if (club) {
-                        const entryYearKey = String(merged.settlementYear || parseInt((merged.settlementDate || '').slice(0, 4), 10) || new Date().getFullYear());
-                        const hasYearlyEntrySnapshot = Boolean(
-                            this.yearlyClubRegistry
-                            && this.yearlyClubRegistry[entryYearKey]
-                            && this.yearlyClubRegistry[entryYearKey][clubId]
-                        );
-                        if (deltaSupport !== 0) {
-                            firebaseUpdates[`clubRegistry/${clubId}/usedBudget`] = firebase.database.ServerValue.increment(deltaSupport);
-                            if (hasYearlyEntrySnapshot) {
-                                firebaseUpdates[`yearlyClubRegistry/${entryYearKey}/${clubId}/usedBudget`] = firebase.database.ServerValue.increment(deltaSupport);
-                                this.yearlyClubRegistry[entryYearKey][clubId].usedBudget = (this.yearlyClubRegistry[entryYearKey][clubId].usedBudget || 0) + deltaSupport;
-                            }
-                        }
-                        if (deltaPrize !== 0) {
-                            firebaseUpdates[`clubRegistry/${clubId}/prizeUsed`] = firebase.database.ServerValue.increment(deltaPrize);
-                            if (hasYearlyEntrySnapshot) {
-                                firebaseUpdates[`yearlyClubRegistry/${entryYearKey}/${clubId}/prizeUsed`] = firebase.database.ServerValue.increment(deltaPrize);
-                                this.yearlyClubRegistry[entryYearKey][clubId].prizeUsed = (this.yearlyClubRegistry[entryYearKey][clubId].prizeUsed || 0) + deltaPrize;
-                            }
-                        }
+                    // v1.7.159: 정산일 연도별로 분리 — 같은 해 안의 수정은 차액만, 연도가 바뀐 수정은
+                    // 옛 연도에서 원래 금액을 빼고 새 연도에 새 금액을 더한다 (js/club-year-ledger.js)
+                    if (club || oldClubId) {
+                        usageDeltas = ClubYearLedger.addUsageUpdates(this, firebaseUpdates, usageChanges);
                     }
                     this.appendAuditUpdate(firebaseUpdates, {
                         action: 'UPDATE',
@@ -462,14 +477,6 @@ window.__installSettlementHistory = function (targetAppState) {
                         }
                     });
                     await this.firebaseDb.ref().update(firebaseUpdates);
-                    if (club) {
-                        try {
-                            const clubSnapshot = await this.firebaseDb.ref(`clubRegistry/${clubId}`).once('value');
-                            persistedClub = clubSnapshot.val();
-                        } catch (readErr) {
-                            console.warn('수정 후 클럽 누적값 재조회 실패:', readErr);
-                        }
-                    }
                 }
 
                 // 원격 저장이 끝난 뒤에만 로컬 캐시를 갱신한다.
@@ -477,14 +484,9 @@ window.__installSettlementHistory = function (targetAppState) {
                 if (ownIdx >= 0) this.settlementHistory = nextSettlementHistory;
                 if (nextGlobalDirectory && Object.keys(nextGlobalDirectory).length > 0) this.directory = nextGlobalDirectory;
                 else if (ownPersonalDirectory) this.directory = ownPersonalDirectory;
-                if (club) {
-                    if (persistedClub) {
-                        this.clubRegistry[clubId] = { ...club, ...persistedClub };
-                    } else if (deltaSupport !== 0 || deltaPrize !== 0) {
-                        const currentClub = this.clubRegistry[clubId] || club;
-                        currentClub.usedBudget = Math.max(0, (currentClub.usedBudget || 0) + deltaSupport);
-                        currentClub.prizeUsed = Math.max(0, (currentClub.prizeUsed || 0) + deltaPrize);
-                    }
+                if (club || oldClubId) {
+                    // 로컬 캐시도 정산일 연도별 차액만 반영 (서버값은 실시간 리스너가 곧 다시 맞춘다)
+                    ClubYearLedger.applyLocal(this, usageDeltas || ClubYearLedger.collectDeltas(this, usageChanges));
                 }
                 if (this._backupRulesBeforeEdit) {
                     this.rules = this._backupRulesBeforeEdit;
@@ -640,6 +642,54 @@ window.__installSettlementHistory = function (targetAppState) {
             return null;
         },
 
+        // ── 정산 날짜 아래 "정산이력이 있는 날짜입니다." 표시 (v1.7.159) ──
+        // 로컬 clubHistory(같은 클럽 공유 이력) + 마지막 관리자 DB 실시간 조회 결과를 함께 본다.
+        // 수정 중인 이력 자신은 제외한다.
+        getSettledDatesForCurrentClub() {
+            const dates = new Set();
+            if (!this.hasSelectedClub || !this.hasSelectedClub()) return dates;
+            const editingId = this.editingHistoryId ? String(this.editingHistoryId) : null;
+            (this.clubHistory || []).forEach(entry => {
+                if (!entry || !historyMatchesClub(entry, this.clubId, this.clubName)) return;
+                if (editingId && String(entry.id) === editingId) return;
+                const ymd = getHistoryEntryYmd(entry);
+                if (ymd) dates.add(ymd);
+            });
+            return dates;
+        },
+
+        findSettlementOnDate(ymd) {
+            if (!ymd || !this.hasSelectedClub || !this.hasSelectedClub()) return null;
+            const editingId = this.editingHistoryId ? String(this.editingHistoryId) : null;
+            const local = (this.clubHistory || []).find(entry => entry
+                && historyMatchesClub(entry, this.clubId, this.clubName)
+                && !(editingId && String(entry.id) === editingId)
+                && getHistoryEntryYmd(entry) === ymd);
+            if (local) return { creatorName: local.creatorName || '' };
+            const db = this._dbDuplicateHint;
+            if (db && db.date === ymd && db.clubKey === `${this.clubId || ''}|${this.clubName || ''}` && db.duplicate
+                && !(editingId && String(db.duplicate.id) === editingId)) {
+                return { creatorName: db.duplicate.creatorName || '' };
+            }
+            return null;
+        },
+
+        updateSettlementDateDupHint() {
+            const hint = document.getElementById('settlement-date-dup-hint');
+            if (!hint) return;
+            const input = document.getElementById('settlement-date-input');
+            const ymd = input ? String(input.value || '').slice(0, 10) : '';
+            const found = this.findSettlementOnDate(ymd);
+            if (!found) {
+                hint.classList.add('hidden');
+                hint.textContent = '';
+                return;
+            }
+            const creator = found.creatorName && found.creatorName !== '기존 등록자' ? ` (등록자: ${found.creatorName})` : '';
+            hint.textContent = `⚠️ 정산이력이 있는 날짜입니다.${creator}`;
+            hint.classList.remove('hidden');
+        },
+
         // 중복 정산 감지 시 안내 에러 팝업 표시 (인앱 커스텀 모달 우선 표시)
         showDuplicateSettlementAlert(duplicate) {
             if (!duplicate) return;
@@ -651,7 +701,7 @@ window.__installSettlementHistory = function (targetAppState) {
                 : '';
 
             const msg =
-                `이미 동일한 날짜로 등록된 정산 내역이 존재합니다.\n\n` +
+                `같은 날짜에 정산이력이 있습니다.\n\n` +
                 `• 대상 클럽: ${clubText}\n` +
                 `• 정산 날짜: ${dateText}\n` +
                 creatorText +
@@ -685,6 +735,14 @@ window.__installSettlementHistory = function (targetAppState) {
             const settleDateInput = document.getElementById('settlement-date-input');
             const settleDateVal = settleDateInput ? settleDateInput.value : '';
             const settlementDate = (settleDateVal || formatLocalDateYMD()).trim();
+
+            // 지난 연도 날짜로는 새 정산을 등록할 수 없다 (v1.7.160 — 지난 연도는 조회 전용)
+            if (ClubYearLedger.isPastYear(ClubYearLedger.yearFromDate(settlementDate))) {
+                const msg = `지난 연도(${ClubYearLedger.yearFromDate(settlementDate)}년) 날짜로는 정산을 등록할 수 없습니다.\n정산 날짜를 올해 날짜로 선택해 주세요.`;
+                if (typeof showAlertModal === 'function') showAlertModal(msg, '조회 전용', '🔒');
+                else alert(msg);
+                return false;
+            }
 
             // ── 관리자 DB 중복 정산 검증 (동일 클럽 + 동일 날짜 차단) ──
             const duplicate = await this.checkDuplicateSettlement(this.clubId, this.clubName, settlementDate);
@@ -758,7 +816,7 @@ window.__installSettlementHistory = function (targetAppState) {
                 const pendingGlobalDirUpdates = {};
                 const prizeThisSession = result.prizeCost || 0;
                 const registryClub = this.clubId ? this.clubRegistry[this.clubId] : null;
-                let persistedClub = null;
+                let usageDeltas = null;
 
                 // 공유 이력·개인 이력·세션 초기화·클럽 누적액을 한 번에 저장한다.
                 // 쓰기가 실패하면 아래 로컬 초기화 구간에 도달하지 않으므로 입력 내용이 그대로 유지된다.
@@ -804,22 +862,16 @@ window.__installSettlementHistory = function (targetAppState) {
                         firebaseUpdates[`${settlementPath}/lastUpdated`] = firebase.database.ServerValue.TIMESTAMP;
                     }
                     if (registryClub) {
-                        firebaseUpdates[`clubRegistry/${this.clubId}/usedBudget`] = firebase.database.ServerValue.increment(newHistoryItem.finalSupportAmount);
-                        firebaseUpdates[`clubRegistry/${this.clubId}/prizeUsed`] = firebase.database.ServerValue.increment(prizeThisSession);
+                        // 사용 예산·상품비 누적은 정산일 연도별로 분리 저장 (v1.7.159, js/club-year-ledger.js)
+                        // — 작년 날짜 정산이 올해 누적(clubRegistry)에 더해지던 문제 방지
+                        usageDeltas = ClubYearLedger.addUsageUpdates(this, firebaseUpdates, [{
+                            clubId: this.clubId,
+                            year: newHistoryItem.settlementYear,
+                            support: newHistoryItem.finalSupportAmount,
+                            prize: prizeThisSession
+                        }]);
                         // 85,000원 초과 승인 및 시설비 전액 승인은 정산 1건마다 무조건 해제한다.
-                        firebaseUpdates[`clubRegistry/${this.clubId}/allowOverLimitSupport`] = false;
-                        firebaseUpdates[`clubRegistry/${this.clubId}/allowFacilityFullBudget`] = false;
-                        const settleYearKey = String(newHistoryItem.settlementYear || new Date().getFullYear());
-                        if (this.yearlyClubRegistry && this.yearlyClubRegistry[settleYearKey] && this.yearlyClubRegistry[settleYearKey][this.clubId]) {
-                            firebaseUpdates[`yearlyClubRegistry/${settleYearKey}/${this.clubId}/usedBudget`] = firebase.database.ServerValue.increment(newHistoryItem.finalSupportAmount);
-                            firebaseUpdates[`yearlyClubRegistry/${settleYearKey}/${this.clubId}/prizeUsed`] = firebase.database.ServerValue.increment(prizeThisSession);
-                            firebaseUpdates[`yearlyClubRegistry/${settleYearKey}/${this.clubId}/allowOverLimitSupport`] = false;
-                            firebaseUpdates[`yearlyClubRegistry/${settleYearKey}/${this.clubId}/allowFacilityFullBudget`] = false;
-                            this.yearlyClubRegistry[settleYearKey][this.clubId].usedBudget = (this.yearlyClubRegistry[settleYearKey][this.clubId].usedBudget || 0) + newHistoryItem.finalSupportAmount;
-                            this.yearlyClubRegistry[settleYearKey][this.clubId].prizeUsed = (this.yearlyClubRegistry[settleYearKey][this.clubId].prizeUsed || 0) + prizeThisSession;
-                            this.yearlyClubRegistry[settleYearKey][this.clubId].allowOverLimitSupport = false;
-                            this.yearlyClubRegistry[settleYearKey][this.clubId].allowFacilityFullBudget = false;
-                        }
+                        ClubYearLedger.addApprovalResetUpdates(this, firebaseUpdates, this.clubId, [newHistoryItem.settlementYear]);
                     }
                     this.appendAuditUpdate(firebaseUpdates, {
                         action: 'CREATE',
@@ -842,14 +894,6 @@ window.__installSettlementHistory = function (targetAppState) {
                         }
                     });
                     await this.firebaseDb.ref().update(firebaseUpdates);
-                    if (registryClub) {
-                        try {
-                            const clubSnapshot = await this.firebaseDb.ref(`clubRegistry/${this.clubId}`).once('value');
-                            persistedClub = clubSnapshot.val();
-                        } catch (readErr) {
-                            console.warn('정산 후 클럽 누적값 재조회 실패:', readErr);
-                        }
-                    }
                 }
 
                 // 원격 저장 성공 후에만 로컬 이력과 누적값을 반영한다.
@@ -864,15 +908,23 @@ window.__installSettlementHistory = function (targetAppState) {
                 this.usedBudget = Math.max(0, this.usedBudget + newHistoryItem.finalSupportAmount);
 
                 if (registryClub) {
-                    if (persistedClub) {
-                        this.clubRegistry[this.clubId] = { ...registryClub, ...persistedClub, allowOverLimitSupport: false, allowFacilityFullBudget: false };
-                    } else {
-                        const currentClub = this.clubRegistry[this.clubId] || registryClub;
-                        currentClub.usedBudget = (currentClub.usedBudget || 0) + newHistoryItem.finalSupportAmount;
-                        currentClub.prizeUsed = (currentClub.prizeUsed || 0) + prizeThisSession;
-                        currentClub.allowOverLimitSupport = false;
-                        currentClub.allowFacilityFullBudget = false;
+                    // 로컬 캐시도 정산일 연도 기준으로만 반영 (서버값은 실시간 리스너가 곧 다시 맞춘다)
+                    // 오프라인 저장이면 usageDeltas 가 없으므로 같은 규칙으로 계산해 반영한다
+                    ClubYearLedger.applyLocal(this, usageDeltas || ClubYearLedger.collectDeltas(this, [{
+                        clubId: this.clubId,
+                        year: newHistoryItem.settlementYear,
+                        support: newHistoryItem.finalSupportAmount,
+                        prize: prizeThisSession
+                    }]));
+                    const currentClub = this.clubRegistry[this.clubId] || registryClub;
+                    currentClub.allowOverLimitSupport = false;
+                    currentClub.allowFacilityFullBudget = false;
+                    if (this._baseClubRegistry && this._baseClubRegistry[this.clubId]) {
+                        this._baseClubRegistry[this.clubId].allowOverLimitSupport = false;
+                        this._baseClubRegistry[this.clubId].allowFacilityFullBudget = false;
                     }
+                    // 연도별 스냅샷 로컬 캐시의 승인도 해제 (오프라인 저장 포함 — 원격 경로는 위에서 이미 기록)
+                    ClubYearLedger.addApprovalResetUpdates(this, {}, this.clubId, [newHistoryItem.settlementYear]);
                 }
 
                 // Reset current session

@@ -234,6 +234,15 @@
         .cal-empty {
             cursor: default;
         }
+
+        .cal-day.cal-disabled {
+            opacity: 0.32;
+            cursor: not-allowed;
+        }
+
+        .cal-day.cal-disabled:hover {
+            background: transparent !important;
+        }
     </style>
 </head>
 
@@ -334,6 +343,8 @@
                 <span style="font-size:0.88rem; color:#fbbf24;">✏️ <strong data-i18n="label.edit_mode">수정 모드</strong> —
                     <span id="edit-mode-date"></span> <span data-i18n="label.editing_in_progress">정산 수정 중</span></span>
             </div>
+            <!-- 지난 연도 조회 전용 배너 (v1.7.160) -->
+            <div id="past-year-readonly-banner" class="past-year-readonly-banner hidden" role="status" aria-live="polite"></div>
             <div class="layout-grid">
                 <!-- Left Panel: Inputs -->
                 <section class="panel-left">
@@ -372,7 +383,7 @@
                                 </div>
                             </div>
                             <div class="input-group">
-                                <label for="prev-prize-input" data-i18n="label.prize_remaining">올해 상품비 잔여 한도 (원)</label>
+                                <label for="prev-prize-input"><span id="prize-remaining-year-tag"></span><span data-i18n="label.prize_remaining_year">상품비 잔여 한도 (원)</span></label>
                                 <input type="text" id="prev-prize-input" value="0" readonly class="readonly-input">
                                 <small class="input-hint" id="prize-remaining-hint" style="font-weight:500;"></small>
                             </div>
@@ -591,6 +602,7 @@
                                     <span id="settlement-date-display-text"></span>
                                     <span class="settle-date-arrow">▼</span>
                                 </button>
+                                <div id="settlement-date-dup-hint" class="settle-date-dup-hint hidden" role="status" aria-live="polite"></div>
                                 <div id="settlement-date-calendar" class="custom-calendar hidden">
                                     <div class="cal-nav">
                                         <button type="button" class="cal-nav-btn" id="cal-prev-month">◀</button>
@@ -664,7 +676,7 @@
                                     <span id="result-per-person-event-cost">0원</span>
                                 </div>
                                 <div class="detail-row">
-                                    <span data-i18n="label.club_remaining">클럽 잔여 예산</span>
+                                    <span><span data-i18n="label.club_remaining">클럽 잔여 예산</span> <small id="result-budget-year-tag" class="result-budget-year-tag"></small></span>
                                     <strong id="result-club-remaining-budget">0원</strong>
                                 </div>
                             </div>
@@ -2297,6 +2309,7 @@
 
     <!-- App JavaScript -->
     <script src="js/calc-locked.js" defer></script>
+    <script src="js/club-year-ledger.js" defer></script>
     <script src="js/settlement-history.js" defer></script>
     <script src="js/ui-modals.js" defer></script>
     <script src="js/changelog-data.js" defer></script>
@@ -2547,6 +2560,8 @@
                     if (notifyDuplicate) {
                         hi.dispatchEvent(new CustomEvent('settlement-date-selected', { detail: { date: ymd } }));
                     }
+                    // 정산 날짜가 바뀌면 연도별 잔여 예산·정산이력 날짜 표시를 다시 계산 (v1.7.159)
+                    if (typeof window._onSettleDateUpdated === 'function') window._onSettleDateUpdated(ymd);
                 }
 
                 function renderGrid() {
@@ -2556,6 +2571,8 @@
                     // 실제 달력 기준: 일요일(0)이 맨 왼쪽 첫 칸, 토요일(6)이 맨 오른쪽 마지막 칸
                     var firstDow = parseLocalDow(calYear, calMonth, 1);
                     var daysInMonth = new Date(calYear, calMonth, 0, 12, 0, 0).getDate();
+                    var settledDates = (typeof window._getSettledDatesForCalendar === 'function')
+                        ? window._getSettledDatesForCalendar() : null;
                     for (var i = 0; i < firstDow; i++) {
                         var e = document.createElement('div');
                         e.className = 'cal-day cal-empty';
@@ -2578,6 +2595,11 @@
                             }
                             if (ymd === today) el.classList.add('cal-today');
                             if (ymd === selectedYMD) el.classList.add('cal-selected');
+                            // 같은 클럽에 이미 정산이력이 있는 날짜 표시 (v1.7.159)
+                            if (settledDates && settledDates.has(ymd)) {
+                                el.classList.add('cal-has-history');
+                                el.title += ' · 정산이력이 있는 날짜입니다';
+                            }
 
                             var numSpan = document.createElement('span');
                             numSpan.textContent = day;
@@ -2590,11 +2612,18 @@
                                 el.appendChild(hSpan);
                             }
 
-                            el.addEventListener('click', function () {
-                                setDate(ymd, true);
-                                cal.classList.add('hidden');
-                                renderGrid();
-                            });
+                            // 지난 연도 날짜는 조회 전용이라 선택 불가 (v1.7.160)
+                            if (calYear < new Date().getFullYear()) {
+                                el.classList.add('cal-disabled');
+                                el.title += ' · 지난 연도는 정산 날짜로 선택할 수 없습니다';
+                                el.setAttribute('aria-disabled', 'true');
+                            } else {
+                                el.addEventListener('click', function () {
+                                    setDate(ymd, true);
+                                    cal.classList.add('hidden');
+                                    renderGrid();
+                                });
+                            }
                             grd.appendChild(el);
                         })(d);
                     }

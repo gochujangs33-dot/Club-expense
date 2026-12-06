@@ -1295,3 +1295,56 @@
         animation: none;
     }
 }
+
+/* ── 정산 날짜: 같은 클럽 정산이력이 있는 날짜 표시 (v1.7.159) ── */
+.settle-date-dup-hint {
+    margin-top: 0.4rem;
+    padding: 0.4rem 0.65rem;
+    border-radius: 0.5rem;
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: #f59e0b;
+    background: rgba(245, 158, 11, 0.12);
+    border: 1px solid rgba(245, 158, 11, 0.45);
+}
+html[data-app-theme="light"] .settle-date-dup-hint {
+    color: #b45309;
+    background: #fffbeb;
+    border-color: #fcd34d;
+}
+.cal-day.cal-has-history::after {
+    content: '';
+    position: absolute;
+    bottom: 3px;
+    left: 50%;
+    width: 5px;
+    height: 5px;
+    margin-left: -2.5px;
+    border-radius: 50%;
+    background: #f59e0b;
+}
+.cal-day.cal-selected.cal-has-history::after {
+    background: #fff;
+}
+.result-budget-year-tag {
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--text-muted);
+}
+
+/* ── 지난 연도 조회 전용 배너 (v1.7.160) ── */
+.past-year-readonly-banner {
+    margin-bottom: 0.75rem;
+    padding: 0.6rem 1rem;
+    border-radius: 0.5rem;
+    font-size: 0.86rem;
+    font-weight: 700;
+    color: #93c5fd;
+    background: rgba(59, 130, 246, 0.14);
+    border: 1px solid rgba(59, 130, 246, 0.45);
+}
+html[data-app-theme="light"] .past-year-readonly-banner {
+    color: #1d4ed8;
+    background: #eff6ff;
+    border-color: #93c5fd;
+}

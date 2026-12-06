@@ -68,7 +68,7 @@
    | `getClubUsedBudget` | `editingHistoryId`가 설정된 동안 이 이력 자신의 기존 지원금(`_editingOriginalSupport`)을 "이미 사용한 금액"에서 반드시 제외 | v1.6.214 | 이력 수정 화면에서 자기 자신과 비교돼 잔여 예산 초과 오탐 |
    | 자부담 최종값 산출 전체 (`render`/`finalizeSettlement`/`downloadExcelOnly`/`edit-mode-done-btn`/`generateExcelFile`) | `AppState.selfPayManuallyOverridden` **플래그로만** "수동 수정 여부" 판단 — `lastCalculatedSelfPay > 0` truthy 체크 금지 | v1.6.215 | 전액 법인카드(itemSelfPay=0원) 항목이 구간표 참고값으로 잘못 새는 회귀 |
    | `_calcCorpForItem` | 법인카드 제안액 = `min(정책상 한계기여분, 클럽잔여예산 - 이번 세션 기배정 corporateAmount 실제합)` — 두 캡을 하나로 합쳐서 계산 금지 | v1.6.216 | 앞 항목 법인카드를 수동으로 예산 전액까지 올려도 뒤 항목에 계속 법인카드 제안됨 |
-   | 비용 항목 추가 폼의 예산 초과 검증(① 클럽별, ② 전체 총 예산) | 검증 기준은 **"이 항목에 실제로 배정하려는 법인카드 금액"(`_requestedCorp`)** — 항목 전체 금액의 구간표 추정치(`_newSupport`)로 비교 금지 | v1.6.217 | 법인카드 0원(전액 자부담)으로 두어도 예산 소진 시 항목 추가 자체가 차단됨 |
+   | 비용 항목 추가 폼의 예산 초과 검증(① 클럽별, ② 전체 총 예산) | 검증 기준은 **"이 항목에 실제로 배정하려는 법인카드 금액"(`_requestedCorp`)** — 항목 전체 금액의 구간표 추정치(`_newSupport`)로 비교 금지 | v1.6.217, v1.7.161 | 법인카드 0원(전액 자부담)으로 두어도 예산 소진 시 항목 추가 자체가 차단됨 / ② 전체 총 예산에서 이번 정산 다른 항목의 법인카드(`_existItems` corporateAmount 합)를 빼지 않아 항목을 나눠 넣으면 총 예산 초과 (v1.7.161부터 ①·② 모두 차감, 기준 연도 = 정산 날짜 연도) |
    | `finalizeSettlement` | `clubRegistry.{id}.allowOverLimitSupport`(85,000원 초과 승인)는 **정산 확정 시 무조건 `false`로 리셋** — "사용했을 때만" 조건부 리셋 금지 | v1.6.221 | 1회성 승인이 영구 설정처럼 계속 켜진 채로 남음 |
    | 버전 bump 워크플로 | `sw.js`의 `APP_VERSION`과 `app.js` 최상단의 `APP_VERSION`/`APP_VERSION_DATE`를 **항상 함께** 올릴 것 — 하나만 올리고 끝내지 말 것 | v1.6.224 | "업데이트 내역" 모달(`CHANGELOG` 데이터는 v1.7.112부터 `js/changelog-data.js`)에서 신규 버전이 통째로 누락(v1.6.187~223, 37개 버전 사고) |
    | 대시보드 차트 클럽 색상 | 클럽 막대/라벨 색은 반드시 `getClubColorMap()`/`clubColorFor()`를 거쳐서 배정 — 차트 자체의 로컬 `palette[idx % ...]` (그 차트만의 정렬/필터 순서 기준 인덱스) 되돌리기 금지 | v1.6.226 | 같은 클럽인데 차트마다 색이 달라져 한눈에 매칭 안 되는 문제 재발 |
@@ -89,6 +89,11 @@
    | 저장 실패 처리 (`reportSaveFailure`, js/ui-modals.js) | Firebase·localStorage 쓰기 실패를 `.catch(() => {})`로 버리지 말고 `window.reportSaveFailure?.(...)`로 기록 (사용자 데이터는 안내, 내부 정리는 `notify:false`) | v1.7.110 | 저장 실패를 사용자가 모름 |
    | 관리자 이력 실시간 동기화 (`ensureGlobalHistorySync`) | `renderAdminDashboard` 2단계 직전 `globalHistory`·`deletedHistoryIds` 실시간 연결 유지(특정 콜백만 `off`), 로그아웃 시 `__releaseGlobalHistorySync`. 기존 `.once().then()` 처리 흐름은 그대로. 차트 탭이 열려 있을 때 `.then()`의 최종 `renderAllCharts`(진입 애니메이션)는 `requestAnimationFrame`으로 미뤄 탭 진입 rAF 렌더 **뒤에** 실행 | v1.7.110~111 | 탭 전환마다 전체 이력 재다운로드 / 캐시 즉시 응답으로 진입 애니메이션이 덮어써져 사라짐 |
    | 정산 결과 "인당 자부담 비용" 표시 (`updatePerPersonSelfPayDisplay`) | 큰 숫자는 **항상 구간표 값**(`perPersonSelfPay`), 실제 1인 부담(`finalSelfPay ÷ 인원`)은 기준과 다를 때만 아래 작은 줄에 표시. 정산 화면 렌더와 총 자부담 직접 수정 두 경로 모두 이 함수만 사용 | v1.7.117 | 한 칸에 실제 값·기준 값이 섞여 표시 (실제 0원인데 기준 값 표시 등) |
+   | 연도별 누적 저장 (`ClubYearLedger`, js/club-year-ledger.js) | 정산 확정·이력 수정·삭제의 `usedBudget`/`prizeUsed` 증분은 **반드시 `ClubYearLedger.addUsageUpdates`로** — 정산일 연도 스냅샷(`yearlyClubRegistry/{연도}/{clubId}`)과, 올해 이력일 때만 공용 `clubRegistry`. 같은 경로는 합산한 순수 차액만 서버 증분(연도 바뀐 수정 = 옛 연도 -원래, 새 연도 +새 금액). 스냅샷 없는 과거 연도에 부분 필드 쓰기 금지. 1회성 승인 해제는 `addApprovalResetUpdates`(공용+올해+정산 연도) | v1.7.159 | 작년 날짜 정산·수정이 올해 누적에 더해지고 삭제해도 안 빠짐 / 올해 스냅샷 승인이 안 꺼짐 |
+   | 정산 화면 예산 기준 연도 (`getClubBudget`/`getClubUsedBudget`) | 기준 연도는 **정산 날짜 입력값의 연도**(`ClubYearLedger.settlementYear()`), 연도 판정은 `getHistoryEntryYear`. 수정 중 원본 지원금 제외는 원본이 그 연도일 때만. 사용자 사용 요약(`getClubUsageSummaryData`) 사용액은 이력 합계만(누적 캐시와 max 금지) | v1.7.159 | 조회 연도·정산 연도가 섞여 다른 해 예산과 비교 / 사용자·관리자 잔여 예산 불일치 |
+   | 지난 연도 조회 전용 (`ClubYearLedger.isPastYear`/`isPastYearEntry`, `window.__blockIfPastYearSettlement`) | 올해보다 이전 연도 이력은 **수정·삭제 불가**(버튼 숨김 + `loadHistoryEntryForEdit`·`updateHistoryEntry`·`deleteAdminHistoryEntry` 함수 내부 차단). 조회 연도가 지난 연도면 비용 항목 추가·정산 완료·정산 확정 차단, 달력에서 지난 연도 날짜 선택 불가, `finalizeSettlement`도 지난 연도 날짜 거부. 상품비 한도 표시는 조회 연도 규칙(`getRulesForYear(연도, clubHistory)`)과 그 해 이력 합계 | v1.7.160 | 지난 연도 결산 자료가 사후에 바뀜 / 작년 조회 중 올해 한도·누적이 표시됨 |
+   | 총 자부담 직접 수정 (`applySelfPayChange`, js/init-photo-feedback.js) | 허용 범위 = max(구간 최소 자부담, 총비용 − 클럽 잔여 예산) ~ 총비용. 벗어나면 조정 후 **실제 적용 금액**으로 팝업 안내. 화면 갱신은 `render()` 한 경로 | v1.7.159 | 자부담을 낮춰 잔여 예산을 넘는 지원금 확정 / 팝업 문구와 실제 적용값 불일치 |
+   | 정산 완료 순서 (`send-email-btn`, js/init-settlement-actions.js) | **엑셀 저장 → 이력 저장 → 이메일 발송**. 메일 본문·첨부는 저장 전에 `generateEmailReport`/`prepareReportAttachments`로 미리 생성. 저장 실패 시 메일 발송 금지 | v1.7.159 | 회사에 보고 메일은 갔는데 이력·예산엔 기록이 없음 |
    | 구간 기준 최소 자부담 판정 (`getSelfPayStandard` / `AppState.applySelfPayStandard` / `syncSettlementActionButtons`, js/state-render.js) | 판정은 **1인 행사비(시설비 제외) 구간의 최소 총 자부담(`result.totalSelfPay`) ≤ 실제 자부담(`finalSelfPay`)**. 미달이면 판정이 바뀐 순간 안내 팝업 + [정산 완료]·[정산 확정] 비활성화(클릭 핸들러 이중 차단). **유일한 예외는 관리자 85k 승인 클럽(`allowOverLimitSupport`)** — 이사진 승인 팝업 답변은 예외 아님. 과거 이력 수정 중에는 안내만. 총 자부담 직접 수정 경로도 `applySelfPayStandard` 호출 필수. 표시 전용 — 계산 로직·엑셀 셀 불변 | v1.7.151~157 | 최소 자부담 미달 정산이 그대로 확정됨 / 총 자부담 수정 후 버튼 상태가 갱신 안 됨 |
 
    - 위 항목 중 하나라도 되돌리거나 "리팩토링"하면 대응하는 버그가 즉시 재발함.
@@ -210,7 +215,7 @@
 
 ---
 
-- **부분 모듈 구조(v1.7.48~70)**: `index.html`이 `js/calc-locked.js` → `js/settlement-history.js` → `js/ui-modals.js` → `js/changelog-data.js` → `app.js` → `js/state-audit.js` → `js/state-storage.js` → `js/state-clubs.js` → `js/state-entry.js` → `js/state-render.js` → `js/directory.js` → `js/regular-members.js` → `js/email-report.js` → `js/charts.js` →
+- **부분 모듈 구조(v1.7.48~70)**: `index.html`이 `js/calc-locked.js` → `js/club-year-ledger.js`(v1.7.159 연도별 누적 저장) → `js/settlement-history.js` → `js/ui-modals.js` → `js/changelog-data.js` → `app.js` → `js/state-audit.js` → `js/state-storage.js` → `js/state-clubs.js` → `js/state-entry.js` → `js/state-render.js` → `js/directory.js` → `js/regular-members.js` → `js/email-report.js` → `js/charts.js` →
   `js/excel-settlement.js` → `js/excel-images.js` → `js/report-yearend-ppt.js` → `js/report-interim.js` → `js/report-club-history-excel.js` → `js/export-reports.js` → `js/admin-clubs.js` → `js/admin-dashboard.js` → `js/admin-users-audit.js` → `js/auth-firebase.js` → `js/rules-manager.js` → `js/selfpay-splitter.js` 순서(`defer`)로 로드한다.
   - `js/calc-locked.js`: 정산 계산·검증(⛔ CALCULATION_LOCKED) / `js/settlement-history.js`: 정산 이력 유틸(`extractValidGlobalHistory`, `MediaStoragePolicy`) 및 수정·확정·중복체크(`window.__installSettlementHistory`) / `js/directory.js`: 전사원 명부(`settlements/000000/directory` 개별 키 단위 원자적 sync·병합) / `js/regular-members.js`: 클럽별 연도별 정회원 관리(`yearlyClubRegistry/{연도}/{clubId}/regularMembers`) / `js/email-report.js`: 이메일 보고서 생성·발송 및 파일 공유/다운로드(`window.__installEmailReport`) / `js/charts.js`: 대시보드 차트(`window.__ChartBridge`)
   - `js/excel-settlement.js`: ⛔ 정산서 셀 매핑 `AppState.generateExcelFile`·`setCellValue` (v1.7.113 분리, CALCULATION_LOCKED)
@@ -252,7 +257,7 @@
 - [`CODE_REVIEW.md`](CODE_REVIEW.md) — **매 작업 시작 전 필독**: v1.6.201 검증 결과, 재수정 금지 항목 상세, 승인된 백로그(사용자 명시 요청 시에만 착수)
 - [`ADMIN_DASHBOARD_UX_NOTES.md`](ADMIN_DASHBOARD_UX_NOTES.md) — 관리자 첫 화면 UX 진단과 적용한 개선 기록
 
-현재 버전: **v1.7.158** (`sw.js` `APP_VERSION`)
+현재 버전: **v1.7.161** (`sw.js` `APP_VERSION`)
 
 ---
 
