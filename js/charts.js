@@ -1375,9 +1375,23 @@
         container.style.display = 'inline-flex';
         container.removeAttribute('title');
         container.onclick = null;
-        container.innerHTML = `
-            <img src="assets/3m_teamwork_gathering_center.gif" alt="3M 팀워크 모임 애니메이션" class="cartoon-teamwork-gif" loading="eager" />
-        `;
+        // 이미지는 한 번만 만들고 재사용한다 (차트 재렌더링마다 3MB대 GIF를 다시 내려받지 않도록).
+        // GIF 로드 실패 시 정적 사진으로 대체해 깨진 이미지 아이콘이 보이지 않게 한다.
+        let img = container.querySelector('img.cartoon-teamwork-gif');
+        if (!img) {
+            img = document.createElement('img');
+            img.className = 'cartoon-teamwork-gif';
+            img.alt = '3M 팀워크 모임 애니메이션';
+            img.loading = 'eager';
+            img.decoding = 'async';
+            img.onerror = () => {
+                if (img.dataset.fallback === '1') return;
+                img.dataset.fallback = '1';
+                img.src = 'assets/people_gathering_teamwork.jpg';
+            };
+            img.src = 'assets/3m_teamwork_gathering_center.gif';
+            container.replaceChildren(img);
+        }
     }
 
 
@@ -1551,23 +1565,4 @@
     window.clubColorFor = clubColorFor;
     window.resolveClubBaseColor = resolveClubBaseColor;
     window.requestChartEntranceAnimation = requestChartEntranceAnimation;
-})();
-
-// 관리자 차트 hover 포커스 (v1.7.164): 마우스를 올린 차트만 확대하고 나머지는 흐리게.
-// 카드 단위 pointerenter/pointerleave 만 사용하므로 Chart.js 재렌더링·클릭 동작에는 영향이 없다.
-(function () {
-    const grid = document.querySelector('.charts-premium-grid');
-    if (!grid || !window.matchMedia || !window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
-    const cards = () => grid.querySelectorAll(':scope > .chart-card-glow');
-    grid.addEventListener('pointerover', (e) => {
-        const card = e.target.closest && e.target.closest('.chart-card-glow');
-        if (!card || !grid.contains(card)) return;
-        if (card.classList.contains('chart-focused')) return;
-        cards().forEach(c => c.classList.toggle('chart-focused', c === card));
-        grid.classList.add('chart-focus-active');
-    });
-    grid.addEventListener('pointerleave', () => {
-        cards().forEach(c => c.classList.remove('chart-focused'));
-        grid.classList.remove('chart-focus-active');
-    });
 })();

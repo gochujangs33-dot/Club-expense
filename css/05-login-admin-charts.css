@@ -873,25 +873,3 @@ html[data-app-theme="light"] .club-name-color-picker-label:hover {
 #tab-admin[data-admin-theme="light"] .admin-start-action:hover,
 #tab-admin[data-admin-theme="light"] .admin-start-action:focus-visible { background: rgba(139,92,246,0.09); }
 
-/* 관리자 차트 — 마우스를 올린 차트만 확대하고 나머지는 흐리게 (v1.7.164)
-   마우스가 있는 기기(hover + fine pointer)에서만 동작. 모바일·터치는 기존 화면 그대로. */
-@media (hover: hover) and (pointer: fine) {
-    .charts-premium-grid .chart-card-glow {
-        transition: opacity 0.22s ease, transform 0.22s ease, box-shadow 0.22s ease, filter 0.22s ease;
-        transform-origin: center center;
-    }
-    .charts-premium-grid.chart-focus-active .chart-card-glow:not(.chart-focused) {
-        opacity: 0.32;
-        filter: saturate(0.6);
-    }
-    .charts-premium-grid .chart-card-glow.chart-focused {
-        position: relative;
-        z-index: 20;
-        opacity: 1;
-        transform: scale(1.04);
-        box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
-    }
-}
-@media (prefers-reduced-motion: reduce) {
-    .charts-premium-grid .chart-card-glow { transition: none !important; }
-}

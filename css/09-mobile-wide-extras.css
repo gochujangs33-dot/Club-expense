@@ -921,7 +921,8 @@
 
     .admin-dashboard-layout {
         display: grid;
-        grid-template-columns: minmax(0, 0.86fr) minmax(0, 1.44fr);
+        /* 1440px 미만: 클럽 관리 표(최소 945px)가 잘리지 않도록 한 열로 쌓음 */
+        grid-template-columns: minmax(0, 1fr);
         gap: 1.15rem;
         align-items: start;
     }
@@ -1532,4 +1533,16 @@ html[data-app-theme="light"] .regular-member-del-btn {
 
 html[data-app-theme="light"] .regular-member-del-btn:hover {
     background: #fee2e2;
+}
+
+/* ── 관리자 대시보드 2열 배치 (v1.7.165): 1440px 이상 PC에서만 정산 구간 설정을 좁게, 클럽 관리를 넓게 ── */
+/* 1200~1439px: 한 열로 쌓되 클럽 관리를 위에 둔다 (표가 잘리지 않도록) */
+@media (min-width: 1200px) and (max-width: 1439px) {
+    .admin-col-right { order: -1; }
+}
+@media (min-width: 1440px) {
+    .admin-dashboard-layout {
+        grid-template-columns: minmax(0, 0.6fr) minmax(0, 1.7fr);
+    }
+    .admin-col-right { order: 0; }
 }
