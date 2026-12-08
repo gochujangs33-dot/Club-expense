@@ -555,7 +555,10 @@ window.__installAdminClubs = function (B) {
                     <div class="club-cell-btn club-cell-add">
                         <button class="btn-add-club-budget btn-secondary" data-id="${AppState.escapeHtml(clubId)}"
                             data-tooltip="이 클럽의 배정 예산에 금액을 더합니다 (기존 배정 예산 + 입력한 금액)"
-                            style="width:100%; padding:0.3rem 0.4rem; font-size:0.78rem; white-space:nowrap;">${t('btn.add_budget')}</button>
+                            style="flex:1; min-width:0; padding:0.3rem 0.3rem; font-size:0.74rem; white-space:nowrap;">${t('btn.add_budget')}</button>
+                        <button class="btn-move-club-budget btn-secondary" data-id="${AppState.escapeHtml(clubId)}"
+                            data-tooltip="이 클럽의 잔여 예산을 다른 클럽으로 옮깁니다 (전부 또는 일부 금액, 잔여 예산을 넘을 수 없음)"
+                            style="flex:1; min-width:0; padding:0.3rem 0.3rem; font-size:0.74rem; white-space:nowrap;">예산 이동</button>
                     </div>
                     <div class="club-cell-btn club-cell-overlimit">
                         <button class="btn-toggle-overlimit ${overLimitApproved ? 'is-approved' : ''}" data-id="${AppState.escapeHtml(clubId)}" data-current="${overLimitApproved ? '1' : '0'}"
@@ -672,6 +675,46 @@ window.__installAdminClubs = function (B) {
                     });
                 });
             });
+            clubListContainer.querySelectorAll('.btn-move-club-budget').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const clubId = btn.getAttribute('data-id');
+                    const club = AppState.clubRegistry[clubId];
+                    if (!club) return;
+                    // 잔여 예산 이동은 올해 조회 화면에서만 (지난 연도·전체 연도는 조회 전용)
+                    if (isAllQueryYears || targetQueryYearNum !== realCurrentYear) {
+                        showAlertModal(`잔여 예산 이동은 ${realCurrentYear}년 조회 화면에서만 할 수 있습니다.\n상단 조회 연도를 ${realCurrentYear}년으로 바꾼 뒤 진행해 주세요.`, '예산 이동 불가', '🔒');
+                        return;
+                    }
+                    const prepared = (_lastPreparedClubRows || []).find(item => item.clubId === clubId);
+                    const remaining = Math.floor(prepared ? prepared.remaining : 0);
+                    if (remaining <= 0) {
+                        showAlertModal(`'${club.name}' 클럽은 이동할 잔여 예산이 없습니다.\n(현재 잔여 예산: ${SettlementCalculator.formatCurrency(remaining)})`, '예산 이동 불가', '⚠️');
+                        return;
+                    }
+                    const targets = Object.entries(AppState.clubRegistry || {})
+                        .filter(([id, c]) => id !== clubId && c && c.name)
+                        .map(([id, c]) => ({ id, name: c.name }))
+                        .sort((a, b) => a.name.localeCompare(b.name, 'ko-KR'));
+                    if (targets.length === 0) {
+                        showAlertModal('잔여 예산을 받을 다른 클럽이 없습니다.', '예산 이동 불가', '⚠️');
+                        return;
+                    }
+                    openMoveClubBudgetPicker(club.name, remaining, targets, (toClubId) => {
+                        const toClub = AppState.clubRegistry[toClubId];
+                        if (!toClub) return;
+                        openMoveClubBudgetAmountModal(club.name, toClub.name, remaining, (amount) => {
+                            Promise.resolve(AppState.transferClubBudget(clubId, toClubId, amount, remaining)).then(ok => {
+                                renderClubManagement();
+                                if (ok) {
+                                    showAlertModal(`'${club.name}' → '${toClub.name}'\n${SettlementCalculator.formatCurrency(amount)}을 이동했습니다.`, '잔여 예산 이동 완료', '✅');
+                                } else {
+                                    showAlertModal('잔여 예산 이동을 저장하지 못했습니다.\n네트워크 상태를 확인한 뒤 다시 시도해 주세요.', '예산 이동 실패', '⚠️');
+                                }
+                            });
+                        });
+                    });
+                });
+            });
             clubListContainer.querySelectorAll('.btn-delete-club').forEach(btn => {
                 btn.addEventListener('click', () => {
                     const clubId = btn.getAttribute('data-id');
@@ -696,6 +739,105 @@ window.__installAdminClubs = function (B) {
         }
     }
     window._onClubTotalBudgetUpdate = renderClubManagement;
+
+    // ── 잔여 예산 이동 팝업 (v1.7.163) ─────────────────────────────────────
+    // 1단계: 보내는 클럽을 제외한 클럽 목록에서 받을 클럽 선택
+    function ensureMoveBudgetModal(id) {
+        let modal = document.getElementById(id);
+        if (!modal) {
+            modal = document.createElement('div');
+            modal.id = id;
+            modal.className = 'modal hidden move-club-budget-modal';
+            modal.innerHTML = '<div class="modal-content-card card move-club-budget-card"></div>';
+            modal.addEventListener('click', (e) => { if (e.target === modal) modal.classList.add('hidden'); });
+            document.body.appendChild(modal);
+        }
+        return modal;
+    }
+
+    function openMoveClubBudgetPicker(fromName, remaining, targets, onPick) {
+        const modal = ensureMoveBudgetModal('move-club-budget-picker-modal');
+        const card = modal.querySelector('.move-club-budget-card');
+        const esc = v => AppState.escapeHtml(String(v));
+        card.innerHTML = `
+            <div class="card-header"><span class="card-icon">🔁</span><h2 style="font-size:1rem;">잔여 예산 이동 — 받을 클럽 선택</h2></div>
+            <div class="card-body">
+                <p class="move-club-budget-desc"><strong>${esc(fromName)}</strong> 잔여 예산 <strong>${esc(SettlementCalculator.formatCurrency(remaining))}</strong>을 옮길 클럽을 선택하세요.</p>
+                <div class="move-club-budget-list" role="list">
+                    ${targets.map(item => `<button type="button" class="move-club-budget-target btn-secondary" role="listitem" data-id="${esc(item.id)}">${esc(item.name)}</button>`).join('')}
+                </div>
+                <div class="form-actions" style="display:flex; gap:0.5rem; margin-top:0.75rem;">
+                    <button type="button" class="btn-secondary move-club-budget-cancel" style="flex:1;">취소</button>
+                </div>
+            </div>`;
+        const close = () => modal.classList.add('hidden');
+        card.querySelector('.move-club-budget-cancel').onclick = close;
+        card.querySelectorAll('.move-club-budget-target').forEach(btn => {
+            btn.onclick = () => { close(); onPick(btn.getAttribute('data-id')); };
+        });
+        modal.onkeydown = (e) => { if (e.key === 'Escape') close(); };
+        modal.classList.remove('hidden');
+        const first = card.querySelector('.move-club-budget-target');
+        if (first) first.focus();
+    }
+
+    // 2단계: 이동 금액 입력 — 잔여 예산을 넘는 금액은 입력 즉시 잔여 예산으로 맞춘다. [전부 이동] / [입력 금액 이동]
+    function openMoveClubBudgetAmountModal(fromName, toName, remaining, onConfirm) {
+        const modal = ensureMoveBudgetModal('move-club-budget-amount-modal');
+        const card = modal.querySelector('.move-club-budget-card');
+        const esc = v => AppState.escapeHtml(String(v));
+        const fmt = v => SettlementCalculator.formatCurrency(v);
+        card.innerHTML = `
+            <div class="card-header"><span class="card-icon">💸</span><h2 style="font-size:1rem;">잔여 예산 이동</h2></div>
+            <div class="card-body">
+                <p class="move-club-budget-desc"><strong>${esc(fromName)}</strong> → <strong>${esc(toName)}</strong><br>
+                    잔여 예산은 <strong class="move-club-budget-remaining">${esc(fmt(remaining))}</strong>입니다. 얼마의 금액을 이동하시겠습니까?</p>
+                <div class="input-group">
+                    <label for="move-club-budget-input">이동 금액 (원, 최대 ${esc(fmt(remaining))})</label>
+                    <input type="text" inputmode="numeric" id="move-club-budget-input" placeholder="예: 100,000" autocomplete="off">
+                    <span class="move-club-budget-hint" aria-live="polite"></span>
+                </div>
+                <div class="form-actions move-club-budget-actions">
+                    <button type="button" class="btn-secondary move-club-budget-all">전부 이동 (${esc(fmt(remaining))})</button>
+                    <button type="button" class="btn-primary move-club-budget-confirm" disabled>입력 금액 이동</button>
+                    <button type="button" class="btn-secondary move-club-budget-cancel">취소</button>
+                </div>
+            </div>`;
+        const input = card.querySelector('#move-club-budget-input');
+        const hint = card.querySelector('.move-club-budget-hint');
+        const confirmBtn = card.querySelector('.move-club-budget-confirm');
+        const close = () => modal.classList.add('hidden');
+        const sync = () => {
+            const raw = parseAmount(input.value);
+            let value = Math.max(0, Math.floor(raw || 0));
+            if (value > remaining) {
+                value = remaining;
+                hint.textContent = `잔여 예산(${fmt(remaining)})을 넘는 금액은 입력할 수 없습니다.`;
+                hint.classList.add('is-warning');
+            } else {
+                hint.textContent = value > 0 ? `이동 후 '${fromName}' 잔여 예산: ${fmt(remaining - value)}` : '';
+                hint.classList.remove('is-warning');
+            }
+            input.value = value > 0 ? formatAmount(value) : '';
+            confirmBtn.disabled = value <= 0;
+            return value;
+        };
+        const finish = (amount) => {
+            if (!(amount > 0) || amount > remaining) return;
+            close();
+            onConfirm(amount);
+        };
+        input.addEventListener('input', sync);
+        input.onkeydown = (e) => {
+            if (e.key === 'Enter') { e.preventDefault(); finish(sync()); }
+            else if (e.key === 'Escape') { e.preventDefault(); close(); }
+        };
+        card.querySelector('.move-club-budget-all').onclick = () => finish(remaining);
+        confirmBtn.onclick = () => finish(sync());
+        card.querySelector('.move-club-budget-cancel').onclick = close;
+        modal.classList.remove('hidden');
+        input.focus();
+    }
 
     function resetClubForm() {
         editingClubId = null;

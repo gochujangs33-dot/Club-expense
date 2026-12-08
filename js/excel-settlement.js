@@ -144,6 +144,42 @@ AppState.generateExcelFile = async function generateExcelFile() {
         sheet2 = setCellValue(sheet2, 'L25', '', true);
     }
     sheet2 = setCellValue(sheet2, 'K30', calcResult.totalCost - finalSelfPay, false);
+
+    // 상품비 사용 이력(F29 머리글, F30~ 내역, 마지막 다음 줄 누적 합계) — v1.7.162~163 사용자 요청으로 추가
+    // 같은 클럽·같은 연도의 기존 정산에서 상품 항목을 날짜순으로 "M월 D일 · 상품명 / 금액" 기입.
+    // 양식 기본 칸은 5줄(G30~G34). 6건 이상이면 G35, G36 … 으로 칸을 늘려 모두 기입하고,
+    // 양식 L9·J10 수식의 SUM(G30:G34) 범위도 늘어난 마지막 줄까지 함께 넓힌다 (v1.7.163).
+    const prizeRows = typeof collectPrizeHistoryForExcel === 'function' ? collectPrizeHistoryForExcel(this) : [];
+    const PRIZE_FIRST_ROW = 30;
+    const PRIZE_TEMPLATE_SLOTS = 5;
+    const prizeSlots = Math.max(PRIZE_TEMPLATE_SLOTS, prizeRows.length);
+    const prizeLastRow = PRIZE_FIRST_ROW + prizeSlots - 1;
+    sheet2 = setCellValue(sheet2, 'F29', '날짜 · 상품명', true);
+    for (let i = 0; i < prizeSlots; i++) {
+        const rowNum = PRIZE_FIRST_ROW + i;
+        if (i >= PRIZE_TEMPLATE_SLOTS) {
+            // 양식에 없는 추가 칸: 기존 내역 칸과 같은 서식(F=24, G=25)으로 만든다
+            sheet2 = ensureRowCell(sheet2, rowNum, 'F', '24');
+            sheet2 = ensureRowCell(sheet2, rowNum, 'G', '25');
+        }
+        const line = prizeRows[i];
+        sheet2 = setCellValue(sheet2, `F${rowNum}`, line ? `${formatPrizeHistoryDate(line.ymd)} · ${line.name}` : '', true);
+        if (line) {
+            sheet2 = setCellValue(sheet2, `G${rowNum}`, line.amount, false);
+        } else {
+            sheet2 = setCellValue(sheet2, `G${rowNum}`, '', true);
+        }
+    }
+    if (prizeLastRow !== PRIZE_FIRST_ROW + PRIZE_TEMPLATE_SLOTS - 1) {
+        sheet2 = sheet2.replace(/G30:G34/g, `G30:G${prizeLastRow}`);
+    }
+    const prizeTotalRow = prizeLastRow + 1;
+    const prizeHistoryTotal = prizeRows.reduce((s, r) => s + r.amount, 0);
+    sheet2 = ensureRowCell(sheet2, prizeTotalRow, 'F', '22');
+    sheet2 = ensureRowCell(sheet2, prizeTotalRow, 'G', '25');
+    sheet2 = setCellValue(sheet2, `F${prizeTotalRow}`, '누적 합계', true);
+    sheet2 = setCellValue(sheet2, `G${prizeTotalRow}`, prizeHistoryTotal, false);
+
     // GridCraft 등 외부 엑셀 뷰어에서 Excel 2010 확장 조건부서식(<extLst>) 경고 팝업이 뜨지 않도록 제거
     sheet2 = sheet2.replace(/<extLst>[\s\S]*?<\/extLst>/g, '');
 
@@ -244,3 +280,35 @@ function setCellValue(xml, ref, value, isString) {
     return xml;
 }
 // ⛔ CALCULATION_LOCKED END ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+// 'YYYY-MM-DD' → 'M월 D일' (상품비 사용 이력 표기용, v1.7.162)
+function formatPrizeHistoryDate(ymd) {
+    const m = String(ymd || '').match(/^\d{4}-(\d{2})-(\d{2})/);
+    return m ? `${Number(m[1])}월 ${Number(m[2])}일` : '날짜 미상';
+}
+
+// 양식에 없는 셀을 열 순서에 맞춰 빈 셀로 추가 (행이 없으면 행 순서에 맞춰 새로 만든다) — setCellValue 가 채울 수 있게 한다 (v1.7.162~163)
+function ensureRowCell(xml, rowNum, col, styleId) {
+    const ref = `${col}${rowNum}`;
+    if (new RegExp(`<c r="${ref}"[\\s>/]`).test(xml)) return xml;
+    const colNum = c => c.split('').reduce((n, ch) => n * 26 + (ch.charCodeAt(0) - 64), 0);
+    const newCell = `<c r="${ref}" s="${styleId}"/>`;
+    const reRow = new RegExp(`(<row r="${rowNum}"[^>]*>)([\\s\\S]*?)(</row>)`);
+    const m = xml.match(reRow);
+    if (!m) {
+        // 행 자체가 없으면 r 값이 더 큰 첫 행 앞(없으면 </sheetData> 앞)에 새 행 추가
+        const newRow = `<row r="${rowNum}">${newCell}</row>`;
+        const later = [...xml.matchAll(/<row r="(\d+)"/g)].find(x => Number(x[1]) > rowNum);
+        if (later) return xml.slice(0, later.index) + newRow + xml.slice(later.index);
+        return xml.replace('</sheetData>', `${newRow}</sheetData>`);
+    }
+    // 열 번호가 더 큰 첫 셀 앞에 끼워 넣는다
+    const body = m[2];
+    const cellRe = /<c r="([A-Z]+)\d+"/g;
+    let insertAt = body.length, cm;
+    while ((cm = cellRe.exec(body))) {
+        if (colNum(cm[1]) > colNum(col)) { insertAt = cm.index; break; }
+    }
+    const nextBody = body.slice(0, insertAt) + newCell + body.slice(insertAt);
+    return xml.replace(reRow, `$1${nextBody.replace(/\$/g, '$$$$')}$3`);
+}

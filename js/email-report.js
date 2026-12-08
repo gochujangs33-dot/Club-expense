@@ -343,6 +343,8 @@ window.__installEmailReport = function (targetAppState) {
                 this.previousPrizeTotal = 0;
                 this.editingHistoryId = null;
                 if (sdi) sdi.value = entry.settlementDate || formatLocalDateYMD();
+                // 상품비 사용 이력 표에는 이 이력보다 앞선 같은 연도 정산만 기입 (v1.7.162)
+                this._excelTargetEntry = entry;
                 const file = await this.generateExcelFile();
                 const safeClubName = (entry.clubName || this.clubName || '클럽').replace(/[\\/:*?"<>|]/g, '_');
                 const fileDateStr = (entry.settlementDate || (entry.date ? formatLocalDateYMD(entry.date) : formatLocalDateYMD())).replace(/-/g, '');
@@ -364,6 +366,7 @@ window.__installEmailReport = function (targetAppState) {
                 this.selfPayManuallyOverridden = prev.selfPayManuallyOverridden;
                 this.previousPrizeTotal = prev.previousPrizeTotal;
                 this.editingHistoryId = prev.editingHistoryId;
+                this._excelTargetEntry = null;
                 if (prev.rules) this.rules = prev.rules;
                 if (sdi) sdi.value = prev.sdiVal;
             }

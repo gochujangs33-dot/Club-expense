@@ -41,7 +41,7 @@
      - (`js/calc-locked.js`) `SettlementValidator.validate` — 계산 결과 교차 검증
      - (`js/calc-locked.js`) `SettlementCalculator.calculate` — 핵심 정산 계산
      - (`js/calc-locked.js`) `SettlementCalculator.calculateSelfPayPerPerson` — 인당 자부담 4구간
-     - (`js/excel-settlement.js`) `generateExcelFile` 내 `setCellValue` 셀 매핑(K4~K30, L12~L25 등) — v1.7.113부터 `CALCULATION_LOCKED` 마커로 보호
+     - (`js/excel-settlement.js`) `generateExcelFile` 내 `setCellValue` 셀 매핑(K4~K30, L12~L25, 상품비 사용 이력 F29~G35 등) — v1.7.113부터 `CALCULATION_LOCKED` 마커로 보호
    - `SettlementValidator`가 검증 실패(`_validation.valid === false`)를 반환하면
      **커밋 전에 반드시 원인을 찾아 수정**해야 하며, 경고를 무시하고 배포하지 않음.
    - 템플릿 셀 좌표가 바뀌는 경우에도 계산식 자체는 그대로 두고 `setCellValue` 의 ref만 수정.
@@ -257,7 +257,7 @@
 - [`CODE_REVIEW.md`](CODE_REVIEW.md) — **매 작업 시작 전 필독**: v1.6.201 검증 결과, 재수정 금지 항목 상세, 승인된 백로그(사용자 명시 요청 시에만 착수)
 - [`ADMIN_DASHBOARD_UX_NOTES.md`](ADMIN_DASHBOARD_UX_NOTES.md) — 관리자 첫 화면 UX 진단과 적용한 개선 기록
 
-현재 버전: **v1.7.161** (`sw.js` `APP_VERSION`)
+현재 버전: **v1.7.163** (`sw.js` `APP_VERSION`)
 
 ---
 

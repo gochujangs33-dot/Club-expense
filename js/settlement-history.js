@@ -31,6 +31,77 @@ function getHistoryPrizeCost(entry) {
     return Math.max(0, parseAmount(entry.prizeCost));
 }
 
+// 엑셀 "상품비 사용 이력" 표(F30~)에 넣을 같은 클럽·같은 연도의 기존 상품 사용 내역 (v1.7.162)
+//  - 기준 연도: 정산 날짜 입력값의 연도 / 자기 자신(수정 중·다시 받기 대상)은 제외
+//  - 이력 다시 받기(state._excelTargetEntry)일 때는 그 이력보다 앞선 정산만 포함
+//  - 반환: 날짜 오름차순 [{ ymd, name, amount }]
+function collectPrizeHistoryForExcel(state) {
+    if (!state) return [];
+    const target = state._excelTargetEntry || null;
+    const sdi = typeof document !== 'undefined' ? document.getElementById('settlement-date-input') : null;
+    const baseYmd = (target && getHistoryEntryYmd(target)) || (sdi && sdi.value) || '';
+    const year = parseInt(String(baseYmd).slice(0, 4), 10) || new Date().getFullYear();
+    const clubId = state.clubId || '';
+    const clubName = state.clubName || '';
+    if (!clubId && !clubName) return [];
+
+    const excludeIds = new Set();
+    if (target && target.id != null) excludeIds.add(String(target.id));
+    if (state.editingHistoryId != null) excludeIds.add(String(state.editingHistoryId));
+    if (state._editingHistoryOriginal && state._editingHistoryOriginal.id != null) {
+        excludeIds.add(String(state._editingHistoryOriginal.id));
+    }
+
+    const pools = [];
+    if (Array.isArray(state.clubHistory)) pools.push(state.clubHistory);
+    if (typeof window !== 'undefined' && typeof window.__getAdminHistoryPool === 'function') {
+        const adminPool = window.__getAdminHistoryPool();
+        if (Array.isArray(adminPool)) pools.push(adminPool);
+    }
+    const seen = new Set();
+    const entries = [];
+    pools.forEach(pool => pool.forEach(entry => {
+        if (!entry || typeof entry !== 'object') return;
+        const key = entry.id != null ? String(entry.id) : null;
+        if (key && (seen.has(key) || excludeIds.has(key))) return;
+        if (!historyMatchesClub(entry, clubId, clubName)) return;
+        if (getHistoryEntryYear(entry) !== year) return;
+        if (target) {
+            const ymd = getHistoryEntryYmd(entry);
+            const targetYmd = getHistoryEntryYmd(target);
+            if (ymd > targetYmd) return;
+            if (ymd === targetYmd && Number(entry.id) >= Number(target.id)) return;
+        }
+        if (key) seen.add(key);
+        entries.push(entry);
+    }));
+
+    entries.sort((a, b) => {
+        const da = getHistoryEntryYmd(a), db = getHistoryEntryYmd(b);
+        if (da !== db) return da < db ? -1 : 1;
+        return (Number(a.id) || 0) - (Number(b.id) || 0);
+    });
+
+    const rows = [];
+    entries.forEach(entry => {
+        const ymd = getHistoryEntryYmd(entry);
+        const items = Array.isArray(entry.expenseItems) ? entry.expenseItems : [];
+        const prizeItems = items.filter(item => item && item.category === ExpenseCategory.PRIZE && parseAmount(item.amount) > 0);
+        if (prizeItems.length > 0) {
+            prizeItems.forEach(item => rows.push({
+                ymd,
+                name: String(item.description || '').trim() || '상품',
+                amount: Math.max(0, parseAmount(item.amount)),
+            }));
+        } else if (items.length === 0) {
+            // 항목 정보가 없는 구버전 이력은 저장된 prizeCost 합계만 1줄로 표시
+            const amount = getHistoryPrizeCost(entry);
+            if (amount > 0) rows.push({ ymd, name: '상품', amount });
+        }
+    });
+    return rows;
+}
+
 // 정산 이력 행사 사진 호환 헬퍼: 다중 사진(eventPhotos) + 구버전 단일 사진(eventPhoto)
 function getHistoryEventPhotos(entry) {
     if (!entry || typeof entry !== 'object') return [];

@@ -646,6 +646,9 @@ window.__installAdminDashboard = function (B) {
         return { rows, totals, hasAssignedBudget, clubBudget, clubRemaining };
     }
 
+    // 엑셀 상품비 사용 이력용 전체 이력 조회 (다른 클럽 이력 다시 받기 대비, v1.7.162)
+    window.__getAdminHistoryPool = () => B.lastHistoryList || [];
+
     function appendClubUsageRows(listEl, rows, year, { clickableAttendees = false, editableDates = false, excelDownloads = false, deleteEntries = false } = {}) {
         listEl.innerHTML = '';
         const columnLabels = ['행사 날짜', '참석 인원', '행사비', '시설·장비 이용료', '상품비', '회사 지원금', '자부담 비용', '총 비용'];

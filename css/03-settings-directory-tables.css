@@ -300,12 +300,12 @@ html[data-app-theme="light"] .dir-participant-badge {
 }
 
 .club-table-content {
-    min-width: 885px;
+    min-width: 945px;
 }
 
 .club-list-header {
     display: grid;
-    grid-template-columns: minmax(140px, 1.35fr) minmax(80px, 0.85fr) minmax(80px, 0.85fr) minmax(80px, 0.85fr) 78px 64px 64px 168px;
+    grid-template-columns: minmax(140px, 1.35fr) minmax(80px, 0.85fr) minmax(80px, 0.85fr) minmax(80px, 0.85fr) 136px 64px 64px 168px;
     align-items: center;
     gap: 0.38rem;
     padding: 0.45rem 0.65rem;
@@ -560,7 +560,7 @@ html[data-app-theme="light"] .club-excel-check-item:hover {
 
 #club-list-container .expense-row.club-item-row {
     display: grid !important;
-    grid-template-columns: minmax(140px, 1.35fr) minmax(80px, 0.85fr) minmax(80px, 0.85fr) minmax(80px, 0.85fr) 78px 64px 64px 168px !important;
+    grid-template-columns: minmax(140px, 1.35fr) minmax(80px, 0.85fr) minmax(80px, 0.85fr) minmax(80px, 0.85fr) 136px 64px 64px 168px !important;
     align-items: center;
     justify-items: stretch;
     gap: 0.38rem;
@@ -773,4 +773,21 @@ html[data-app-theme="light"] .club-progress-subtext {
 
 #club-list-container .btn-manage-club-regular.is-registered:hover {
     background: rgba(16, 185, 129, 0.3);
+}
+
+/* 클럽 관리 — 추가 배정 / 잔여 예산 이동 버튼 2개 (v1.7.163) */
+.club-cell-btn.club-cell-add { gap: 0.25rem; }
+.move-club-budget-modal .move-club-budget-card { max-width: 400px; width: 92%; margin: auto; border: 1px solid var(--card-border); }
+.move-club-budget-desc { font-size: 0.9rem; line-height: 1.55; margin: 0 0 0.75rem; color: var(--text-secondary); }
+.move-club-budget-desc strong { color: var(--text-primary); }
+.move-club-budget-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.4rem; max-height: 50vh; overflow-y: auto; }
+.move-club-budget-list .move-club-budget-target { padding: 0.5rem 0.55rem; font-size: 0.85rem; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.move-club-budget-hint { display: block; min-height: 1.2em; margin-top: 0.3rem; font-size: 0.78rem; color: var(--text-secondary); }
+.move-club-budget-hint.is-warning { color: var(--warning-text, #ef4444); font-weight: 700; }
+.move-club-budget-actions { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-top: 0.5rem; }
+.move-club-budget-actions button { flex: 1 1 30%; padding: 0.55rem 0.4rem; font-size: 0.82rem; white-space: nowrap; }
+.move-club-budget-actions .move-club-budget-confirm:disabled { opacity: 0.5; cursor: not-allowed; }
+@media (max-width: 480px) {
+    .move-club-budget-list { grid-template-columns: 1fr; }
+    .move-club-budget-actions button { flex: 1 1 100%; }
 }

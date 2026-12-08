@@ -268,6 +268,67 @@ Object.assign(AppState, {
             });
     },
 
+    // 관리자 전용 잔여 예산 이동 (v1.7.163) — 보내는 클럽 배정 예산 -금액, 받는 클럽 배정 예산 +금액을 한 번에 원자 저장.
+    // maxAmount: 화면에 표시된 보내는 클럽의 잔여 예산(조회 연도 기준). 이 금액을 넘는 이동은 거부한다.
+    transferClubBudget(fromClubId, toClubId, amount, maxAmount) {
+        const fromClub = this.clubRegistry[fromClubId];
+        const toClub = this.clubRegistry[toClubId];
+        const transfer = Math.floor(Math.max(0, Number(amount) || 0));
+        const cap = Math.floor(Math.max(0, Number(maxAmount) || 0));
+        if (!fromClub || !toClub || fromClubId === toClubId || transfer <= 0 || transfer > cap) {
+            return Promise.resolve(false);
+        }
+
+        const fromBefore = Math.max(0, Number(fromClub.budget) || 0);
+        const toBefore = Math.max(0, Number(toClub.budget) || 0);
+        const fromAfter = fromBefore - transfer;
+        const toAfter = toBefore + transfer;
+        const fromName = fromClub.name || '이름 없는 클럽';
+        const toName = toClub.name || '이름 없는 클럽';
+
+        this.clubRegistry[fromClubId] = { ...fromClub, budget: fromAfter };
+        this.clubRegistry[toClubId] = { ...toClub, budget: toAfter };
+        if (!this.firebaseDb) return Promise.resolve(true);
+
+        const targetY = this.getActiveQueryYear();
+        const updates = {};
+        this._buildYearlyClubUpdates(updates, fromClubId, this.clubRegistry[fromClubId], null, targetY);
+        this._buildYearlyClubUpdates(updates, toClubId, this.clubRegistry[toClubId], null, targetY);
+        // 그 해 연도 스냅샷을 통째로 새로 쓰는 경우, 같은 연도의 하위 경로 쓰기와 겹치면 Firebase 가 거부하므로 정리
+        const yearRoot = `yearlyClubRegistry/${targetY}`;
+        if (Object.prototype.hasOwnProperty.call(updates, yearRoot)) {
+            Object.keys(updates).forEach(key => { if (key.startsWith(`${yearRoot}/`)) delete updates[key]; });
+        }
+        const fmt = v => SettlementCalculator.formatCurrency(v);
+        this.appendAuditUpdate(updates, {
+            action: 'UPDATE',
+            targetType: '잔여 예산 이동',
+            targetId: fromClubId,
+            targetLabel: `${fromName} → ${toName}`,
+            summary: `클럽 '${fromName}' 잔여 예산 ${fmt(transfer)}을 '${toName}'(으)로 이동 (${fromName} 배정 ${fmt(fromBefore)} → ${fmt(fromAfter)}, ${toName} 배정 ${fmt(toBefore)} → ${fmt(toAfter)})`,
+            clubId: fromClubId,
+            clubName: fromName,
+            details: {
+                '보내는 클럽': fromName,
+                '받는 클럽': toName,
+                '이동 금액': transfer,
+                '이동 전 잔여 예산': cap,
+                '보내는 클럽 배정 (전→후)': `${fmt(fromBefore)} → ${fmt(fromAfter)}`,
+                '받는 클럽 배정 (전→후)': `${fmt(toBefore)} → ${fmt(toAfter)}`,
+                '기준 연도': targetY
+            }
+        });
+        return this.firebaseDb.ref().update(updates)
+            .then(() => true)
+            .catch(err => {
+                this.clubRegistry[fromClubId] = fromClub;
+                this.clubRegistry[toClubId] = toClub;
+                console.error('클럽 잔여 예산 이동 저장 실패:', err);
+                window.reportSaveFailure?.('클럽 잔여 예산 이동', err);
+                return false;
+            });
+    },
+
     // 관리자 전용: 이 클럽의 인당 85,000원 초과 지원 승인 여부 토글 (다른 필드는 건드리지 않음)
     setClubOverLimitApproval(clubId, allowed) {
         if (!this.clubRegistry[clubId]) return;
