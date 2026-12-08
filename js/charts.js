@@ -1552,3 +1552,22 @@
     window.resolveClubBaseColor = resolveClubBaseColor;
     window.requestChartEntranceAnimation = requestChartEntranceAnimation;
 })();
+
+// 관리자 차트 hover 포커스 (v1.7.164): 마우스를 올린 차트만 확대하고 나머지는 흐리게.
+// 카드 단위 pointerenter/pointerleave 만 사용하므로 Chart.js 재렌더링·클릭 동작에는 영향이 없다.
+(function () {
+    const grid = document.querySelector('.charts-premium-grid');
+    if (!grid || !window.matchMedia || !window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+    const cards = () => grid.querySelectorAll(':scope > .chart-card-glow');
+    grid.addEventListener('pointerover', (e) => {
+        const card = e.target.closest && e.target.closest('.chart-card-glow');
+        if (!card || !grid.contains(card)) return;
+        if (card.classList.contains('chart-focused')) return;
+        cards().forEach(c => c.classList.toggle('chart-focused', c === card));
+        grid.classList.add('chart-focus-active');
+    });
+    grid.addEventListener('pointerleave', () => {
+        cards().forEach(c => c.classList.remove('chart-focused'));
+        grid.classList.remove('chart-focus-active');
+    });
+})();
