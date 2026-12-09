@@ -3,7 +3,7 @@
 // 계정 전환(migrateLegacy)은 PIN 기록의 회사 메일과 일치할 때만 규칙이 허용한다 (메일 인증 없이 전환, 2026-12-10 결정).
 // 전환된 계정으로 로그인하면 bridgeToPin 이 기존 PIN 로그인 흐름을 실행한다. 신규 회원(PIN 없음)의 앱 연결은 아직 미구현.
 (function () {
-    const NEW_AUTH_ENABLED = false;
+    const NEW_AUTH_ENABLED = true;
     if (!NEW_AUTH_ENABLED) return;
     // 새 로그인이 켜진 경우에만 PIN 기한 차단·미전환 계정 정리가 동작하도록 알림 (js/legacy-cleanup.js)
     window.__newAuthEnabled = true;
@@ -134,6 +134,12 @@
         if (!user) return;
         try {
             const u = (await firebaseDb.ref(`users/${user.uid}`).once('value')).val();
+            // 인증 완료 전에는 앱에 접근하지 못하게 한다 (전환 계정은 PIN 기록 메일 일치로 인증됨)
+            if (!user.emailVerified && !(u && u.legacyVerified)) {
+                alert('가입하고 인증 완료 전에는 이메일 인증 후 접근이 가능합니다. 메일의 인증 링크를 눌러 주세요.');
+                await firebaseAuth.signOut();
+                return;
+            }
             const pin = u && u.migratedFrom;
             if (!pin) { alert('신규 회원 앱 연결은 아직 준비 중입니다. 관리자에게 문의해 주세요.'); return; }
             const link = (await firebaseDb.ref(`users/${pin}/migratedTo`).once('value')).val();
@@ -281,7 +287,7 @@
                 pending = { user: cred.user, name, email, consentAt: Date.now() };
                 await cred.user.sendEmailVerification();
                 showError(err, '');
-                $('na-verify-desc').textContent = `${maskEmail(email)} 로 인증 메일을 보냈습니다.`;
+                $('na-verify-desc').textContent = `${maskEmail(email)} 로 인증 메일을 보냈습니다. 가입하고 인증 완료 전에는 이메일 인증 후 접근이 가능합니다.`;
                 showModalView('verify');
             } catch (e) {
                 showError(err, '가입에 실패했습니다: ' + (e && e.message ? e.message : e));

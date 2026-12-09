@@ -125,9 +125,11 @@ window.__installAuthFirebaseState = function (targetAppState) {
                 }
 
                 // 보안 강화 2단계: PIN 로그인 기한 종료 후 차단 (js/legacy-cleanup.js, 기한 미설정 시 무시)
-                // 단, 이메일 로그인으로 연결 확인이 끝난 PIN(window.__emailBridgePin)은 예외
-                if (window.__legacyDeadlinePassed && window.__legacyDeadlinePassed() && window.__emailBridgePin !== String(pin)) {
-                    reject(new Error("PIN 로그인 기간이 종료되었습니다. 이메일·비밀번호로 로그인해 주세요."));
+                // 새 이메일 로그인이 켜지면 PIN 로그인은 차단 (PIN은 전환 시 이전 정보를 불러오는 용도로만 사용).
+                // 단, 이메일 로그인 후 전환 연결 중인 PIN(window.__emailBridgePin)만 예외.
+                const pinLoginBlocked = (window.__newAuthEnabled || (window.__legacyDeadlinePassed && window.__legacyDeadlinePassed()));
+                if (pinLoginBlocked && window.__emailBridgePin !== String(pin)) {
+                    reject(new Error("PIN 로그인은 종료되었습니다. 이메일·비밀번호로 로그인해 주세요. 이전 정보는 '계정 전환'에서 불러올 수 있습니다."));
                     return;
                 }
 
