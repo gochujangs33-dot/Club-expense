@@ -268,17 +268,17 @@ window.__installInterimReport = function (B, YearEndPptGenerator) {
         const INTERIM_COLS = [
             { key: 'name', label: '클럽명', align: 'left', type: 'text' },
             { key: 'budget', label: '예산', align: 'right', type: 'currency' },
+            { key: 'budgetRatio', label: '예산 비율', align: 'right', type: 'percent' },
             { key: 'support', label: '지원금', align: 'right', type: 'currency' },
             { key: 'perPersonSupport', label: '인당 회사지원금', align: 'right', type: 'currency' },
             { key: 'remaining', label: '잔여금액', align: 'right', type: 'currency' },
+            { key: 'burnRate', label: '소진율', align: 'right', type: 'percent' },
             { key: 'eventCount', label: '행사수', align: 'right', type: 'number' },
             { key: 'regularMembers', label: '총 참석자', align: 'right', type: 'number' },
             { key: 'actualMembers', label: '실참석', align: 'right', type: 'number' },
             { key: 'nonMembers', label: '비회원', align: 'right', type: 'number' },
-            { key: 'budgetRatio', label: '예산 비율', align: 'right', type: 'percent' },
-            { key: 'memberRatio', label: '인원 비율', align: 'right', type: 'percent' },
-            { key: 'burnRate', label: '소진율', align: 'right', type: 'percent' },
             { key: 'avgParticipants', label: '평균 참여 인원수', align: 'right', type: 'number' },
+            { key: 'memberRatio', label: '인원 비율', align: 'right', type: 'percent' },
             { key: 'noteText', label: '비고', align: 'left', type: 'text' }
         ];
         const colDefMap = Object.fromEntries(INTERIM_COLS.map(c => [c.key, c]));
@@ -571,17 +571,17 @@ window.__installInterimReport = function (B, YearEndPptGenerator) {
                         <tr style="${rowHighlight}">
                             <td style="${tdBase} font-weight:700; text-align:left;">${AppState.escapeHtml(r.name)}</td>
                             <td style="${tdBase} text-align:right;">${formatAmount(r.budget)}</td>
+                            <td style="${tdBase} text-align:right;">${r.budgetRatio.toFixed(1)}%</td>
                             <td style="${tdBase} text-align:right;">${formatAmount(r.support)}</td>
                             <td style="${tdBase} text-align:right;">${formatAmount(r.perPersonSupport)}</td>
                             <td style="${tdBase} text-align:right; ${remColor}">${formatAmount(r.remaining)}</td>
+                            <td style="${tdBase} text-align:right; ${burnBg}">${r.burnRate.toFixed(1)}%</td>
                             <td style="${tdBase} text-align:right; cursor:help; text-decoration:underline dotted; text-underline-offset:3px;" data-tooltip="${AppState.escapeHtml(r.eventTooltip || '')}" tabindex="0">${r.eventCount}</td>
                             <td style="${tdBase} text-align:right;">${r.regularMembers}</td>
                             <td style="${tdBase} text-align:right; font-weight:600; color:var(--color-primary); cursor:help; text-decoration:underline dotted; text-underline-offset:3px;" data-tooltip="${AppState.escapeHtml(r.actualMembersTooltip || '')}" tabindex="0">${r.actualMembers}</td>
                             <td style="${tdBase} text-align:right;">${r.nonMembers}</td>
-                            <td style="${tdBase} text-align:right;">${r.budgetRatio.toFixed(1)}%</td>
-                            <td style="${tdBase} text-align:right;">${r.memberRatio.toFixed(1)}%</td>
-                            <td style="${tdBase} text-align:right; ${burnBg}">${r.burnRate.toFixed(1)}%</td>
                             <td style="${tdBase} text-align:right;">${r.avgParticipants}</td>
+                            <td style="${tdBase} text-align:right;">${r.memberRatio.toFixed(1)}%</td>
                             <td style="${tdBase} text-align:left; color:${r.noteText ? 'var(--color-secondary)' : 'var(--text-muted)'}; font-weight:${r.noteText ? '600' : '400'};">${AppState.escapeHtml(r.noteText || '-')}</td>
                         </tr>
                     `;
@@ -598,17 +598,17 @@ window.__installInterimReport = function (B, YearEndPptGenerator) {
                 <tr style="${totalRowBg} font-weight:800;">
                     <td style="${tdBase} text-align:left; border-top:2px solid var(--card-border);">${t.name}</td>
                     <td style="${tdBase} text-align:right; border-top:2px solid var(--card-border);">${formatAmount(t.budget)}</td>
+                    <td style="${tdBase} text-align:right; border-top:2px solid var(--card-border);">${t.budgetRatio.toFixed(1)}%</td>
                     <td style="${tdBase} text-align:right; border-top:2px solid var(--card-border);">${formatAmount(t.support)}</td>
                     <td style="${tdBase} text-align:right; border-top:2px solid var(--card-border);">${formatAmount(t.perPersonSupport)}</td>
                     <td style="${tdBase} text-align:right; border-top:2px solid var(--card-border);">${formatAmount(t.remaining)}</td>
+                    <td style="${tdBase} text-align:right; border-top:2px solid var(--card-border);">${t.burnRate.toFixed(1)}%</td>
                     <td style="${tdBase} text-align:right; border-top:2px solid var(--card-border);">${t.eventCount}</td>
                     <td style="${tdBase} text-align:right; border-top:2px solid var(--card-border);">${t.regularMembers}</td>
                     <td style="${tdBase} text-align:right; border-top:2px solid var(--card-border); color:var(--color-primary);">${t.actualMembers}</td>
                     <td style="${tdBase} text-align:right; border-top:2px solid var(--card-border);">${t.nonMembers}</td>
-                    <td style="${tdBase} text-align:right; border-top:2px solid var(--card-border);">${t.budgetRatio.toFixed(1)}%</td>
-                    <td style="${tdBase} text-align:right; border-top:2px solid var(--card-border);">${t.memberRatio.toFixed(1)}%</td>
-                    <td style="${tdBase} text-align:right; border-top:2px solid var(--card-border);">${t.burnRate.toFixed(1)}%</td>
                     <td style="${tdBase} text-align:right; border-top:2px solid var(--card-border);">${t.avgParticipants}</td>
+                    <td style="${tdBase} text-align:right; border-top:2px solid var(--card-border);">${t.memberRatio.toFixed(1)}%</td>
                     <td style="${tdBase} text-align:left; border-top:2px solid var(--card-border);"></td>
                 </tr>
                 <tr style="${labRowBg} font-weight:800;">
@@ -679,7 +679,7 @@ window.__installInterimReport = function (B, YearEndPptGenerator) {
             return;
         }
         const { year, titleText, rows, totals, labTotalBudget, labRemainingBudget } = currentInterimSummaryData;
-        const headers = ['클럽명', '예산', '지원금', '인당 회사지원금', '잔여금액', '행사수', '총 참석자', '실참석', '비회원', '예산 비율(%)', '인원 비율(%)', '소진율(%)', '평균 참여 인원수', '비고'];
+        const headers = ['클럽명', '예산', '예산 비율(%)', '지원금', '인당 회사지원금', '잔여금액', '소진율(%)', '행사수', '총 참석자', '실참석', '비회원', '평균 참여 인원수', '인원 비율(%)', '비고'];
         const aoa = [
             [titleText || `${year}년 진행 내역`],
             [],
@@ -689,34 +689,34 @@ window.__installInterimReport = function (B, YearEndPptGenerator) {
             aoa.push([
                 r.name,
                 r.budget,
+                Number(r.budgetRatio.toFixed(1)),
                 r.support,
                 r.perPersonSupport,
                 r.remaining,
+                Number(r.burnRate.toFixed(1)),
                 r.eventCount,
                 r.regularMembers,
                 r.actualMembers || 0,
                 r.nonMembers,
-                Number(r.budgetRatio.toFixed(1)),
-                Number(r.memberRatio.toFixed(1)),
-                Number(r.burnRate.toFixed(1)),
                 r.avgParticipants,
+                Number(r.memberRatio.toFixed(1)),
                 r.noteText || ''
             ]);
         });
         aoa.push([
             totals.name,
             totals.budget,
+            Number(totals.budgetRatio.toFixed(1)),
             totals.support,
             totals.perPersonSupport,
             totals.remaining,
+            Number(totals.burnRate.toFixed(1)),
             totals.eventCount,
             totals.regularMembers,
             totals.actualMembers || 0,
             totals.nonMembers,
-            Number(totals.budgetRatio.toFixed(1)),
-            Number(totals.memberRatio.toFixed(1)),
-            Number(totals.burnRate.toFixed(1)),
             totals.avgParticipants,
+            Number(totals.memberRatio.toFixed(1)),
             ''
         ]);
         aoa.push(['연구소 총 예산', labTotalBudget, '', '', '', '', '', '', '', '', '', '', '', '']);
@@ -724,9 +724,9 @@ window.__installInterimReport = function (B, YearEndPptGenerator) {
 
         const ws = XLSX.utils.aoa_to_sheet(aoa);
         ws['!cols'] = [
-            { wch: 18 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 9 },
-            { wch: 9 }, { wch: 9 }, { wch: 9 }, { wch: 13 }, { wch: 13 },
-            { wch: 11 }, { wch: 13 }, { wch: 17 }, { wch: 24 }
+            { wch: 18 }, { wch: 14 }, { wch: 13 }, { wch: 14 }, { wch: 13 },
+            { wch: 14 }, { wch: 11 }, { wch: 9 }, { wch: 9 }, { wch: 9 },
+            { wch: 9 }, { wch: 17 }, { wch: 13 }, { wch: 24 }
         ];
         const totalRow1 = 4 + rows.length;
         const labTotalRow1 = totalRow1 + 1;
@@ -887,8 +887,8 @@ window.__installInterimReport = function (B, YearEndPptGenerator) {
                     cols.forEach((c, idx) => {
                         let s = 16;
                         if (idx === 0) s = 15;
-                        else if (idx === 8 || idx === 9) s = 17;
-                        else if (idx === 10) s = 18; // 100% 소진율 진녹색 배지
+                        else if (idx === 2 || idx === 12) s = 17;
+                        else if (idx === 6) s = 18; // 100% 소진율 진녹색 배지
                         else if (idx === 13) s = 21;
                         styleMap.set(`${c}${rowNum}`, s);
                     });
@@ -896,10 +896,10 @@ window.__installInterimReport = function (B, YearEndPptGenerator) {
                     cols.forEach((c, idx) => {
                         let s = zebra ? 7 : 6;
                         if (idx === 0) s = zebra ? 5 : 4;
-                        else if (idx === 3) {
+                        else if (idx === 5) {
                             s = r.remaining < 0 ? 14 : (r.remaining > 0 ? (zebra ? 13 : 12) : (zebra ? 7 : 6));
-                        } else if (idx === 8 || idx === 9) s = zebra ? 9 : 8;
-                        else if (idx === 10) s = zebra ? 11 : 10;
+                        } else if (idx === 2 || idx === 12) s = zebra ? 9 : 8;
+                        else if (idx === 6) s = zebra ? 11 : 10;
                         else if (idx === 13) s = zebra ? 20 : 19;
                         styleMap.set(`${c}${rowNum}`, s);
                     });
@@ -909,8 +909,8 @@ window.__installInterimReport = function (B, YearEndPptGenerator) {
             cols.forEach((c, idx) => {
                 let s = 23;
                 if (idx === 0 || idx === 13) s = 22;
-                else if (idx === 8 || idx === 9) s = 24;
-                else if (idx === 10) s = 25;
+                else if (idx === 2 || idx === 12) s = 24;
+                else if (idx === 6) s = 25;
                 styleMap.set(`${c}${totalRow1}`, s);
             });
             cols.forEach((c, idx) => {
