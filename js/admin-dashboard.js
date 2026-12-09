@@ -119,7 +119,6 @@ window.__installAdminDashboard = function (B) {
                         </div>
                         ${contactHtml}
                     </td>
-                    <td><span title="보안을 위해 PIN은 표시하지 않습니다" style="color:var(--text-muted); letter-spacing:0.15em;">••••••</span></td>
                     <td>
                         <select class="user-role-select" data-pin="${AppState.escapeHtml(pin)}" data-name="${AppState.escapeHtml(user.name)}" style="padding:0.26rem 0.5rem; font-size:0.78rem; font-weight:${isAdminUser ? '700' : '500'}; border-radius:6px; border:1px solid ${isAdminUser ? 'rgba(245,158,11,0.45)' : 'var(--card-border)'}; background:var(--input-bg, transparent); color:${role === 'president' ? '#d97706' : (role === 'developer' ? '#0284c7' : (role === 'admin' ? '#059669' : 'var(--text-primary)'))}; cursor:pointer;">
                             <option value="member" ${role === 'member' ? 'selected' : ''}>👤 일반 회원</option>
