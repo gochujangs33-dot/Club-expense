@@ -382,7 +382,8 @@ window.__installAdminUsersAudit = function (B) {
         if (!overlay) return;
 
         nameInput.value = currentName;
-        pinInput.value = oldPin;
+        pinInput.value = '';
+        pinInput.placeholder = '변경할 때만 입력 (비공개)';
         let emailTouched = false;
         const onEmailInput = () => { emailTouched = true; };
         if (emailPrefixInput) {
@@ -409,7 +410,7 @@ window.__installAdminUsersAudit = function (B) {
         const close = () => { overlay.style.display = 'none'; cleanup(); };
         const handleOk = () => {
             const newName = nameInput.value.trim();
-            const newPin = pinInput.value.trim();
+            const newPin = pinInput.value.trim() || oldPin;
             const rawEmailPrefix = emailPrefixInput ? emailPrefixInput.value.trim() : '';
             const emailPrefix = rawEmailPrefix.replace(/@.*$/, '').trim();
             const newEmail = emailPrefix ? `${emailPrefix}@mmm.com` : '';

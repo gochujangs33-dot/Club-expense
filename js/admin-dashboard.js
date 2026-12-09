@@ -103,15 +103,23 @@ window.__installAdminDashboard = function (B) {
                     ? `<div style="font-size:0.72rem; color:var(--text-muted); margin-top:0.15rem;">✉️ ${AppState.escapeHtml(user.email)}</div>`
                     : '';
                 const roleBadge = typeof B.getRoleBadgeHtml === 'function' ? B.getRoleBadgeHtml(role) : '';
+                // 전환 상태: PIN 회원은 '전환 완료' 여부 표시(users/{PIN}/migratedTo), 메일 가입 회원은 '신규 가입'
+                const isLegacyPinUser = /^\d{6}$/.test(String(pin));
+                const migrationBadge = isLegacyPinUser
+                    ? (user.migratedTo
+                        ? '<span style="margin-left:0.35rem; font-size:0.7rem; font-weight:700; padding:0.1rem 0.45rem; border-radius:999px; background:rgba(22,163,74,0.15); color:#16a34a; border:1px solid rgba(22,163,74,0.4); white-space:nowrap;">✅ 전환 완료</span>'
+                        : '<span style="margin-left:0.35rem; font-size:0.7rem; font-weight:700; padding:0.1rem 0.45rem; border-radius:999px; background:rgba(245,158,11,0.15); color:#d97706; border:1px solid rgba(245,158,11,0.4); white-space:nowrap;">미전환</span>')
+                    : '<span style="margin-left:0.35rem; font-size:0.7rem; font-weight:700; padding:0.1rem 0.45rem; border-radius:999px; background:rgba(37,99,235,0.12); color:#2563eb; border:1px solid rgba(37,99,235,0.35); white-space:nowrap;">신규 가입</span>';
                 tr.innerHTML = `
                     <td>
                         <div style="display:inline-flex; align-items:center; flex-wrap:wrap;">
                             <strong>${AppState.escapeHtml(user.name)}</strong>
                             ${roleBadge}
+                            ${migrationBadge}
                         </div>
                         ${contactHtml}
                     </td>
-                    <td><code>${AppState.escapeHtml(pin)}</code></td>
+                    <td><span title="보안을 위해 PIN은 표시하지 않습니다" style="color:var(--text-muted); letter-spacing:0.15em;">••••••</span></td>
                     <td>
                         <select class="user-role-select" data-pin="${AppState.escapeHtml(pin)}" data-name="${AppState.escapeHtml(user.name)}" style="padding:0.26rem 0.5rem; font-size:0.78rem; font-weight:${isAdminUser ? '700' : '500'}; border-radius:6px; border:1px solid ${isAdminUser ? 'rgba(245,158,11,0.45)' : 'var(--card-border)'}; background:var(--input-bg, transparent); color:${role === 'president' ? '#d97706' : (role === 'developer' ? '#0284c7' : (role === 'admin' ? '#059669' : 'var(--text-primary)'))}; cursor:pointer;">
                             <option value="member" ${role === 'member' ? 'selected' : ''}>👤 일반 회원</option>

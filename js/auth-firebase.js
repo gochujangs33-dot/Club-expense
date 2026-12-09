@@ -124,6 +124,12 @@ window.__installAuthFirebaseState = function (targetAppState) {
                     return;
                 }
 
+                // 보안 강화 2단계: PIN 로그인 기한 종료 후 차단 (js/legacy-cleanup.js, 기한 미설정 시 무시)
+                if (window.__legacyDeadlinePassed && window.__legacyDeadlinePassed()) {
+                    reject(new Error("PIN 로그인 기간이 종료되었습니다. 이메일·비밀번호로 로그인해 주세요."));
+                    return;
+                }
+
                 this.firebaseDb.ref(`users/${pin}`).once('value')
                     .then(userSnapshot => {
                         const userData = userSnapshot.val();
