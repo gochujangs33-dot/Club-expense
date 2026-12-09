@@ -88,6 +88,9 @@ window.__installAdminDashboard = function (B) {
             sortedPins.forEach(pin => {
                 const user = users[pin];
                 if (!user) return;
+                // 계정 전환으로 만들어진 이메일 계정 기록(users/{uid}, migratedFrom 있음)은
+                // 같은 사람의 PIN 기록('✅ 전환 완료' 행)과 중복이므로 목록에서 제외 (v1.7.181)
+                if (!/^\d{6}$/.test(String(pin)) && user.migratedFrom) return;
                 userCount++;
                 const role = AppState.normalizeUserRole(user, pin);
                 const isAdminUser = AppState.checkHasAdminAccess(user, pin);
