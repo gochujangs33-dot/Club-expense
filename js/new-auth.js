@@ -82,7 +82,6 @@
                 if (remember) localStorage.setItem(SAVED_EMAIL_KEY, $('na-login-email').value.trim());
                 else localStorage.removeItem(SAVED_EMAIL_KEY);
                 showError(err, '');
-                hideModal();
                 await bridgeOrShowLogin(firebaseAuth.currentUser);
             } catch (e) {
                 showError(err, '이메일 또는 비밀번호가 올바르지 않습니다.');
@@ -153,10 +152,18 @@
         }
     }
 
-    // 앱 연결에 실패하면(인증 전·신규 회원·오류) 로그인 화면을 다시 보여 준다
+    // 앱 연결 중에는 '로그인 확인 중' 화면으로 앱을 계속 가리고, 접속이 끝난 뒤에만 로그인 화면을 닫는다.
+    // 연결에 실패하면(인증 전·신규 회원·오류) 로그인 입력 화면으로 돌아간다. (v1.7.179)
     async function bridgeOrShowLogin(user) {
+        showModalView('checking');
+        showModal();
         await bridgeToPin(user);
-        if (!(window.AppState && window.AppState.isLoggedIn)) showModal();
+        if (window.AppState && window.AppState.isLoggedIn) {
+            hideModal();
+        } else {
+            showModalView('login');
+            showModal();
+        }
     }
 
     const wiz = { pin: null, name: '', email: '', role: 'member' };
@@ -256,7 +263,6 @@
                 await migrateLegacy(wiz.pin, wiz.email, wiz.name, wiz.role, pw.value, CONSENT.version);
                 showError(err, '');
                 closeWizard();
-                hideModal();
                 // 전환 직후에는 이미 이 계정으로 로그인된 상태이므로 바로 앱에 연결한다
                 await bridgeOrShowLogin(firebaseAuth.currentUser);
             } catch (e) {
@@ -420,11 +426,24 @@
         });
         handleResetLink().then(handled => {
             if (handled) return;
+            // 첫 화면: '로그인 확인 중' (HTML 에서 처음부터 표시되어 사용자 페이지가 보이지 않음)
+            showModalView('checking');
             showModal();
-            // 저장된 이메일 로그인 세션이 있으면 바로 앱에 연결 (로그인 정보 저장하기)
+            let decided = false;
+            const showLoginForm = () => { if (decided) return; decided = true; showModalView('login'); showModal(); };
+            // 인증 상태 확인이 늦어지면 로그인 입력 화면을 보여 준다
+            const fallback = setTimeout(showLoginForm, 6000);
             const unsub = firebaseAuth.onAuthStateChanged(user => {
                 unsub();
-                if (user && !user.isAnonymous) { hideModal(); bridgeOrShowLogin(user); }
+                clearTimeout(fallback);
+                if (decided) return;
+                if (user && !user.isAnonymous) {
+                    // 저장된 이메일 로그인 세션 → 바로 앱에 연결 (로그인 정보 저장하기)
+                    decided = true;
+                    bridgeOrShowLogin(user);
+                } else {
+                    showLoginForm();
+                }
             });
         });
     }

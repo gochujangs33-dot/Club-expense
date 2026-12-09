@@ -1880,12 +1880,22 @@
     </div>
 
     <!-- 이메일·비밀번호 로그인 / 신규 회원 / 비밀번호 초기화 (js/new-auth.js) — v1.7.178 PIN 로그인 화면 삭제 후 유일한 로그인 화면 -->
-    <div id="new-auth-modal" class="nat-overlay" style="display:none;" role="dialog" aria-modal="true">
+    <!-- v1.7.179: 첫 화면부터 로그인 화면이 앱을 덮도록 처음부터 표시 (로그인 완료 후에만 사용자 페이지 노출) -->
+    <div id="new-auth-modal" class="nat-overlay" style="display:flex;" role="dialog" aria-modal="true">
         <div class="nat-card">
             <div class="nat-body">
 
+                <!-- 로그인 상태 확인 중 (저장된 로그인 확인·앱 연결 중에 표시) -->
+                <div class="auth-view" data-view="checking">
+                    <div class="nat-lock" aria-hidden="true">
+                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+                    </div>
+                    <h2 class="nat-title">클럽 정산</h2>
+                    <p class="nat-desc">로그인 상태를 확인하고 있습니다...</p>
+                </div>
+
                 <!-- 로그인 -->
-                <div class="auth-view" data-view="login">
+                <div class="auth-view hidden" data-view="login">
                     <div class="nat-lock" aria-hidden="true">
                         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
                     </div>
