@@ -4,7 +4,7 @@
 // v1.7.69: app.js 에서 분리 (AGENTS.md §1-6 불변량 보존)
 //   - loadClubRegistry: .on('value') 등록 직전 반드시 .off('value') 호출
 //   - _unbindUserRoleListener / _bindUserRoleListener / loadFromFirebase / loadDirectoryShared / loadGlobalSettings
-//   - handlePinKeyPress / syncHeaderAdminButton / setAdminMode / switchToOfflineMode
+//   - loginWithPin(전환 계정 접속, v1.7.178) / syncHeaderAdminButton / setAdminMode / switchToOfflineMode
 
 window.__installAuthFirebaseState = function (targetAppState) {
     if (!targetAppState || typeof targetAppState !== 'object') return;
@@ -436,114 +436,50 @@ window.__installAuthFirebaseState = function (targetAppState) {
 };
 
 window.__installAuthFirebaseUI = function (B) {
-    const pinModal = document.getElementById('pin-login-modal');
-    const pinDots = document.querySelectorAll('.pin-dot');
-    const pinErrorText = document.getElementById('pin-error-text');
     const statusBadge = document.getElementById('login-status-badge');
     const logoutBtn = document.getElementById('header-logout-btn');
     const loginBtn = document.getElementById('header-login-btn');
     const headerAdminModeBtn = document.getElementById('header-admin-mode-btn');
 
-    let pinInputBuffer = "";
-
-    function updatePinDots() {
-        pinDots.forEach((dot, idx) => {
-            if (idx < pinInputBuffer.length) {
-                dot.classList.add('active');
-            } else {
-                dot.classList.remove('active');
+    // v1.7.178: PIN 로그인 화면(키패드·PIN 신규 등록) 삭제.
+    // 이메일 로그인 후 전환 계정이 연결된 PIN 기록으로 접속한다 (js/new-auth.js bridgeToPin → window.__loginWithPin).
+    // 성공 후 화면 처리는 예전 PIN 로그인 성공 처리와 동일하다.
+    function loginWithPin(pin) {
+        if (!B.firebaseDb) return Promise.reject(new Error("Firebase 연결이 없습니다. 네트워크를 확인해 주세요."));
+        return AppState.loadFromFirebase(pin).then(() => {
+            statusBadge.className = 'badge-online';
+            const roleBadgeText = AppState.userRole === 'president' ? ' 👑회장' : (AppState.userRole === 'developer' ? ' 💻개발자' : (AppState.hasAdminAccess ? ' 🛡️관리자' : ''));
+            // 이름은 textContent 로만 표시 (스크립트 삽입 방지, v1.7.110)
+            statusBadge.textContent = `${t('status.online')} (${AppState.userName || t('status.unknown') || '?'}${roleBadgeText})`;
+            logoutBtn.style.display = 'inline-block';
+            loginBtn.style.display = 'none';
+            const lastLoginEl = document.getElementById('last-login-info');
+            if (lastLoginEl) {
+                lastLoginEl.textContent = AppState.prevLastLoginAt
+                    ? `최근 접속: ${new Date(AppState.prevLastLoginAt).toLocaleString('ko-KR')}`
+                    : '최근 접속: 첫 번째 로그인';
+                lastLoginEl.style.display = 'block';
             }
+
+            // 로그인 직후에는 항상 사용자 페이지(비용 정산 화면)로 진입하며,
+            // 관리자 권한 보유자(회장/개발자/추가 관리자)에게는 상단에 [👑 관리자 페이지] 전환 버튼을 표시한다.
+            setAdminMode(false);
+            syncHeaderAdminButton();
+
+            // 클럽 레지스트리를 먼저 받은 뒤 해당 클럽 이력을 로드해야
+            // 과거 상품비 누적 복구값이 구형 레지스트리 값(0원)에 다시 덮이지 않는다.
+            if (B.memberInput) B.memberInput.value = AppState.memberCount || 0;
+            if (B.prizeInput) B.prizeInput.value = AppState.previousPrizeTotal || 0;
+            if (typeof B.setSettingsFormValues === 'function') B.setSettingsFormValues(AppState.rules);
+            if (typeof B.setAdminRulesFormValues === 'function') B.setAdminRulesFormValues(AppState.rules);
+            AppState.loadClubRegistry().then(() => {
+                if (typeof B.renderClubOptions === 'function') B.renderClubOptions();
+                // 로그인 시 현재 클럽의 전체 이력을 globalHistory에서 로드 → 잔여 예산·상품비 누적 정확화
+                if (AppState.clubName || AppState.clubId) return AppState.loadClubHistory();
+            }).then(() => AppState.render());
         });
     }
-
-    function resetPinInput() {
-        pinInputBuffer = "";
-        updatePinDots();
-    }
-
-    function handlePinKeyPress(val) {
-        const firebaseDb = B.firebaseDb;
-        if (val === 'clear') {
-            resetPinInput();
-            pinErrorText.classList.add('hidden');
-        } else if (val === 'back') {
-            if (pinInputBuffer.length > 0) {
-                pinInputBuffer = pinInputBuffer.slice(0, -1);
-                updatePinDots();
-                pinErrorText.classList.add('hidden');
-            }
-        } else {
-            if (pinInputBuffer.length < 6) {
-                pinInputBuffer += val;
-                updatePinDots();
-                pinErrorText.classList.add('hidden');
-
-                if (pinInputBuffer.length === 6) {
-                    const pin = pinInputBuffer;
-                    if (!firebaseDb) {
-                        pinErrorText.textContent = "Firebase 설정 키가 누락되었습니다. app.js에서 설정을 기입해 주세요.";
-                        pinErrorText.classList.remove('hidden');
-                        setTimeout(() => {
-                            switchToOfflineMode();
-                        }, 2500);
-                        return;
-                    }
-
-                    AppState.loadFromFirebase(pin).then(() => {
-                        pinModal.classList.add('hidden');
-                        statusBadge.className = 'badge-online';
-                        const roleBadgeText = AppState.userRole === 'president' ? ' 👑회장' : (AppState.userRole === 'developer' ? ' 💻개발자' : (AppState.hasAdminAccess ? ' 🛡️관리자' : ''));
-                        statusBadge.textContent = `${t('status.online')} (${AppState.userName || t('status.unknown') || '?'}${roleBadgeText} / PIN: ${'••••' + String(pin).slice(-2)})`;
-                        logoutBtn.style.display = 'inline-block';
-                        loginBtn.style.display = 'none';
-                        resetPinInput();
-                        const lastLoginEl = document.getElementById('last-login-info');
-                        if (lastLoginEl) {
-                            lastLoginEl.textContent = AppState.prevLastLoginAt
-                                ? `최근 접속: ${new Date(AppState.prevLastLoginAt).toLocaleString('ko-KR')}`
-                                : '최근 접속: 첫 번째 로그인';
-                            lastLoginEl.style.display = 'block';
-                        }
-
-                        // 로그인 직후에는 항상 사용자 페이지(비용 정산 화면)로 진입하며,
-                        // 관리자 권한 보유자(회장/개발자/추가 관리자)에게는 상단에 [👑 관리자 페이지] 전환 버튼을 표시한다.
-                        setAdminMode(false);
-                        syncHeaderAdminButton();
-
-                        // 클럽 레지스트리를 먼저 받은 뒤 해당 클럽 이력을 로드해야
-                        // 과거 상품비 누적 복구값이 구형 레지스트리 값(0원)에 다시 덮이지 않는다.
-                        if (B.memberInput) B.memberInput.value = AppState.memberCount || 0;
-                        if (B.prizeInput) B.prizeInput.value = AppState.previousPrizeTotal || 0;
-                        if (typeof B.setSettingsFormValues === 'function') B.setSettingsFormValues(AppState.rules);
-                        if (typeof B.setAdminRulesFormValues === 'function') B.setAdminRulesFormValues(AppState.rules);
-                        AppState.loadClubRegistry().then(() => {
-                            if (typeof B.renderClubOptions === 'function') B.renderClubOptions();
-                            // 로그인 시 현재 클럽의 전체 이력을 globalHistory에서 로드 → 잔여 예산·상품비 누적 정확화
-                            if (AppState.clubName || AppState.clubId) return AppState.loadClubHistory();
-                        }).then(() => AppState.render());
-                    }).catch(err => {
-                        console.error(err);
-                        pinErrorText.textContent = err.message || "서버 연결에 실패했습니다.";
-                        pinErrorText.classList.remove('hidden');
-                        resetPinInput();
-                    });
-                }
-            }
-        }
-    }
-
-    // Keyboard support for PIN entry
-    document.addEventListener('keydown', (e) => {
-        if (pinModal.classList.contains('hidden')) return;
-        if (document.activeElement && ['register-name-input', 'register-email-prefix-input', 'register-pin-input'].includes(document.activeElement.id)) return;
-        if (e.key >= '0' && e.key <= '9') {
-            handlePinKeyPress(e.key);
-        } else if (e.key === 'Backspace') {
-            handlePinKeyPress('back');
-        } else if (e.key === 'Escape') {
-            handlePinKeyPress('clear');
-        }
-    });
+    window.__loginWithPin = loginWithPin;
 
     function syncHeaderAdminButton() {
         if (!headerAdminModeBtn) return;
@@ -677,7 +613,6 @@ window.__installAuthFirebaseUI = function (B) {
         AppState.userRole = 'member';
         AppState.hasAdminAccess = false;
         AppState.isAdminMode = false;
-        pinModal.classList.add('hidden');
         statusBadge.className = 'badge-offline';
         statusBadge.textContent = t('header.offline');
         logoutBtn.style.display = 'none';
@@ -700,7 +635,6 @@ window.__installAuthFirebaseUI = function (B) {
         AppState.isLoggedIn = false;
         AppState.currentPin = null;
         AppState.userName = null;
-        resetPinInput();
         AppState.load(); // Load local storage
         if (typeof B.renderClubOptions === 'function') B.renderClubOptions();
         if (B.memberInput) B.memberInput.value = AppState.memberCount || 0;
@@ -713,20 +647,11 @@ window.__installAuthFirebaseUI = function (B) {
         showConfirmModal(
             t('confirm.logout') || '로그아웃 하시겠습니까?',
             () => {
-                // 새 이메일 로그인 사용 중: 이메일 계정에서 로그아웃 후 새로고침 (익명 연결 재설정 + 새 로그인 화면 표시)
-                if (window.__newAuthEnabled) {
-                    window.__emailBridgePin = null;
-                    const auth = (typeof firebaseAuth !== 'undefined' && firebaseAuth) ? firebaseAuth : null;
-                    const done = () => window.location.reload();
-                    if (auth) auth.signOut().then(done, done); else done();
-                    return;
-                }
-                switchToOfflineMode();
-                pinErrorText.classList.add('hidden');
-                resetPinInput();
-                document.getElementById('login-mode-section').classList.remove('hidden');
-                document.getElementById('register-mode-section').classList.add('hidden');
-                pinModal.classList.remove('hidden');
+                // 이메일 계정에서 로그아웃 후 새로고침 (익명 연결 재설정 + 새 로그인 화면 표시)
+                window.__emailBridgePin = null;
+                const auth = (typeof firebaseAuth !== 'undefined' && firebaseAuth) ? firebaseAuth : null;
+                const done = () => window.location.reload();
+                if (auth) auth.signOut().then(done, done); else done();
             },
             '로그아웃',
             '로그아웃 안내',
@@ -735,27 +660,15 @@ window.__installAuthFirebaseUI = function (B) {
     });
 
     loginBtn.addEventListener('click', () => {
-        // 새 이메일 로그인 사용 중이면 이전 PIN 화면 대신 새 로그인 화면을 연다
-        if (window.__newAuthEnabled && typeof window.__showNewAuthLogin === 'function') {
-            window.__showNewAuthLogin();
-            return;
-        }
-        pinErrorText.classList.add('hidden');
-        resetPinInput();
-        document.getElementById('login-mode-section').classList.remove('hidden');
-        document.getElementById('register-mode-section').classList.add('hidden');
-        pinModal.classList.remove('hidden');
+        // 이메일·비밀번호 로그인 화면을 연다 (js/new-auth.js)
+        if (typeof window.__showNewAuthLogin === 'function') window.__showNewAuthLogin();
     });
 
     return {
-        pinModal,
-        pinErrorText,
         statusBadge,
         logoutBtn,
         loginBtn,
-        updatePinDots,
-        resetPinInput,
-        handlePinKeyPress,
+        loginWithPin,
         syncHeaderAdminButton,
         setAdminMode,
         switchToOfflineMode

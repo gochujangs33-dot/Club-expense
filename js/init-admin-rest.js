@@ -7,17 +7,9 @@
 //   - 관리자 이력 상태(lastHistoryList 등)는 app.js 에 남기고, 모듈 호출 직전에 선언한다.
 
 window.__initAdminRest = function (ctx) {
-    // PIN 로그인·권한 전환·오프라인 전환 UI는 js/auth-firebase.js 로 분리됨 (v1.7.69)
+    // 로그인 상태 표시·권한 전환·오프라인 전환 UI는 js/auth-firebase.js 로 분리됨 (v1.7.69, PIN 화면은 v1.7.178 삭제)
     const {
-        pinModal,
-        pinErrorText,
-        statusBadge,
-        logoutBtn,
-        loginBtn,
-        resetPinInput,
-        handlePinKeyPress,
         syncHeaderAdminButton,
-        setAdminMode,
         switchToOfflineMode
     } = window.__installAuthFirebaseUI({
         get firebaseDb() { return firebaseDb; },
@@ -32,16 +24,7 @@ window.__initAdminRest = function (ctx) {
         get feedbackPopupQueue() { return ctx.feedbackPopupQueue; }
     });
 
-    // Toggle to Register mode
-    document.getElementById('go-to-register').addEventListener('click', () => {
-        document.getElementById('login-mode-section').classList.add('hidden');
-        document.getElementById('register-mode-section').classList.remove('hidden');
-        document.getElementById('register-name-input').value = '';
-        const emailPrefixEl = document.getElementById('register-email-prefix-input');
-        if (emailPrefixEl) emailPrefixEl.value = '';
-        document.getElementById('register-pin-input').value = '';
-        document.getElementById('register-error-text').classList.add('hidden');
-    });
+    // v1.7.178: PIN 로그인 화면의 '회원 등록' 전환·PIN 신규 등록은 삭제 — 신규 가입은 이메일 로그인 화면(js/new-auth.js)에서만 한다.
 
     // 변경이력 모달
     // 업데이트 내역 데이터는 js/changelog-data.js (window.APP_CHANGELOG) 에서 관리한다.
@@ -119,124 +102,6 @@ window.__initAdminRest = function (ctx) {
             window.location.replace(url.href);
         });
     }
-
-    // Toggle to Login mode
-    document.getElementById('go-to-login').addEventListener('click', () => {
-        document.getElementById('login-mode-section').classList.remove('hidden');
-        document.getElementById('register-mode-section').classList.add('hidden');
-        resetPinInput();
-        pinErrorText.classList.add('hidden');
-    });
-
-    // Submit Registration
-    document.getElementById('submit-register-btn').addEventListener('click', () => {
-        const name = document.getElementById('register-name-input').value.trim();
-        const rawEmailPrefix = (document.getElementById('register-email-prefix-input')?.value || '').trim();
-        const emailPrefix = rawEmailPrefix.replace(/@.*$/, '').trim();
-        const email = emailPrefix ? `${emailPrefix}@mmm.com` : '';
-        const pin = document.getElementById('register-pin-input').value.trim();
-        const regError = document.getElementById('register-error-text');
-
-        if (!name) {
-            regError.textContent = "이름을 입력해 주세요.";
-            regError.classList.remove('hidden');
-            return;
-        }
-        if (pin.length !== 6 || isNaN(pin)) {
-            regError.textContent = "6자리 숫자의 PIN 번호를 입력해 주세요.";
-            regError.classList.remove('hidden');
-            return;
-        }
-        if (pin === "000000") {
-            regError.textContent = "000000은 관리자용 PIN 번호이므로 등록할 수 없습니다.";
-            regError.classList.remove('hidden');
-            return;
-        }
-        if (!emailPrefix || /\s/.test(emailPrefix)) {
-            regError.textContent = "회사 이메일 아이디(@mmm.com 앞부분)를 공백 없이 입력해 주세요.";
-            regError.classList.remove('hidden');
-            return;
-        }
-
-        regError.classList.add('hidden');
-
-        // 오프라인(Firebase 미초기화) 상태에서는 안내 후 중단 — 이전엔 TypeError로 버튼이 무반응이었음 (v1.6.233)
-        if (!firebaseDb) {
-            regError.textContent = "인터넷 연결 후 가입할 수 있습니다. 네트워크 상태를 확인해 주세요.";
-            regError.classList.remove('hidden');
-            return;
-        }
-
-        // Check if PIN already exists in Firebase
-        firebaseDb.ref(`users/${pin}`).once('value').then(snapshot => {
-            if (snapshot.exists()) {
-                // 이름·PIN이 모두 동일 → 본인이 이미 가입한 경우로 간주(다른 번호를 고르라는 안내 대신
-                // "이미 가입되어 있습니다" 문구로 안내). 이름은 다른데 PIN만 겹치면 기존 문구 유지.
-                const existing = snapshot.val();
-                if (existing && existing.name === name) {
-                    regError.textContent = "이미 가입되어 있습니다.";
-                } else {
-                    regError.textContent = "이미 등록된 PIN 번호입니다. 다른 번호를 입력해 주세요.";
-                }
-                regError.classList.remove('hidden');
-            } else {
-                // Register User
-                const registeredAt = Date.now();
-                const initialRole = AppState.normalizeUserRole(null, pin);
-                const initialAdmin = AppState.checkHasAdminAccess(null, pin);
-                const registrationUpdates = {
-                    [`users/${pin}`]: { name, email, registeredAt, role: initialRole, isAdmin: initialAdmin },
-                    [`settlements/${pin}/reportEmail`]: email
-                };
-                AppState.appendAuditUpdate(registrationUpdates, {
-                    action: 'CREATE',
-                    targetType: '신규 가입',
-                    targetId: pin,
-                    targetLabel: `${name} (${pin})`,
-                    summary: `신규 회원 '${name} (${pin})' 가입 등록`,
-                    details: { 이름: name, PIN: pin, 이메일: email, 권한: AppState.getRoleLabel(initialRole, initialAdmin) }
-                }, { pin, name, role: AppState.getRoleLabel(initialRole, initialAdmin) });
-                firebaseDb.ref().update(registrationUpdates).then(() => {
-                    alert(`${name}${t('alert.register_success')}`);
-                    
-                    // Automatically log in
-                    AppState.isLoggedIn = true;
-                    AppState.currentPin = pin;
-                    AppState.userName = name;
-                    AppState.reportEmail = email;
-                    AppState.userRole = initialRole;
-                    AppState.hasAdminAccess = initialAdmin;
-                    AppState._bindUserRoleListener(pin);
-                    AppState.save();
-                    
-                    setAdminMode(false);
-                    syncHeaderAdminButton();
-                    pinModal.classList.add('hidden');
-                    statusBadge.className = 'badge-online';
-                    const roleBadgeText = AppState.userRole === 'president' ? ' 👑회장' : (AppState.userRole === 'developer' ? ' 💻개발자' : (AppState.hasAdminAccess ? ' 🛡️관리자' : ''));
-                    // 이름은 사용자가 입력한 값 — innerHTML 금지(스크립트 삽입 방지), PIN은 뒤 2자리만 표시 (v1.7.110)
-                    statusBadge.textContent = `${t('status.online')} (${name}${roleBadgeText} / PIN: ${'••••' + String(pin).slice(-2)})`;
-                    logoutBtn.style.display = 'inline-block';
-                    loginBtn.style.display = 'none';
-                    
-                    // Sync values to form fields
-                    AppState.loadClubRegistry().then(ctx.renderClubOptions);
-                    ctx.memberInput.value = AppState.memberCount || 0;
-                    ctx.prizeInput.value = AppState.previousPrizeTotal || 0;
-                    ctx.setSettingsFormValues(AppState.rules);
-            if (typeof ctx.setAdminRulesFormValues === 'function') ctx.setAdminRulesFormValues(AppState.rules);
-                    AppState.render();
-                }).catch(err => {
-                    regError.textContent = "가입 등록에 실패했습니다. 네트워크를 확인해 주세요.";
-                    regError.classList.remove('hidden');
-                });
-            }
-        }).catch(() => {
-            // PIN 중복 확인 자체가 실패한 경우(네트워크 오류 등) — 이전엔 아무 안내 없이 무반응이었음 (v1.6.233)
-            regError.textContent = "네트워크 오류로 가입 확인에 실패했습니다. 잠시 후 다시 시도해 주세요.";
-            regError.classList.remove('hidden');
-        });
-    });
 
     // Admin Dashboard Statistics and Searching
     const adminUserSelect = document.getElementById('admin-user-select');
@@ -341,10 +206,9 @@ window.__initAdminRest = function (ctx) {
     });
 
     // 만약 Firebase DB가 초기화되어 있지 않으면 로그인 버튼 숨기고 기본 오프라인 모드로 설정
+    // (로그인 화면 표시는 js/new-auth.js 가 담당 — v1.7.178 PIN 로그인 화면 삭제)
     if (!firebaseDb) {
         switchToOfflineMode();
-    } else {
-        pinModal.classList.remove('hidden');
     }
-    return { handlePinKeyPress, renderAdminDashboard, renderClubFilters, syncHeaderAdminButton };
+    return { renderAdminDashboard, renderClubFilters, syncHeaderAdminButton };
 };

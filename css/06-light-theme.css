@@ -73,8 +73,7 @@ html[data-app-theme="light"] .club-name-input::placeholder { color: rgba(72, 91,
 html[data-app-theme="light"] input,
 html[data-app-theme="light"] select,
 html[data-app-theme="light"] textarea,
-html[data-app-theme="light"] .search-box,
-html[data-app-theme="light"] .register-form-container input {
+html[data-app-theme="light"] .search-box {
     background-color: #ffffff;
     border-color: rgba(72, 91, 128, 0.22);
     color: #17243b;
@@ -115,7 +114,6 @@ html[data-app-theme="light"] input:-webkit-autofill:active {
 }
 
 html[data-app-theme="light"] .btn-secondary,
-html[data-app-theme="light"] .pin-key,
 html[data-app-theme="light"] .settle-date-btn {
     background: rgba(238, 242, 247, 0.92);
     border-color: rgba(72, 91, 128, 0.18);
@@ -134,7 +132,6 @@ html[data-app-theme="light"] .tab-btn-accent {
     font-weight: 700;
 }
 html[data-app-theme="light"] .btn-secondary:hover,
-html[data-app-theme="light"] .pin-key:hover,
 html[data-app-theme="light"] .settle-date-btn:hover { background: #f6f8fa; }
 html[data-app-theme="light"] .tab-btn:hover,
 html[data-app-theme="light"] .tab-btn-accent:hover {

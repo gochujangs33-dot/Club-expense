@@ -128,8 +128,8 @@
         return uid;
     }
 
-    // 이메일 로그인(또는 전환 직후) 계정을 기존 PIN 로그인 흐름으로 연결한다.
-    // PIN 키패드 버튼을 그대로 눌러 기존 로그인 처리(데이터 불러오기·화면 전환)를 재사용한다.
+    // 이메일 로그인(또는 전환 직후) 계정을 전환된 PIN 기록으로 앱에 접속시킨다.
+    // 접속 처리(데이터 불러오기·화면 전환)는 js/auth-firebase.js 의 window.__loginWithPin 을 사용한다 (v1.7.178).
     async function bridgeToPin(user) {
         if (!user) return;
         try {
@@ -144,28 +144,10 @@
             if (!pin) { alert('신규 회원 앱 연결은 아직 준비 중입니다. 관리자에게 문의해 주세요.'); return; }
             const link = (await firebaseDb.ref(`users/${pin}/migratedTo`).once('value')).val();
             if (link !== user.uid) { alert('이 계정은 PIN 기록과 연결되어 있지 않습니다. 관리자에게 문의해 주세요.'); return; }
-            // 이메일 로그인으로 본인 확인이 끝난 PIN 이므로 PIN 로그인 기한 차단에서 제외
+            // 이메일 로그인으로 본인 확인이 끝난 PIN 이므로 PIN 로그인 차단에서 제외
             window.__emailBridgePin = String(pin);
-            // 이전 PIN 화면은 숨긴 채로 둔다 (화면 겹침 방지). 키패드 버튼은 숨겨져 있어도 클릭 이벤트로 동작한다.
-            const clearKey = document.querySelector('.pin-key[data-value="clear"]');
-            if (clearKey) clearKey.click();
-            for (const d of String(pin)) {
-                const key = document.querySelector(`.pin-key[data-value="${d}"]`);
-                if (key) key.click();
-            }
-            // 연결 결과 확인: 일정 시간 안에 로그인되지 않으면 PIN 화면의 오류 문구를 안내
-            const started = Date.now();
-            while (!(window.AppState && window.AppState.isLoggedIn) && Date.now() - started < 15000) {
-                const errEl = document.getElementById('pin-error-text');
-                if (errEl && !errEl.classList.contains('hidden') && errEl.textContent.trim()) {
-                    alert('앱 연결에 실패했습니다: ' + errEl.textContent.trim());
-                    return;
-                }
-                await new Promise(r => setTimeout(r, 300));
-            }
-            if (!(window.AppState && window.AppState.isLoggedIn)) {
-                alert('앱 연결이 지연되고 있습니다. 새로고침 후 다시 로그인해 주세요.');
-            }
+            if (typeof window.__loginWithPin !== 'function') throw new Error('로그인 모듈을 불러오지 못했습니다. 새로고침해 주세요.');
+            await window.__loginWithPin(String(pin));
         } catch (e) {
             alert('앱 연결에 실패했습니다: ' + (e && e.message ? e.message : e));
         }
@@ -420,8 +402,6 @@
     }
 
     function showModal() {
-        const pinModal = $('pin-login-modal');
-        if (pinModal) pinModal.style.display = 'none';
         $('new-auth-modal').classList.remove('hidden');
         $('new-auth-modal').style.display = 'flex';
     }

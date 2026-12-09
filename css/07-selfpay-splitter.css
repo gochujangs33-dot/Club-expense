@@ -748,13 +748,11 @@ html[data-app-theme="light"] .selfpay-delegate-popover {
     }
 }
 html[data-app-theme="light"] .club-usage-summary-modal-card,
-html[data-app-theme="light"] .audit-log-modal-card,
-html[data-app-theme="light"] .pin-modal-card {
+html[data-app-theme="light"] .audit-log-modal-card {
     background: #f1f4f8 !important;
     border-color: rgba(72, 91, 128, 0.2);
     box-shadow: 0 20px 50px rgba(49, 69, 108, 0.22) !important;
 }
-html[data-app-theme="light"] .pin-dot { border-color: rgba(72, 91, 128, 0.32); }
 html[data-app-theme="light"] .custom-calendar,
 html[data-app-theme="light"] .attendee-dropdown,
 html[data-app-theme="light"] #global-tooltip {

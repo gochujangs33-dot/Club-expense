@@ -1879,102 +1879,7 @@
         </div>
     </div>
 
-    <!-- PIN 로그인 모달 -->
-    <!-- v1.7.177: PIN 로그인 종료 — 이전 PIN 화면은 처음부터 숨김 (전환 계정 연결용 키패드만 내부적으로 사용) -->
-    <div id="pin-login-modal" class="modal" style="display:none;">
-        <div class="modal-content-card card pin-modal-card"
-            style="max-width: 340px; width: 90%; border: 1px solid var(--card-border); margin: auto;">
-            <!-- 로그인 모드 -->
-            <div id="login-mode-section">
-                <div class="card-header"
-                    style="justify-content: center; text-align: center; flex-direction: column; gap: 0.5rem; border-bottom: none; padding-bottom: 0; padding-top: 0;">
-                    <span class="card-icon" style="font-size: 2.2rem; margin: 0;">🔒</span>
-                    <h2 data-i18n="login.title" style="font-size: 1.35rem; font-family: 'Outfit', sans-serif;">클럽 정산 로그인
-                    </h2>
-                    <p id="app-version-info"
-                        style="font-size: 0.75rem; color: rgba(139,92,246,0.7); margin-top: 0.25rem; text-align: center; letter-spacing: 0.02em; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px;"
-                        title="클릭하면 업데이트 내역을 볼 수 있습니다">버전 확인 중...</p>
-                </div>
-                <div class="card-body" style="padding-top: 0.5rem; gap: 1rem;">
-                    <div class="pin-display-container">
-                        <div class="pin-dot"></div>
-                        <div class="pin-dot"></div>
-                        <div class="pin-dot"></div>
-                        <div class="pin-dot"></div>
-                        <div class="pin-dot"></div>
-                        <div class="pin-dot"></div>
-                    </div>
-                    <div id="pin-error-text" class="form-error-msg hidden" data-i18n="login.error"
-                        style="text-align: center; margin: 0 0 0.5rem; font-size: 0.8rem; padding: 0.35rem;">비밀번호가 올바르지
-                        않거나 네트워크 오류입니다.</div>
-                    <div class="pin-keypad">
-                        <button type="button" class="pin-key" data-value="1">1</button>
-                        <button type="button" class="pin-key" data-value="2">2</button>
-                        <button type="button" class="pin-key" data-value="3">3</button>
-                        <button type="button" class="pin-key" data-value="4">4</button>
-                        <button type="button" class="pin-key" data-value="5">5</button>
-                        <button type="button" class="pin-key" data-value="6">6</button>
-                        <button type="button" class="pin-key" data-value="7">7</button>
-                        <button type="button" class="pin-key" data-value="8">8</button>
-                        <button type="button" class="pin-key" data-value="9">9</button>
-                        <button type="button" class="pin-key" data-value="clear">C</button>
-                        <button type="button" class="pin-key" data-value="0">0</button>
-                        <button type="button" class="pin-key" data-value="back">⌫</button>
-                    </div>
-                    <div style="margin-top: 0.5rem; display: flex; flex-direction: column; gap: 0.5rem; width: 100%;">
-                        <div id="go-to-register" class="auth-toggle-link" data-i18n="login.go_register">처음 사용하시나요? 회원
-                            등록하기</div>
-                        <button type="button" id="clear-cache-btn"
-                            style="background:rgba(139,92,246,0.12); border:1px solid rgba(139,92,246,0.35); color:rgba(200,180,255,0.85); font-size:0.78rem; font-weight:600; cursor:pointer; padding:0.55rem 1rem; border-radius:10px; width:100%; letter-spacing:0.02em;">🔄
-                            로그인 전에 이 버튼을 먼저 눌러주세요</button>
-                    </div>
-                </div>
-            </div>
-
-            <!-- 회원 등록 모드 -->
-            <div id="register-mode-section" class="hidden">
-                <div class="card-header"
-                    style="justify-content: center; text-align: center; flex-direction: column; gap: 0.5rem; border-bottom: none; padding-bottom: 0;">
-                    <span class="card-icon" style="font-size: 2.2rem; margin: 0;">📝</span>
-                    <h2 data-i18n="register.title" style="font-size: 1.35rem; font-family: 'Outfit', sans-serif;">신규 회원
-                        등록</h2>
-                    <p data-i18n="register.subtitle"
-                        style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.1rem; text-align: center;">이름과
-                        로그인용 6자리 PIN 번호를 등록하세요.<br>💡 사번이 CG001234 형식이라면 'CG'를 뺀 001234를 PIN으로 입력하세요.</p>
-                </div>
-                <div class="card-body" style="padding-top: 0.5rem; gap: 1rem;">
-                    <div class="register-form-container">
-                        <div class="input-group">
-                            <label for="register-name-input" data-i18n="label.name">이름</label>
-                            <input type="text" id="register-name-input" data-i18n-ph="ph.name" placeholder="예: 홍길동"
-                                autocomplete="off">
-                        </div>
-                        <div class="input-group">
-                            <label for="register-pin-input" data-i18n="register.pin_label">6자리 PIN 번호</label>
-                            <input type="password" id="register-pin-input" pattern="[0-9]*" inputmode="numeric"
-                                maxlength="6" data-i18n-ph="register.pin_ph" placeholder="숫자 6자리 입력">
-                        </div>
-                        <div class="input-group">
-                            <label for="register-email-prefix-input">회사 이메일</label>
-                            <div style="display:flex; align-items:center; border:1px solid var(--card-border); border-radius:var(--radius-sm, 8px); background:var(--input-bg, rgba(255,255,255,0.06)); overflow:hidden;">
-                                <input type="text" id="register-email-prefix-input" placeholder="아이디 입력 (예: jkim47)" autocomplete="off"
-                                    style="flex:1; min-width:0; border:none; background:transparent; padding:0.55rem 0.65rem; color:var(--text-primary); outline:none;">
-                                <span style="padding:0.55rem 0.75rem; font-size:0.85rem; font-weight:700; color:var(--text-secondary); background:rgba(148,163,184,0.14); border-left:1px solid var(--card-border); white-space:nowrap;">@mmm.com</span>
-                            </div>
-                        </div>
-                        <div id="register-error-text" class="form-error-msg hidden"
-                            style="text-align: center; margin: 0; font-size: 0.8rem; padding: 0.35rem;"></div>
-                        <button id="submit-register-btn" class="btn-primary" data-i18n="register.submit"
-                            style="width:100%; padding:0.65rem; border-radius:10px; font-weight:600;">회원 등록 완료</button>
-                        <div id="go-to-login" class="auth-toggle-link" data-i18n="register.go_login">이미 가입하셨나요? 로그인하기
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- 이메일·비밀번호 로그인 / 신규 회원 / 비밀번호 초기화 (js/new-auth.js, 기본 비활성) -->
+    <!-- 이메일·비밀번호 로그인 / 신규 회원 / 비밀번호 초기화 (js/new-auth.js) — v1.7.178 PIN 로그인 화면 삭제 후 유일한 로그인 화면 -->
     <div id="new-auth-modal" class="nat-overlay" style="display:none;" role="dialog" aria-modal="true">
         <div class="nat-card">
             <div class="nat-body">
@@ -1986,6 +1891,7 @@
                     </div>
                     <h2 class="nat-title">클럽 정산 로그인</h2>
                     <p class="nat-desc">회사 이메일과 비밀번호로 로그인해 주세요.</p>
+                    <p id="app-version-info" class="nat-version" title="클릭하면 업데이트 내역을 볼 수 있습니다">버전 확인 중...</p>
 
                     <label class="nat-label" for="na-login-email">이메일</label>
                     <div class="nat-email"><input type="text" id="na-login-email" class="nat-email-input" autocomplete="username" placeholder="아이디 (예: hong)" autocapitalize="off" spellcheck="false"><span class="nat-email-suffix">@mmm.com</span></div>
@@ -2007,12 +1913,13 @@
                     <div class="nat-divider"><span>또는</span></div>
                     <p class="nat-center">계정이 없으신가요? <button type="button" class="nat-link" data-goto="new">신규 가입</button></p>
                     <button type="button" id="na-open-legacy" class="nat-btn-secondary">기존 PIN으로 계정 전환</button>
+                    <button type="button" id="clear-cache-btn" class="nat-cache-btn">🔄 화면이 이상하면 이 버튼을 눌러 주세요 (앱 캐시 초기화)</button>
                 </div>
 
                 <!-- 신규 회원 -->
                 <div class="auth-view hidden" data-view="new">
                     <h2 class="nat-title">신규 회원 가입</h2>
-                    <p class="nat-desc">회사 이메일로 가입하면 관리자 승인 후 이용할 수 있습니다.</p>
+                    <p class="nat-desc">회사 이메일로 가입하고 메일 인증을 마치면 바로 이용할 수 있습니다.</p>
                     <label class="nat-label" for="na-new-name">이름</label>
                     <input type="text" id="na-new-name" class="nat-input" placeholder="예: 홍길동">
                     <label class="nat-label" for="na-new-email">회사 이메일</label>

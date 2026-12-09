@@ -84,7 +84,7 @@
    | 개인 이력 동기화 (`_bindPersonalHistoryListener` / `save`) | `settlements/{PIN}/settlementHistory`는 로그인 중 실시간 리스너로 갱신하고, `save()`는 `.update()`로 세션 필드만 쓰며 `settlementHistory`를 포함하지 않는다. `.set()` 복귀·이력 포함 금지 | v1.7.108 | 다른 회원·관리자가 수정·삭제한 이력이 작성자의 다음 저장/정산 확정 때 되살아남 |
    | 공유 명부 저장 (`settlements/000000/directory`) | 정산 확정·이력 수정·삭제 시 사원별 `count`/`counts` 패치로만 저장. 패치가 비었을 때 명부 전체를 계산 결과로 덮어쓰는 폴백 금지 | v1.7.109 | 명부를 못 읽은 순간 빈 명부로 덮어써 전 직원이 사라짐 |
    | `bulkImportDirectory` (js/directory.js) | 기본 명부 파일 → 공유 명부는 **추가 전용**. 공유 명부 수신(`_directorySharedLoaded`) 후에만 쓰고, `directoryImportedIds`에 기록된 사번은 다시 추가하지 않으며, 삭제·이름 변경은 하지 않음 | v1.7.109 | 관리자가 삭제한 퇴사자가 매 로그인마다 되살아나거나 직접 등록한 직원이 지워짐 |
-   | 로그인 상태 배지 (`statusBadge`) | 사용자 이름이 들어가는 배지는 `textContent`로만 쓰고 PIN은 뒤 2자리만 표시. `innerHTML` 복귀 금지 | v1.7.110 | 이름에 넣은 스크립트가 실행됨 / PIN 화면 노출 |
+   | 로그인 상태 배지 (`statusBadge`) | 사용자 이름이 들어가는 배지는 `textContent`로만 쓰고 PIN은 표시하지 않음 (v1.7.178부터 PIN 표시 제거). `innerHTML` 복귀 금지 | v1.7.110, v1.7.178 | 이름에 넣은 스크립트가 실행됨 / PIN 화면 노출 |
    | 명부 사본 미저장 (`save`, js/directory.js) | 전사원 명부는 `settlements/000000/directory`만 기준 — `localStorage club_expense_directory`·`save()`의 `directory` 필드·개인 경로 미러 쓰기 재추가 금지 (작성자 `directory` 원자 저장 행은 별도 유지) | v1.7.110 | 공용 PC에 직원 명단 잔류, 저장마다 명부 전체 업로드 |
    | 저장 실패 처리 (`reportSaveFailure`, js/ui-modals.js) | Firebase·localStorage 쓰기 실패를 `.catch(() => {})`로 버리지 말고 `window.reportSaveFailure?.(...)`로 기록 (사용자 데이터는 안내, 내부 정리는 `notify:false`) | v1.7.110 | 저장 실패를 사용자가 모름 |
    | 관리자 이력 실시간 동기화 (`ensureGlobalHistorySync`) | `renderAdminDashboard` 2단계 직전 `globalHistory`·`deletedHistoryIds` 실시간 연결 유지(특정 콜백만 `off`), 로그아웃 시 `__releaseGlobalHistorySync`. 기존 `.once().then()` 처리 흐름은 그대로. 차트 탭이 열려 있을 때 `.then()`의 최종 `renderAllCharts`(진입 애니메이션)는 `requestAnimationFrame`으로 미뤄 탭 진입 rAF 렌더 **뒤에** 실행 | v1.7.110~111 | 탭 전환마다 전체 이력 재다운로드 / 캐시 즉시 응답으로 진입 애니메이션이 덮어써져 사라짐 |
@@ -104,7 +104,7 @@
    - **커밋·푸시 전 필수 검증 게이트 (예외 없음)**:
      1. `node --check app.js` 및 `node --check sw.js` 단독 실행 시 종료 코드 `0` 확인.
      2. Playwright 실제 브라우저 검수에서 **`pageerror === 0`**, **`console.error === 0`** 확인.
-     3. 로그인 화면에서 **PIN 키패드 버튼(`.pin-key`) 마우스 클릭**과 **키보드 숫자 입력**이 모두 정상 작동하여 로그인까지 완료되는지 매 배포 전 반드시 직접 확인. 하나라도 실패하면 절대 커밋·푸시 금지.
+     3. 로그인 화면(v1.7.178부터 이메일·비밀번호 로그인 `#new-auth-modal`만 존재, PIN 로그인 화면 삭제)이 표시되고, 이메일·비밀번호 입력칸·[로그인]·[기존 PIN으로 계정 전환]·[신규 가입] 버튼이 정상 작동하는지 매 배포 전 반드시 직접 확인. 하나라도 실패하면 절대 커밋·푸시 금지.
 
 ---
 
@@ -234,7 +234,7 @@
     `state-entry`(비용 항목·참석자·`addAttendee`·`clearClubData`) / `state-render`(`render`·`updateClubBudgetProgress`·`escapeHtml`).
     상태값(속성)은 `app.js`의 `AppState` 정의에 남는다. **반드시 `app.js` 바로 뒤, `js/directory.js` 앞에 로드** — 명부 모듈이 덮어쓰는 순서 유지.
   - `js/changelog-data.js`: 업데이트 내역 모달 데이터(`window.APP_CHANGELOG`) — `app.js`보다 먼저 로드 (v1.7.112)
-  - `js/init-core.js` / `js/init-settings.js` (v1.7.119): `app.js` DOMContentLoaded 시작 블록 중 초기화·PIN 키패드 위임(`window.__initCore(getPinKeyHandler)`)과 설정 패널·Google 웹훅(`window.__initSettings()`)을 분리. 실행 순서·본문 동일, `index.html` `app.js` 바로 앞에 로드
+  - `js/init-core.js` / `js/init-settings.js` (v1.7.119): `app.js` DOMContentLoaded 시작 블록 중 초기화(`window.__initCore()`, v1.7.178 PIN 키패드 위임 제거)와 설정 패널·Google 웹훅(`window.__initSettings()`)을 분리. 실행 순서·본문 동일, `index.html` `app.js` 바로 앞에 로드
   - `js/init-settlement-actions.js` (v1.7.121): `app.js` DOMContentLoaded 중 정산 확정·엑셀·이메일 보고서 액션 구역 분리 (`window.__initSettlementActions()`). 공유 변수 0개 구역, 본문 동일, `index.html` 에서 init-settings 다음에 로드
   - `js/init-attendees.js` (v1.7.126): `app.js` DOMContentLoaded 중 참석자 입력·자동완성·전사원 명부 검색·종전 참석자 불러오기 구역 분리 (`window.__initAttendees()`). 바깥 공유 변수 없음, `index.html` 에서 init-settlement-actions 다음에 로드
   - `js/init-expense-form.js` (v1.7.128): `app.js` DOMContentLoaded 중 비용 항목 입력 폼(추가·수정·카드 분담·영수증·자동 계산) 구역 분리 (`window.__initExpenseForm({ syncPrizeTotalFromItems })`). 바깥 함수는 인자로 전달, `index.html` 에서 init-attendees 다음에 로드
@@ -257,7 +257,7 @@
 - [`CODE_REVIEW.md`](CODE_REVIEW.md) — **매 작업 시작 전 필독**: v1.6.201 검증 결과, 재수정 금지 항목 상세, 승인된 백로그(사용자 명시 요청 시에만 착수)
 - [`ADMIN_DASHBOARD_UX_NOTES.md`](ADMIN_DASHBOARD_UX_NOTES.md) — 관리자 첫 화면 UX 진단과 적용한 개선 기록
 
-현재 버전: **v1.7.177** (`sw.js` `APP_VERSION`)
+현재 버전: **v1.7.178** (`sw.js` `APP_VERSION`)
 
 ---
 

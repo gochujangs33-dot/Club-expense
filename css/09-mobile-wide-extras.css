@@ -1,40 +1,4 @@
 /* css/09-mobile-wide-extras.css — 로그인 전환 · 참석자 드롭다운 · 전 화면 모바일 보정 · 와이드 화면 · 요일 요약 · 정회원 모달 (v1.7.116 style.css에서 분리 · index.html 의 로드 순서 01→09 유지 필수) */
-/* Auth toggle form in login modal */
-.auth-toggle-link {
-    font-size: 0.82rem;
-    color: var(--color-secondary);
-    text-align: center;
-    cursor: pointer;
-    text-decoration: underline;
-    margin-top: 0.5rem;
-}
-
-.auth-toggle-link:hover {
-    color: var(--color-primary-light);
-}
-
-.register-form-container {
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-    width: 100%;
-    animation: fadeIn 0.25s ease;
-}
-
-.register-form-container input {
-    width: 100%;
-    padding: 0.65rem 1rem;
-    background: rgba(15, 23, 42, 0.5);
-    border: 1px solid var(--card-border);
-    border-radius: 10px;
-    color: var(--text-primary);
-    font-size: 0.9rem;
-}
-
-.register-form-container input:focus {
-    outline: none;
-    border-color: var(--color-secondary);
-}
 
 
 
@@ -190,16 +154,6 @@
         overscroll-behavior: contain;
     }
     .modal .card-header { align-items: flex-start; }
-    .modal .pin-modal-card {
-        width: min(340px, 92vw) !important;
-        max-width: 340px !important;
-        margin: auto !important;
-        padding: 1.5rem 1.25rem !important;
-    }
-    .modal .pin-modal-card .card-header {
-        align-items: center !important;
-        text-align: center !important;
-    }
     .modal .form-actions > button { min-height: 2.65rem; }
     textarea { width: 100%; max-width: 100%; min-width: 0; }
 
