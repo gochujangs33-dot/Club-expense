@@ -713,6 +713,14 @@ window.__installAuthFirebaseUI = function (B) {
         showConfirmModal(
             t('confirm.logout') || '로그아웃 하시겠습니까?',
             () => {
+                // 새 이메일 로그인 사용 중: 이메일 계정에서 로그아웃 후 새로고침 (익명 연결 재설정 + 새 로그인 화면 표시)
+                if (window.__newAuthEnabled) {
+                    window.__emailBridgePin = null;
+                    const auth = (typeof firebaseAuth !== 'undefined' && firebaseAuth) ? firebaseAuth : null;
+                    const done = () => window.location.reload();
+                    if (auth) auth.signOut().then(done, done); else done();
+                    return;
+                }
                 switchToOfflineMode();
                 pinErrorText.classList.add('hidden');
                 resetPinInput();
@@ -727,6 +735,11 @@ window.__installAuthFirebaseUI = function (B) {
     });
 
     loginBtn.addEventListener('click', () => {
+        // 새 이메일 로그인 사용 중이면 이전 PIN 화면 대신 새 로그인 화면을 연다
+        if (window.__newAuthEnabled && typeof window.__showNewAuthLogin === 'function') {
+            window.__showNewAuthLogin();
+            return;
+        }
         pinErrorText.classList.add('hidden');
         resetPinInput();
         document.getElementById('login-mode-section').classList.remove('hidden');

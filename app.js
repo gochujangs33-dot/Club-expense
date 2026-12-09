@@ -1,7 +1,7 @@
 /**
  * Club Expense Settlement App - Main JavaScript Logic
  */
-const APP_VERSION      = '1.7.176';
+const APP_VERSION      = '1.7.177';
 const APP_VERSION_DATE = '2026.12.10';
 
 // 전역 조회 연도 상태 (기본값: 현재 연도, 'ALL'이면 전체 연도)
@@ -93,9 +93,14 @@ try {
         firebaseDb = firebase.database();
         if (typeof firebase.auth === 'function') {
             firebaseAuth = firebase.auth();
-            // 비공개 보안 규칙(auth != null) 환경에서 사이트 접속 시 백그라운드로 안전하게 자동 인증 세션 획득
-            firebaseAuth.signInAnonymously().catch(err => {
-                console.warn("Firebase anonymous auth:", err.message || err);
+            // 로그인된 계정이 없을 때만 익명 세션을 만든다 (PIN 조회용).
+            // 저장된 이메일 로그인 세션을 익명으로 덮어쓰지 않도록 첫 인증 상태를 확인한 뒤 실행 (v1.7.177)
+            const unsubFirstAuth = firebaseAuth.onAuthStateChanged(user => {
+                unsubFirstAuth();
+                if (user) return;
+                firebaseAuth.signInAnonymously().catch(err => {
+                    console.warn("Firebase anonymous auth:", err.message || err);
+                });
             });
         }
         console.log("Firebase initialized successfully.");

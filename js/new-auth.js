@@ -83,7 +83,7 @@
                 else localStorage.removeItem(SAVED_EMAIL_KEY);
                 showError(err, '');
                 hideModal();
-                await bridgeToPin(firebaseAuth.currentUser);
+                await bridgeOrShowLogin(firebaseAuth.currentUser);
             } catch (e) {
                 showError(err, '이메일 또는 비밀번호가 올바르지 않습니다.');
             }
@@ -146,15 +146,35 @@
             if (link !== user.uid) { alert('이 계정은 PIN 기록과 연결되어 있지 않습니다. 관리자에게 문의해 주세요.'); return; }
             // 이메일 로그인으로 본인 확인이 끝난 PIN 이므로 PIN 로그인 기한 차단에서 제외
             window.__emailBridgePin = String(pin);
-            const pinModal = document.getElementById('pin-login-modal');
-            if (pinModal) { pinModal.classList.remove('hidden'); pinModal.style.display = ''; }
+            // 이전 PIN 화면은 숨긴 채로 둔다 (화면 겹침 방지). 키패드 버튼은 숨겨져 있어도 클릭 이벤트로 동작한다.
+            const clearKey = document.querySelector('.pin-key[data-value="clear"]');
+            if (clearKey) clearKey.click();
             for (const d of String(pin)) {
                 const key = document.querySelector(`.pin-key[data-value="${d}"]`);
                 if (key) key.click();
             }
+            // 연결 결과 확인: 일정 시간 안에 로그인되지 않으면 PIN 화면의 오류 문구를 안내
+            const started = Date.now();
+            while (!(window.AppState && window.AppState.isLoggedIn) && Date.now() - started < 15000) {
+                const errEl = document.getElementById('pin-error-text');
+                if (errEl && !errEl.classList.contains('hidden') && errEl.textContent.trim()) {
+                    alert('앱 연결에 실패했습니다: ' + errEl.textContent.trim());
+                    return;
+                }
+                await new Promise(r => setTimeout(r, 300));
+            }
+            if (!(window.AppState && window.AppState.isLoggedIn)) {
+                alert('앱 연결이 지연되고 있습니다. 새로고침 후 다시 로그인해 주세요.');
+            }
         } catch (e) {
             alert('앱 연결에 실패했습니다: ' + (e && e.message ? e.message : e));
         }
+    }
+
+    // 앱 연결에 실패하면(인증 전·신규 회원·오류) 로그인 화면을 다시 보여 준다
+    async function bridgeOrShowLogin(user) {
+        await bridgeToPin(user);
+        if (!(window.AppState && window.AppState.isLoggedIn)) showModal();
     }
 
     const wiz = { pin: null, name: '', email: '', role: 'member' };
@@ -256,7 +276,7 @@
                 closeWizard();
                 hideModal();
                 // 전환 직후에는 이미 이 계정으로 로그인된 상태이므로 바로 앱에 연결한다
-                await bridgeToPin(firebaseAuth.currentUser);
+                await bridgeOrShowLogin(firebaseAuth.currentUser);
             } catch (e) {
                 showError(err, '전환에 실패했습니다: ' + (e && e.message ? e.message : e));
             }
@@ -413,10 +433,20 @@
     function init() {
         if (!$('new-auth-modal') || !$('legacy-wizard-modal')) return;
         initLogin(); initWizard(); initNew(); initVerify(); initReset(); initSetPassword();
+        // 로그아웃·상단 [로그인] 버튼에서 이전 PIN 화면 대신 새 로그인 화면을 연다 (js/auth-firebase.js)
+        window.__showNewAuthLogin = () => { showModalView('login'); showModal(); };
         document.querySelectorAll('#new-auth-modal [data-goto]').forEach(btn => {
             btn.addEventListener('click', () => showModalView(btn.dataset.goto));
         });
-        handleResetLink().then(handled => { if (!handled) showModal(); });
+        handleResetLink().then(handled => {
+            if (handled) return;
+            showModal();
+            // 저장된 이메일 로그인 세션이 있으면 바로 앱에 연결 (로그인 정보 저장하기)
+            const unsub = firebaseAuth.onAuthStateChanged(user => {
+                unsub();
+                if (user && !user.isAnonymous) { hideModal(); bridgeOrShowLogin(user); }
+            });
+        });
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
     else init();
