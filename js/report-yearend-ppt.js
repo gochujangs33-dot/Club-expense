@@ -710,8 +710,8 @@ window.__installYearEndPptReport = function (B) {
                 const barH = Math.max(0.08, Math.min(0.15, rowH * 0.55));
                 const textH = Math.min(rowH, 0.22);
                 const nameX = 0.92, nameW = 0.95;
-                const trackX = 1.90, trackW = 1.45;
-                const amountX = 3.42, amountW = 1.92;
+                const trackX = 1.90, trackW = 2.05;
+                const rightX = 4.02, rightW = 1.36;
                 // 글자 폭 추정(인치): 한글·전각 1.0em, 그 외 0.56em — 칸보다 길면 글자를 줄이고, 최소 크기에서도 길면 말줄임
                 const estWidth = (text, pt) => [...String(text)].reduce((w, ch) => w + (/[ᄀ-￿]/.test(ch) ? 1.0 : 0.56), 0) * pt / 72;
                 const fitText = (text, boxW, pt, minPt = 5.5) => {
@@ -731,12 +731,15 @@ window.__installYearEndPptReport = function (B) {
                     const rawColor = clubColorMap[c.name] || '#2563EB';
                     const clubHex = (rawColor.startsWith('#') ? rawColor.slice(1) : rawColor).toUpperCase();
 
+                    // 1) 좌측 클럽명
                     const nameFit = fitText(c.name, nameW - 0.03, fontSize);
                     s3.addText(nameFit.t, {
                         x: nameX, y: midY, w: nameW, h: textH,
                         fontSize: nameFit.size, bold: true, color: clubHex, fontFace: font,
                         align: 'left', valign: 'middle', margin: 0, wrap: false
                     });
+
+                    // 2) 소진율 막대 (트랙 + 채움)
                     s3.addShape(pptx.ShapeType.roundRect, {
                         x: trackX, y: barY, w: trackW, h: barH,
                         rectRadius: 0.03, fill: { color: 'F1F5F9' }, line: { color: 'E2E8F0', width: 0.5 }
@@ -746,17 +749,60 @@ window.__installYearEndPptReport = function (B) {
                         x: trackX, y: barY, w: fillW, h: barH,
                         rectRadius: 0.03, fill: { color: clubHex }, line: { color: clubHex, width: 0 }
                     });
-                    const rateInside = fillW >= 0.55;
-                    s3.addText(`${rate.toFixed(1)}%`, {
-                        x: rateInside ? trackX + fillW - 0.55 : trackX + fillW + 0.04, y: midY, w: 0.52, h: textH,
-                        fontSize: Math.max(5.5, fontSize - 0.5), bold: true, color: rateInside ? 'FFFFFF' : clubHex, fontFace: font,
-                        align: rateInside ? 'right' : 'left', valign: 'middle', margin: 0, wrap: false
+
+                    // 3) 사용 금액은 막대 안(왼쪽), 소진율 %는 막대 끝 안쪽(오른쪽)에 표시
+                    //    막대가 짧아 안에 들어가지 않으면 막대 바깥 오른쪽에 같은 방식으로 이어서 표시
+                    const pctText = `${rate.toFixed(1)}%`;
+                    const pctW = 0.42;
+                    const amtText = `사용 ${formatAmount(c.support)}원`;
+                    const amtSize = Math.max(5.5, fontSize - 0.4);
+                    const amtNeed = estWidth(amtText, amtSize) + 0.10;
+                    if (fillW >= amtNeed + pctW + 0.05) {
+                        s3.addText(amtText, {
+                            x: trackX + 0.06, y: midY, w: fillW - pctW - 0.10, h: textH,
+                            fontSize: amtSize, bold: true, color: 'FFFFFF', fontFace: font,
+                            align: 'left', valign: 'middle', margin: 0, wrap: false
+                        });
+                        s3.addText(pctText, {
+                            x: trackX + fillW - pctW - 0.05, y: midY, w: pctW, h: textH,
+                            fontSize: Math.max(5.5, fontSize - 0.5), bold: true, color: 'FFFFFF', fontFace: font,
+                            align: 'right', valign: 'middle', margin: 0, wrap: false
+                        });
+                    } else {
+                        const pctX = trackX + fillW + 0.04;
+                        s3.addText(pctText, {
+                            x: pctX, y: midY, w: pctW, h: textH,
+                            fontSize: Math.max(5.5, fontSize - 0.5), bold: true, color: clubHex, fontFace: font,
+                            align: 'left', valign: 'middle', margin: 0, wrap: false
+                        });
+                        const amtX = pctX + pctW;
+                        const amtBoxW = Math.max(0.3, trackX + trackW - amtX);
+                        const amtFit = fitText(amtText, amtBoxW, amtSize, 5);
+                        s3.addText(amtFit.t, {
+                            x: amtX, y: midY, w: amtBoxW, h: textH,
+                            fontSize: amtFit.size, color: '334155', fontFace: font,
+                            align: 'left', valign: 'middle', margin: 0, wrap: false
+                        });
+                    }
+
+                    // 4) 우측: 배정 금액 (윗줄) / 잔여 금액 (아랫줄, 초과면 빨간색)
+                    const isOver = c.remaining < 0;
+                    const remLine = isOver
+                        ? `초과 ${formatAmount(Math.abs(c.remaining))}원`
+                        : `잔여 ${formatAmount(c.remaining)}원`;
+                    const budgetLine = `배정 ${formatAmount(c.budget)}원`;
+                    const rightSize = Math.max(5.5, fontSize - 0.6);
+                    const halfH = textH / 2;
+                    const budgetFit = fitText(budgetLine, rightW - 0.03, rightSize, 5);
+                    s3.addText(budgetFit.t, {
+                        x: rightX, y: midY, w: rightW, h: halfH,
+                        fontSize: budgetFit.size, bold: true, color: '0F172A', fontFace: font,
+                        align: 'right', valign: 'middle', margin: 0, wrap: false
                     });
-                    const overText = c.remaining < 0 ? ` (초과 ${formatAmount(Math.abs(c.remaining))})` : '';
-                    const amountFit = fitText(`사용 ${formatAmount(c.support)} / 배정 ${formatAmount(c.budget)}원${overText}`, amountW - 0.05, Math.max(5.5, fontSize - 0.8), 5);
-                    s3.addText(amountFit.t, {
-                        x: amountX, y: midY, w: amountW, h: textH,
-                        fontSize: amountFit.size, color: '334155', fontFace: font,
+                    const remFit = fitText(remLine, rightW - 0.03, rightSize, 5);
+                    s3.addText(remFit.t, {
+                        x: rightX, y: midY + halfH, w: rightW, h: halfH,
+                        fontSize: remFit.size, bold: true, color: isOver ? 'DC2626' : '1E40AF', fontFace: font,
                         align: 'right', valign: 'middle', margin: 0, wrap: false
                     });
                 });
