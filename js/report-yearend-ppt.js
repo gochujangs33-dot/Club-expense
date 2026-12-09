@@ -930,7 +930,7 @@ window.__installYearEndPptReport = function (B) {
                 line: { color: 'E2E8F0', width: 1 }
             });
 
-            const tableHeaders = ['클럽명', '배정 예산', '총 결제액', '회사 지원금', '자부담', '소진율', '실인원', '평균인원', '전체 참석', '비회원', '상품비', '행사수'];
+            const tableHeaders = ['클럽명', '배정 예산', '총 결제액', '회사 지원금', '인당 회사지원금', '자부담', '소진율', '실인원', '평균인원', '전체 참석', '비회원', '상품비', '행사수'];
             const s4HeaderRow = tableHeaders.map(h => ({
                 text: h,
                 options: { fill: '1E293B', color: 'FFFFFF', bold: true, align: 'center', fontSize: 8.0, margin: [2, 1, 2, 1] }
@@ -945,6 +945,7 @@ window.__installYearEndPptReport = function (B) {
                     formatAmount(c.budget) + '원',
                     formatAmount(c.spend) + '원',
                     formatAmount(c.support) + '원',
+                    formatAmount(c.totalAttendees > 0 ? Math.round(c.support / c.totalAttendees) : 0) + '원',
                     formatAmount(c.selfPay) + '원',
                     `${c.burnRate.toFixed(1)}%`,
                     `${c.uniqueCount}명`,
@@ -958,7 +959,7 @@ window.__installYearEndPptReport = function (B) {
                     text: val,
                     options: {
                         fill: bg,
-                        align: cIdx === 0 ? 'left' : (cIdx >= 5 ? 'center' : 'right'),
+                        align: cIdx === 0 ? 'left' : (cIdx >= 6 ? 'center' : 'right'),
                         fontSize: 8.0,
                         margin: [1, 2, 1, 2]
                     }
@@ -970,6 +971,7 @@ window.__installYearEndPptReport = function (B) {
                 formatAmount(data.totalBudget) + '원',
                 formatAmount(data.totalSpend) + '원',
                 formatAmount(data.totalSupport) + '원',
+                formatAmount(data.totalAllAttendees > 0 ? Math.round(data.totalSupport / data.totalAllAttendees) : 0) + '원',
                 formatAmount(data.totalSelfPay) + '원',
                 `${data.totalBurnRate.toFixed(1)}%`,
                 `${data.companyUniqueCount}명`,
@@ -985,7 +987,7 @@ window.__installYearEndPptReport = function (B) {
                     fill: 'EFF6FF',
                     color: '1E40AF',
                     bold: true,
-                    align: cIdx === 0 ? 'left' : (cIdx >= 5 ? 'center' : 'right'),
+                    align: cIdx === 0 ? 'left' : (cIdx >= 6 ? 'center' : 'right'),
                     fontSize: 8.2,
                     margin: [2, 1, 2, 1]
                 }
