@@ -295,7 +295,97 @@
     }
 
     // ── 신규 회원 ───────────────────────────────────────────
+    // ── 신규 회원: 이름으로 전사원 명부에서 사번 찾기 (v1.7.183) ──
+    // 로그인 전(익명)에는 DB 명부를 읽을 수 없으므로, 앱과 함께 배포되는 명부 파일(lib/employee_directory.json, [이름, 사번] 목록)을 사용한다.
+    let employeeListPromise = null;
+    function loadEmployeeList() {
+        if (!employeeListPromise) {
+            employeeListPromise = fetch('./lib/employee_directory.json', { cache: 'no-cache' })
+                .then(res => res.ok ? res.json() : [])
+                .then(list => Array.isArray(list) ? list.filter(r => Array.isArray(r) && r[0] && r[1]).map(r => ({ name: String(r[0]).trim(), id: String(r[1]).trim() })) : [])
+                .catch(() => []);
+        }
+        return employeeListPromise;
+    }
+    const EMPID_RE = /^[A-Za-z0-9-]{1,20}$/;
+    // 기준 명부는 DB(settlements/000000/directory)다. 로그인 전에도 '정확한 이름' 한 명의 사번(id·ids)만 읽을 수 있다
+    // (database.rules.json — 목록 조회·누적 횟수 읽기는 불가). DB 조회가 안 되면 명부 파일로 찾는다.
+    const INVALID_KEY_RE = /[.#$\[\]\/]/;
+    async function findEmployeeIds(name) {
+        if (!name) return [];
+        if (!INVALID_KEY_RE.test(name) && typeof firebaseDb !== 'undefined' && firebaseDb) {
+            try {
+                const base = `settlements/000000/directory/${name}`;
+                const [idSnap, idsSnap] = await Promise.all([
+                    firebaseDb.ref(`${base}/id`).once('value'),
+                    firebaseDb.ref(`${base}/ids`).once('value')
+                ]);
+                const ids = [];
+                const idsVal = idsSnap.val();
+                if (Array.isArray(idsVal)) idsVal.forEach(v => { if (v) ids.push(String(v).trim()); });
+                else if (idsVal && typeof idsVal === 'object') Object.values(idsVal).forEach(v => { if (v) ids.push(String(v).trim()); });
+                if (idSnap.val()) ids.push(String(idSnap.val()).trim());
+                const unique = [...new Set(ids.filter(Boolean))];
+                if (unique.length) return unique.map(id => ({ name, id }));
+            } catch (_) { /* 규칙 미반영 등으로 읽기 실패 → 명부 파일 사용 */ }
+        }
+        const list = await loadEmployeeList();
+        return list.filter(e => e.name === name);
+    }
+    function renderEmpIdHint(name, matches) {
+        const hint = $('na-new-empid-hint');
+        const empInput = $('na-new-empid');
+        hint.textContent = '';
+        hint.className = 'nat-empid-hint';
+        if (!name) return;
+        if (matches.length === 0) {
+            hint.textContent = '전사원 명부에 없는 이름입니다. 사번을 직접 입력해 주세요.';
+            hint.classList.add('is-warn');
+            return;
+        }
+        if (matches.length === 1) {
+            empInput.value = matches[0].id;
+            hint.textContent = `전사원 명부에서 찾았습니다: ${matches[0].name} (사번 ${matches[0].id})`;
+            hint.classList.add('is-ok');
+            return;
+        }
+        // 동명이인: 본인 사번을 고르게 한다 (textContent 로만 표시)
+        hint.textContent = `같은 이름이 ${matches.length}명 있습니다. 본인 사번을 선택해 주세요: `;
+        matches.forEach(m => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'nat-empid-choice' + (empInput.value === m.id ? ' is-selected' : '');
+            b.textContent = m.id;
+            b.addEventListener('click', () => {
+                empInput.value = m.id;
+                empInput.dataset.auto = '1'; // 명부에서 고른 값 → 이름이 바뀌면 다시 비움
+                hint.querySelectorAll('.nat-empid-choice').forEach(x => x.classList.toggle('is-selected', x === b));
+            });
+            hint.appendChild(b);
+        });
+    }
+    function initEmpIdLookup() {
+        const nameInput = $('na-new-name');
+        let timer = null;
+        const lookup = () => {
+            const name = nameInput.value.trim();
+            findEmployeeIds(name).then(matches => {
+                if (nameInput.value.trim() !== name) return; // 입력이 바뀌었으면 무시
+                // 이름이 바뀌어 기존 자동 입력 사번이 맞지 않으면 비운다
+                const empInput = $('na-new-empid');
+                if (empInput.dataset.auto === '1' && !matches.some(m => m.id === empInput.value)) { empInput.value = ''; }
+                renderEmpIdHint(name, matches);
+                // 명부에서 채워지거나 고른 사번이면 '자동' 표시 → 이름이 바뀌면 다시 비운다. 직접 입력한 값은 유지.
+                empInput.dataset.auto = (empInput.value && matches.some(m => m.id === empInput.value)) ? '1' : '';
+            });
+        };
+        nameInput.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(lookup, 250); });
+        nameInput.addEventListener('blur', lookup);
+        $('na-new-empid').addEventListener('input', e => { e.target.dataset.auto = ''; });
+    }
+
     function initNew() {
+        initEmpIdLookup();
         const pw = $('na-new-password'), pw2 = $('na-new-password2');
         const refresh = () => {
             renderRules(pw, $('na-new-rules'));
@@ -306,8 +396,11 @@
         $('na-new-submit').addEventListener('click', async () => {
             const err = $('na-new-error');
             const name = $('na-new-name').value.trim();
+            const empId = $('na-new-empid').value.trim();
             const email = toFullEmail($('na-new-email').value);
             if (!name || !email || !pw.value) { showError(err, '이름, 이메일, 비밀번호를 모두 입력해 주세요.'); return; }
+            if (!empId) { showError(err, '사번을 입력하거나 명부에서 선택해 주세요.'); return; }
+            if (!EMPID_RE.test(empId)) { showError(err, '사번은 영문·숫자로만 입력해 주세요.'); return; }
             if (!isCompanyEmail(email)) { showError(err, `회사 이메일(${EMAIL_DOMAIN})만 가입할 수 있습니다.`); return; }
             if (!isPasswordValid(pw.value)) { showError(err, '비밀번호 규칙을 모두 만족해 주세요.'); return; }
             if (!renderMatch(pw, pw2, $('na-new-match'))) { showError(err, '두 비밀번호가 일치하지 않습니다.'); return; }
@@ -316,7 +409,7 @@
                 // 계정 생성 후 회사 메일로 인증 메일 발송. 인증이 끝나야 자동 승인된다.
                 await firebaseAuth.setPersistence(firebase.auth.Auth.Persistence.NONE);
                 const cred = await firebaseAuth.createUserWithEmailAndPassword(email, pw.value);
-                pending = { user: cred.user, name, email, consentAt: Date.now() };
+                pending = { user: cred.user, name, email, employeeId: empId, consentAt: Date.now() };
                 await cred.user.sendEmailVerification();
                 showError(err, '');
                 $('na-verify-desc').textContent = `${maskEmail(email)} 로 인증 메일을 보냈습니다. 가입하고 인증 완료 전에는 이메일 인증 후 접근이 가능합니다.`;
@@ -354,6 +447,7 @@
                 await firebaseDb.ref(`users/${pending.user.uid}`).set({
                     name: pending.name,
                     email: pending.email,
+                    employeeId: pending.employeeId || null,
                     status: 'approved',
                     role: 'member',
                     registeredAt: Date.now(),

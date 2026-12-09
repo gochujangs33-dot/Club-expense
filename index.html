@@ -1934,7 +1934,11 @@
                     <h2 class="nat-title">신규 회원 가입</h2>
                     <p class="nat-desc">회사 이메일로 가입하고 메일 인증을 마치면 바로 이용할 수 있습니다.</p>
                     <label class="nat-label" for="na-new-name">이름</label>
-                    <input type="text" id="na-new-name" class="nat-input" placeholder="예: 홍길동">
+                    <input type="text" id="na-new-name" class="nat-input" placeholder="예: 홍길동" autocomplete="off">
+                    <!-- v1.7.183: 이름을 입력하면 전사원 명부(lib/employee_directory.json)에서 사번을 찾아 표시 -->
+                    <label class="nat-label" for="na-new-empid">사번</label>
+                    <input type="text" id="na-new-empid" class="nat-input" placeholder="이름을 입력하면 명부에서 찾아 드려요" autocomplete="off" autocapitalize="off" spellcheck="false">
+                    <div id="na-new-empid-hint" class="nat-empid-hint" aria-live="polite"></div>
                     <label class="nat-label" for="na-new-email">회사 이메일</label>
                     <div class="nat-email"><input type="text" id="na-new-email" class="nat-email-input" autocomplete="off" placeholder="아이디 (예: hong)" autocapitalize="off" spellcheck="false"><span class="nat-email-suffix">@mmm.com</span></div>
                     <label class="nat-label" for="na-new-password">비밀번호</label>

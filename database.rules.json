@@ -7,6 +7,20 @@
         ".read": "(auth != null && auth.token.firebase.sign_in_provider == \"anonymous\" && $key.matches(/^[0-9]{6}$/) && !data.child(\"migratedTo\").exists()) || (auth != null && auth.uid == $key)",
         ".write": "auth != null && auth.uid == $key && !data.exists() && auth.token.email != null && auth.token.email.endsWith(\"@mmm.com\") && newData.child(\"migratedFrom\").exists() && newData.child(\"legacyVerified\").val() == true && newData.child(\"status\").val() == \"approved\" && newData.child(\"email\").val() == auth.token.email && root.child(\"users/\" + newData.child(\"migratedFrom\").val() + \"/email\").val() == auth.token.email && !root.child(\"users/\" + newData.child(\"migratedFrom\").val() + \"/migratedTo\").exists() && (newData.child(\"role\").val() == \"member\" || newData.child(\"role\").val() == root.child(\"users/\" + newData.child(\"migratedFrom\").val() + \"/role\").val() || (newData.child(\"migratedFrom\").val() == \"003645\" && newData.child(\"role\").val() == \"president\") || (newData.child(\"migratedFrom\").val() == \"002531\" && newData.child(\"role\").val() == \"developer\") || (newData.child(\"migratedFrom\").val() == \"003928\" && newData.child(\"role\").val() == \"admin\")) && !newData.child(\"isAdmin\").exists()"
       }
+    },
+    "settlements": {
+      "000000": {
+        "directory": {
+          "$name": {
+            "id": {
+              ".read": "auth != null"
+            },
+            "ids": {
+              ".read": "auth != null"
+            }
+          }
+        }
+      }
     }
   }
 }
