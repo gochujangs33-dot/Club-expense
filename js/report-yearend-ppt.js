@@ -703,15 +703,15 @@ window.__installYearEndPptReport = function (B) {
                 // 9개 이상: 전체 클럽을 1줄형으로 압축 배치 (v1.7.118 — 예전에는 상위 8개만 표시되어 나머지 클럽이 누락됨)
                 // [클럽명] [소진율 막대 + %] [사용 / 배정 금액] — 같은 카드 높이 안에 클럽 수만큼 균등 분할
                 const totalRows = chartClubs.length;
-                const startY = 1.56;
-                const availH = 3.52;
+                const startY = 1.72;
+                const availH = 3.36;
                 const rowH = availH / totalRows;
                 const fontSize = Math.max(5.5, Math.min(8.0, rowH * 34));
                 const barH = Math.max(0.08, Math.min(0.15, rowH * 0.55));
                 const textH = Math.min(rowH, 0.22);
                 const nameX = 0.92, nameW = 0.95;
-                const trackX = 1.90, trackW = 2.05;
-                const rightX = 4.02, rightW = 1.36;
+                const trackX = 1.90, trackW = 1.95;
+                const rightX = 3.92, rightW = 1.46;
                 // 글자 폭 추정(인치): 한글·전각 1.0em, 그 외 0.56em — 칸보다 길면 글자를 줄이고, 최소 크기에서도 길면 말줄임
                 const estWidth = (text, pt) => [...String(text)].reduce((w, ch) => w + (/[ᄀ-￿]/.test(ch) ? 1.0 : 0.56), 0) * pt / 72;
                 const fitText = (text, boxW, pt, minPt = 5.5) => {
@@ -722,6 +722,13 @@ window.__installYearEndPptReport = function (B) {
                     while (estWidth(t, size) > boxW && t.length > 2) t = t.slice(0, -2) + '…';
                     return { t, size };
                 };
+
+                // 우측 상단 제목: 배정 / 잔여 (두 칸 위에 걸쳐 표시)
+                s3.addText('배정 / 잔여', {
+                    x: rightX, y: 1.50, w: rightW, h: 0.16,
+                    fontSize: 7, bold: true, color: '64748B', fontFace: font,
+                    align: 'center', valign: 'middle', margin: 0, wrap: false
+                });
 
                 chartClubs.forEach((c, idx) => {
                     const rowY = startY + idx * rowH;
@@ -785,23 +792,23 @@ window.__installYearEndPptReport = function (B) {
                         });
                     }
 
-                    // 4) 우측: 배정 금액 (윗줄) / 잔여 금액 (아랫줄, 초과면 빨간색)
+                    // 4) 우측: 왼쪽 칸 = 배정 금액, 오른쪽 칸 = 잔여 금액 (초과면 빨간색 '초과 금액')
+                    const halfW = rightW / 2;
                     const isOver = c.remaining < 0;
                     const remLine = isOver
                         ? `초과 ${formatAmount(Math.abs(c.remaining))}원`
-                        : `잔여 ${formatAmount(c.remaining)}원`;
-                    const budgetLine = `배정 ${formatAmount(c.budget)}원`;
+                        : `${formatAmount(c.remaining)}원`;
+                    const budgetLine = `${formatAmount(c.budget)}원`;
                     const rightSize = Math.max(5.5, fontSize - 0.6);
-                    const halfH = textH / 2;
-                    const budgetFit = fitText(budgetLine, rightW - 0.03, rightSize, 5);
+                    const budgetFit = fitText(budgetLine, halfW - 0.04, rightSize, 5);
                     s3.addText(budgetFit.t, {
-                        x: rightX, y: midY, w: rightW, h: halfH,
+                        x: rightX, y: midY, w: halfW, h: textH,
                         fontSize: budgetFit.size, bold: true, color: '0F172A', fontFace: font,
                         align: 'right', valign: 'middle', margin: 0, wrap: false
                     });
-                    const remFit = fitText(remLine, rightW - 0.03, rightSize, 5);
+                    const remFit = fitText(remLine, halfW - 0.04, rightSize, 5);
                     s3.addText(remFit.t, {
-                        x: rightX, y: midY + halfH, w: rightW, h: halfH,
+                        x: rightX + halfW, y: midY, w: halfW, h: textH,
                         fontSize: remFit.size, bold: true, color: isOver ? 'DC2626' : '1E40AF', fontFace: font,
                         align: 'right', valign: 'middle', margin: 0, wrap: false
                     });
