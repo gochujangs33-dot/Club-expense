@@ -103,6 +103,14 @@ window.__installAdminDashboard = function (B) {
                     ? `<div style="font-size:0.72rem; color:var(--text-muted); margin-top:0.15rem;">✉️ ${AppState.escapeHtml(user.email)}</div>`
                     : '';
                 const roleBadge = typeof B.getRoleBadgeHtml === 'function' ? B.getRoleBadgeHtml(role) : '';
+                // 사번: 전사원 명부(directory[이름].id / ids)에 지정된 값을 이름 옆에 표시 (이름 기준 조회)
+                const dirEntry = (AppState.directory || {})[user.name];
+                let empIds = [];
+                if (dirEntry && typeof dirEntry === 'object') empIds = Array.isArray(dirEntry.ids) && dirEntry.ids.length ? dirEntry.ids : (dirEntry.id ? [dirEntry.id] : []);
+                else if (dirEntry) empIds = [String(dirEntry)];
+                const empIdHtml = empIds.length
+                    ? `<span style="margin-left:0.45rem; font-size:0.78rem; color:var(--text-muted); white-space:nowrap;">사번 ${empIds.map(id => AppState.escapeHtml(String(id))).join(' / ')}</span>`
+                    : '';
                 // 전환 상태: PIN 회원은 '전환 완료' 여부 표시(users/{PIN}/migratedTo), 메일 가입 회원은 '신규 가입'
                 const isLegacyPinUser = /^\d{6}$/.test(String(pin));
                 const migrationBadge = isLegacyPinUser
@@ -113,7 +121,7 @@ window.__installAdminDashboard = function (B) {
                 tr.innerHTML = `
                     <td>
                         <div style="display:inline-flex; align-items:center; flex-wrap:wrap;">
-                            <strong>${AppState.escapeHtml(user.name)}</strong>
+                            <strong>${AppState.escapeHtml(user.name)}</strong>${empIdHtml}
                             ${roleBadge}
                             ${migrationBadge}
                         </div>

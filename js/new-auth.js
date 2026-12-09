@@ -1,6 +1,7 @@
 // js/new-auth.js — 이메일·비밀번호 로그인 / 기존 회원 계정 전환(3단계 팝업) / 신규 회원 / 비밀번호 초기화 (보안 강화 1단계)
 // 기본값 OFF: 전환 시점(1월)에 NEW_AUTH_ENABLED 를 true 로 바꿔 배포한다. OFF 동안에는 기존 PIN 로그인만 동작한다.
-// 계정 생성 후 기존 기록 연결(window.__legacyMigrate)과 신규 회원 승인 요청(window.__registerNewMember)은 서버 쪽 처리가 준비되어야 동작한다.
+// 계정 전환(migrateLegacy)은 PIN 기록의 회사 메일과 일치할 때만 규칙이 허용한다 (메일 인증 없이 전환, 2026-12-10 결정).
+// 전환된 계정으로 로그인하면 bridgeToPin 이 기존 PIN 로그인 흐름을 실행한다. 신규 회원(PIN 없음)의 앱 연결은 아직 미구현.
 (function () {
     const NEW_AUTH_ENABLED = false;
     if (!NEW_AUTH_ENABLED) return;
@@ -82,6 +83,7 @@
                 else localStorage.removeItem(SAVED_EMAIL_KEY);
                 showError(err, '');
                 hideModal();
+                await bridgeToPin(firebaseAuth.currentUser);
             } catch (e) {
                 showError(err, '이메일 또는 비밀번호가 올바르지 않습니다.');
             }
@@ -91,7 +93,65 @@
     }
 
     // ── 기존 회원 계정 전환 팝업 (3단계) ─────────────────────
-    const wiz = { pin: null, name: '', email: '' };
+    // ── 계정 전환 처리 (PIN 기록 → 새 이메일 계정) ─────────────
+    // 순서: ① 계정 생성 + users/{uid} 기록 → ② PIN 기록 점유(users/{PIN}/migratedTo) → ③ 개인 임시 저장 복사 → ④ 감사 로그
+    // 각 단계는 보안 규칙(database.rules.draft.json)이 따로 검사한다. ②에서 다른 계정이 먼저 점유하면 실패한다.
+    async function migrateLegacy(pin, email, name, role, password, consentVersion) {
+        let cred;
+        try {
+            cred = await firebaseAuth.createUserWithEmailAndPassword(email, password);
+        } catch (e) {
+            if (!e || e.code !== 'auth/email-already-in-use') throw e;
+            // 이전 시도가 중간에 끊겨 같은 메일 계정만 남은 경우: 같은 비밀번호로 로그인해 이어서 진행
+            cred = await firebaseAuth.signInWithEmailAndPassword(email, password);
+        }
+        const uid = cred.user.uid;
+        const existing = (await firebaseDb.ref(`users/${uid}`).once('value')).val();
+        if (!existing) {
+            await firebaseDb.ref(`users/${uid}`).set({
+                name, email, status: 'approved', role, migratedFrom: pin, legacyVerified: true,
+                registeredAt: Date.now(), consent: { version: consentVersion, agreedAt: Date.now() }
+            });
+        } else if (existing.migratedFrom !== pin) {
+            throw new Error('이미 다른 PIN과 연결된 계정입니다. 관리자에게 문의해 주세요.');
+        }
+        await firebaseDb.ref(`users/${pin}/migratedTo`).set(uid);
+        const personal = (await firebaseDb.ref(`settlements/${pin}`).once('value')).val();
+        if (personal) await firebaseDb.ref(`settlements/${uid}`).set(personal);
+        const now = Date.now();
+        await firebaseDb.ref('auditLogs').push({
+            action: 'MIGRATE', actorName: name, actorPin: pin, actorRole: role,
+            clientTimestamp: now, timestamp: now, clubId: '', clubName: '', details: {},
+            summary: `계정 전환: ${name} (PIN ••${String(pin).slice(-2)} → 이메일 계정)`,
+            targetType: '계정 전환', targetId: pin, targetLabel: name
+        });
+        return uid;
+    }
+
+    // 이메일 로그인(또는 전환 직후) 계정을 기존 PIN 로그인 흐름으로 연결한다.
+    // PIN 키패드 버튼을 그대로 눌러 기존 로그인 처리(데이터 불러오기·화면 전환)를 재사용한다.
+    async function bridgeToPin(user) {
+        if (!user) return;
+        try {
+            const u = (await firebaseDb.ref(`users/${user.uid}`).once('value')).val();
+            const pin = u && u.migratedFrom;
+            if (!pin) { alert('신규 회원 앱 연결은 아직 준비 중입니다. 관리자에게 문의해 주세요.'); return; }
+            const link = (await firebaseDb.ref(`users/${pin}/migratedTo`).once('value')).val();
+            if (link !== user.uid) { alert('이 계정은 PIN 기록과 연결되어 있지 않습니다. 관리자에게 문의해 주세요.'); return; }
+            // 이메일 로그인으로 본인 확인이 끝난 PIN 이므로 PIN 로그인 기한 차단에서 제외
+            window.__emailBridgePin = String(pin);
+            const pinModal = document.getElementById('pin-login-modal');
+            if (pinModal) { pinModal.classList.remove('hidden'); pinModal.style.display = ''; }
+            for (const d of String(pin)) {
+                const key = document.querySelector(`.pin-key[data-value="${d}"]`);
+                if (key) key.click();
+            }
+        } catch (e) {
+            alert('앱 연결에 실패했습니다: ' + (e && e.message ? e.message : e));
+        }
+    }
+
+    const wiz = { pin: null, name: '', email: '', role: 'member' };
     function setWizStep(n) {
         document.querySelectorAll('#legacy-wizard-modal .nat-view').forEach(v => v.classList.toggle('nat-hide', Number(v.dataset.nat) !== n));
         document.querySelectorAll('#legacy-wizard-modal .nat-step').forEach(s => {
@@ -146,9 +206,15 @@
                 const snap = await firebaseDb.ref(`users/${pin}`).once('value');
                 const u = snap.val();
                 if (!u) { showError(err, '등록된 PIN이 없습니다. 신규 회원으로 가입해 주세요.'); return; }
+                if (u.migratedTo) { showError(err, '이미 계정 전환이 완료된 PIN입니다. 이메일·비밀번호로 로그인해 주세요.'); return; }
+                if (!u.email || !isCompanyEmail(String(u.email))) { showError(err, '회사 이메일이 등록되지 않은 계정입니다. 관리자에게 문의해 주세요.'); return; }
                 wiz.pin = pin;
                 wiz.name = u.name || '';
-                wiz.email = u.email || '';
+                wiz.email = String(u.email).toLowerCase();
+                // 역할은 PIN 기록 기준 (002531·003645 등 기본 권한 포함)과 동일하게 판정
+                wiz.role = (window.AppState && typeof window.AppState.normalizeUserRole === 'function')
+                    ? window.AppState.normalizeUserRole(u, pin)
+                    : (u.role || 'member');
                 $('nat-name').textContent = wiz.name;
                 $('nat-email-masked').textContent = maskEmail(wiz.email);
                 showError(err, '');
@@ -178,17 +244,13 @@
             if (!isPasswordValid(pw.value)) { showError(err, '비밀번호 규칙을 모두 만족해 주세요.'); return; }
             if (!renderMatch(pw, pw2, $('nat-match'))) { showError(err, '두 비밀번호가 일치하지 않습니다.'); return; }
             if (!$('nat-consent').checked) { showError(err, '개인정보 수집·이용에 동의해 주세요.'); return; }
-            if (typeof window.__legacyMigrate !== 'function') {
-                showError(err, '기존 회원 전환 기능은 아직 준비 중입니다. 관리자에게 문의해 주세요.');
-                return;
-            }
             try {
-                // 계정 생성 → 기존 기록을 새 계정으로 옮기기 (서버 쪽 처리)
-                const cred = await firebaseAuth.createUserWithEmailAndPassword(wiz.email, pw.value);
-                await window.__legacyMigrate({ pin: wiz.pin, uid: cred.user.uid, email: wiz.email, consent: { version: CONSENT.version, agreedAt: Date.now() } });
+                await migrateLegacy(wiz.pin, wiz.email, wiz.name, wiz.role, pw.value, CONSENT.version);
                 showError(err, '');
                 closeWizard();
                 hideModal();
+                // 전환 직후에는 이미 이 계정으로 로그인된 상태이므로 바로 앱에 연결한다
+                await bridgeToPin(firebaseAuth.currentUser);
             } catch (e) {
                 showError(err, '전환에 실패했습니다: ' + (e && e.message ? e.message : e));
             }
@@ -213,10 +275,6 @@
             if (!isPasswordValid(pw.value)) { showError(err, '비밀번호 규칙을 모두 만족해 주세요.'); return; }
             if (!renderMatch(pw, pw2, $('na-new-match'))) { showError(err, '두 비밀번호가 일치하지 않습니다.'); return; }
             if (!$('na-new-consent').checked) { showError(err, '개인정보 수집·이용에 동의해 주세요.'); return; }
-            if (typeof window.__registerNewMember !== 'function') {
-                showError(err, '신규 가입 기능은 아직 준비 중입니다. 관리자에게 문의해 주세요.');
-                return;
-            }
             try {
                 // 계정 생성 후 회사 메일로 인증 메일 발송. 인증이 끝나야 자동 승인된다.
                 const cred = await firebaseAuth.createUserWithEmailAndPassword(email, pw.value);
@@ -252,6 +310,8 @@
                     showError(err, '아직 인증되지 않았습니다. 메일의 링크를 누른 뒤 다시 확인해 주세요.');
                     return;
                 }
+                // 인증 직후 토큰을 새로 받아야 규칙의 email_verified 값이 반영된다
+                await pending.user.getIdToken(true);
                 // 인증 완료 → 승인됨 · 일반 회원으로 등록 (규칙: 인증된 회사 메일 + 일반 회원 + 권한 항목 없음)
                 await firebaseDb.ref(`users/${pending.user.uid}`).set({
                     name: pending.name,
