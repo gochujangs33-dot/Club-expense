@@ -106,14 +106,23 @@ window.__installAdminDashboard = function (B) {
                     ? `<div style="font-size:0.72rem; color:var(--text-muted); margin-top:0.15rem;">✉️ ${AppState.escapeHtml(user.email)}</div>`
                     : '';
                 const roleBadge = typeof B.getRoleBadgeHtml === 'function' ? B.getRoleBadgeHtml(role) : '';
-                // 사번: 전사원 명부(directory[이름].id / ids)에 지정된 값을 이름 옆에 표시 (이름 기준 조회)
-                const dirEntry = (AppState.directory || {})[user.name];
+                // 사번 표시 (v1.7.182): 관리자가 [수정]에서 지정한 사번(users/{PIN}/employeeId) 하나만 표시.
+                // 지정 전이면 전사원 명부에 같은 이름이 1명일 때만 그 사번을 보여 주고, 동명이인이면 '사번 지정 필요'로 안내.
+                const assignedEmpId = String(user.employeeId || '').trim();
                 let empIds = [];
-                if (dirEntry && typeof dirEntry === 'object') empIds = Array.isArray(dirEntry.ids) && dirEntry.ids.length ? dirEntry.ids : (dirEntry.id ? [dirEntry.id] : []);
-                else if (dirEntry) empIds = [String(dirEntry)];
-                const empIdHtml = empIds.length
-                    ? `<span style="margin-left:0.45rem; font-size:0.78rem; color:var(--text-muted); white-space:nowrap;">사번 ${empIds.map(id => AppState.escapeHtml(String(id))).join(' / ')}</span>`
-                    : '';
+                if (!assignedEmpId) {
+                    const dirEntry = (AppState.directory || {})[user.name];
+                    if (dirEntry && typeof dirEntry === 'object') empIds = Array.isArray(dirEntry.ids) && dirEntry.ids.length ? dirEntry.ids : (dirEntry.id ? [dirEntry.id] : []);
+                    else if (dirEntry) empIds = [String(dirEntry)];
+                }
+                let empIdHtml = '';
+                if (assignedEmpId) {
+                    empIdHtml = `<span style="margin-left:0.45rem; font-size:0.78rem; color:var(--text-muted); white-space:nowrap;">사번 ${AppState.escapeHtml(assignedEmpId)}</span>`;
+                } else if (empIds.length === 1) {
+                    empIdHtml = `<span style="margin-left:0.45rem; font-size:0.78rem; color:var(--text-muted); white-space:nowrap;">사번 ${AppState.escapeHtml(String(empIds[0]))}</span>`;
+                } else if (empIds.length > 1) {
+                    empIdHtml = `<span title="전사원 명부에 같은 이름이 ${empIds.length}명 있습니다. [수정]에서 이 회원의 사번을 지정해 주세요." style="margin-left:0.45rem; font-size:0.74rem; color:#d97706; white-space:nowrap;">사번 지정 필요</span>`;
+                }
                 // 전환 상태: PIN 회원은 '전환 완료' 여부 표시(users/{PIN}/migratedTo), 메일 가입 회원은 '신규 가입'
                 const isLegacyPinUser = /^\d{6}$/.test(String(pin));
                 const migrationBadge = isLegacyPinUser
@@ -141,7 +150,7 @@ window.__installAdminDashboard = function (B) {
                     <td><span style="font-size:0.8rem; color:var(--text-muted);">${dateStr}</span></td>
                     <td><span style="font-size:0.78rem; color:var(--text-muted);">${lastLoginStr}</span></td>
                     <td style="white-space:nowrap;">
-                        <button class="btn-edit-user btn-secondary" data-pin="${AppState.escapeHtml(pin)}" data-name="${AppState.escapeHtml(user.name)}" data-role="${AppState.escapeHtml(role)}" data-email="${AppState.escapeHtml(user.email || '')}" style="padding:0.3rem 0.6rem; font-size:0.78rem;">수정</button>
+                        <button class="btn-edit-user btn-secondary" data-pin="${AppState.escapeHtml(pin)}" data-name="${AppState.escapeHtml(user.name)}" data-role="${AppState.escapeHtml(role)}" data-email="${AppState.escapeHtml(user.email || '')}" data-empid="${AppState.escapeHtml(assignedEmpId || (empIds.length === 1 ? String(empIds[0]) : ''))}" style="padding:0.3rem 0.6rem; font-size:0.78rem;">수정</button>
                         <button class="btn-delete-user btn-text-danger" data-pin="${AppState.escapeHtml(pin)}" data-name="${AppState.escapeHtml(user.name)}" style="padding:0.3rem 0.6rem; font-size:0.78rem;">삭제</button>
                     </td>
                 `;
@@ -169,7 +178,8 @@ window.__installAdminDashboard = function (B) {
                             btn.getAttribute('data-pin'),
                             btn.getAttribute('data-name'),
                             btn.getAttribute('data-role') || 'member',
-                            btn.getAttribute('data-email') || ''
+                            btn.getAttribute('data-email') || '',
+                            btn.getAttribute('data-empid') || ''
                         );
                     }
                 });

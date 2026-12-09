@@ -369,10 +369,12 @@ window.__installAdminUsersAudit = function (B) {
         });
     }
 
-    function editAdminUser(oldPin, currentName, currentRole = 'member', currentEmail = '') {
+    function editAdminUser(oldPin, currentName, currentRole = 'member', currentEmail = '', currentEmpId = '') {
         const firebaseDb = B.firebaseDb;
         const overlay = document.getElementById('edit-user-modal-overlay');
         const nameInput = document.getElementById('edit-user-name-input');
+        // 사번: 회원 관리 목록에 이름 옆으로 표시할 값 (동명이인 구분용, v1.7.182)
+        const empIdInput = document.getElementById('edit-user-empid-input');
         const pinInput = document.getElementById('edit-user-pin-input');
         const emailPrefixInput = document.getElementById('edit-user-email-prefix-input');
         const roleSelect = document.getElementById('edit-user-role-select');
@@ -382,6 +384,7 @@ window.__installAdminUsersAudit = function (B) {
         if (!overlay) return;
 
         nameInput.value = currentName;
+        if (empIdInput) empIdInput.value = String(currentEmpId || '');
         pinInput.value = '';
         pinInput.placeholder = '변경할 때만 입력 (비공개)';
         let emailTouched = false;
@@ -416,7 +419,9 @@ window.__installAdminUsersAudit = function (B) {
             const newEmail = emailPrefix ? `${emailPrefix}@mmm.com` : '';
             const newRole = roleSelect ? roleSelect.value : currentRole;
             const nextIsAdmin = newRole !== 'member';
+            const newEmpId = empIdInput ? empIdInput.value.trim() : String(currentEmpId || '');
             if (!newName) { errEl.textContent = '이름을 입력해주세요.'; errEl.style.display = 'block'; return; }
+            if (newEmpId && !/^[A-Za-z0-9-]{1,20}$/.test(newEmpId)) { errEl.textContent = '사번은 영문·숫자로만 입력해주세요.'; errEl.style.display = 'block'; return; }
             if (!/^\d{6}$/.test(newPin)) { errEl.textContent = t('alert.pin_digit_required'); errEl.style.display = 'block'; return; }
             if (newPin === '000000') { errEl.textContent = '000000은 사용할 수 없는 PIN 번호입니다.'; errEl.style.display = 'block'; return; }
             if (emailPrefix && /\s/.test(emailPrefix)) { errEl.textContent = '이메일 아이디는 공백 없이 입력해주세요.'; errEl.style.display = 'block'; return; }
@@ -447,6 +452,8 @@ window.__installAdminUsersAudit = function (B) {
                 userData.role = newRole;
                 userData.isAdmin = nextIsAdmin;
                 userData.roleUpdatedAt = nowTs;
+                const prevEmpId = String(userData.employeeId || '');
+                if (newEmpId) userData.employeeId = newEmpId; else delete userData.employeeId;
 
                 const prevRoleLabel = AppState.getRoleLabel(prevRole, prevIsAdmin);
                 const nextRoleLabel = AppState.getRoleLabel(newRole, nextIsAdmin);
@@ -464,7 +471,9 @@ window.__installAdminUsersAudit = function (B) {
                         이전이메일: prevEmail || '-',
                         변경이메일: newEmail || '-',
                         이전권한: prevRoleLabel,
-                        변경권한: nextRoleLabel
+                        변경권한: nextRoleLabel,
+                        이전사번: prevEmpId || '-',
+                        변경사번: newEmpId || '-'
                     }
                 };
 
@@ -489,6 +498,7 @@ window.__installAdminUsersAudit = function (B) {
                         [`users/${oldPin}/role`]: userData.role,
                         [`users/${oldPin}/isAdmin`]: userData.isAdmin,
                         [`users/${oldPin}/roleUpdatedAt`]: nowTs,
+                        [`users/${oldPin}/employeeId`]: newEmpId || null,
                         [`settlements/${oldPin}/reportEmail`]: newEmail
                     };
                     applyRoleDisplacement(updates);
