@@ -1903,6 +1903,8 @@
                     <p class="nat-desc">회사 이메일과 비밀번호로 로그인해 주세요.</p>
                     <p id="app-version-info" class="nat-version" title="클릭하면 업데이트 내역을 볼 수 있습니다">버전 확인 중...</p>
 
+                    <!-- v1.7.180: 브라우저 비밀번호 저장·자동 채우기가 동작하도록 입력 양식(form)으로 감쌈. 로그인은 사용자가 직접 버튼을 눌러야 함 -->
+                    <form id="na-login-form" autocomplete="on" novalidate>
                     <label class="nat-label" for="na-login-email">이메일</label>
                     <div class="nat-email"><input type="text" id="na-login-email" class="nat-email-input" autocomplete="username" placeholder="아이디 (예: hong)" autocapitalize="off" spellcheck="false"><span class="nat-email-suffix">@mmm.com</span></div>
 
@@ -1918,7 +1920,8 @@
                     </label>
 
                     <div id="na-login-error" class="nat-error auth-error"></div>
-                    <button type="button" id="na-login-submit" class="nat-btn-primary">로그인</button>
+                    <button type="submit" id="na-login-submit" class="nat-btn-primary">로그인</button>
+                    </form>
 
                     <div class="nat-divider"><span>또는</span></div>
                     <p class="nat-center">계정이 없으신가요? <button type="button" class="nat-link" data-goto="new">신규 가입</button></p>

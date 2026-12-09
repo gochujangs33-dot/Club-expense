@@ -61,33 +61,54 @@
     }
 
     // ── 로그인 ─────────────────────────────────────────────
-    function initLogin() {
+    // v1.7.180 로그인 정책
+    // - 사이트에 들어오면 항상 로그인 화면. 로그인 상태는 저장하지 않는다 (Persistence.NONE, 자동 로그인 없음).
+    // - '로그인 정보 저장하기' = 다음 접속 때 아이디·비밀번호를 미리 채워 주는 것까지. [로그인]은 사용자가 직접 누른다.
+    // - 비밀번호는 앱 저장소(localStorage)에 넣지 않고 브라우저 비밀번호 관리자에 저장한다 (PasswordCredential 또는 브라우저 자체 저장).
+    function fillSavedLogin() {
         const saved = localStorage.getItem(SAVED_EMAIL_KEY);
-        if (saved) {
-            $('na-login-email').value = saved;
-            $('na-login-save').checked = true;
+        if (!saved) return;
+        $('na-login-email').value = saved;
+        $('na-login-save').checked = true;
+        // 브라우저에 저장된 비밀번호를 채운다 (지원 브라우저: Chrome·Edge). 화면에 묻지 않고 조용히 가져올 수 있을 때만.
+        if (window.PasswordCredential && navigator.credentials && navigator.credentials.get) {
+            navigator.credentials.get({ password: true, mediation: 'silent' }).then(cred => {
+                if (!cred || cred.type !== 'password') return;
+                if (String(cred.id).toLowerCase() !== String(saved).toLowerCase()) return;
+                if (!$('na-login-password').value) $('na-login-password').value = cred.password || '';
+            }).catch(() => { /* 브라우저 자체 자동 채우기에 맡김 */ });
         }
-        $('na-login-submit').addEventListener('click', async () => {
-            const email = toFullEmail($('na-login-email').value);
+    }
+    function rememberLogin(prefix, pw, remember) {
+        if (!remember) { localStorage.removeItem(SAVED_EMAIL_KEY); return; }
+        localStorage.setItem(SAVED_EMAIL_KEY, prefix);
+        if (window.PasswordCredential && navigator.credentials && navigator.credentials.store) {
+            try {
+                navigator.credentials.store(new PasswordCredential({ id: prefix, password: pw, name: prefix })).catch(() => {});
+            } catch (_) { /* 미지원 브라우저는 자체 비밀번호 저장 안내에 맡김 */ }
+        }
+    }
+    function initLogin() {
+        fillSavedLogin();
+        $('na-login-form').addEventListener('submit', async (ev) => {
+            ev.preventDefault();
+            const prefix = $('na-login-email').value.trim();
+            const email = toFullEmail(prefix);
             const pw = $('na-login-password').value;
             const err = $('na-login-error');
             if (!email || !pw) { showError(err, '이메일과 비밀번호를 입력해 주세요.'); return; }
             const remember = $('na-login-save').checked;
             try {
-                await firebaseAuth.setPersistence(remember
-                    ? firebase.auth.Auth.Persistence.LOCAL
-                    : firebase.auth.Auth.Persistence.SESSION);
+                // 로그인 상태는 저장하지 않음 → 새로고침·재접속 시 항상 로그인 화면
+                await firebaseAuth.setPersistence(firebase.auth.Auth.Persistence.NONE);
                 await firebaseAuth.signInWithEmailAndPassword(email, pw);
-                // 아이디만 저장 (비밀번호는 앱이 저장하지 않음 — 브라우저 비밀번호 관리에 맡김)
-                if (remember) localStorage.setItem(SAVED_EMAIL_KEY, $('na-login-email').value.trim());
-                else localStorage.removeItem(SAVED_EMAIL_KEY);
+                rememberLogin(prefix.toLowerCase(), pw, remember);
                 showError(err, '');
                 await bridgeOrShowLogin(firebaseAuth.currentUser);
             } catch (e) {
                 showError(err, '이메일 또는 비밀번호가 올바르지 않습니다.');
             }
         });
-        $('na-login-password').addEventListener('keydown', e => { if (e.key === 'Enter') $('na-login-submit').click(); });
         $('na-open-legacy').addEventListener('click', openWizard);
     }
 
@@ -97,6 +118,8 @@
     // 각 단계는 보안 규칙(database.rules.draft.json)이 따로 검사한다. ②에서 다른 계정이 먼저 점유하면 실패한다.
     async function migrateLegacy(pin, email, name, role, password, consentVersion) {
         let cred;
+        // 전환 직후 로그인 상태도 저장하지 않음 (다음 접속 때는 로그인 화면부터, v1.7.180)
+        await firebaseAuth.setPersistence(firebase.auth.Auth.Persistence.NONE);
         try {
             cred = await firebaseAuth.createUserWithEmailAndPassword(email, password);
         } catch (e) {
@@ -291,6 +314,7 @@
             if (!$('na-new-consent').checked) { showError(err, '개인정보 수집·이용에 동의해 주세요.'); return; }
             try {
                 // 계정 생성 후 회사 메일로 인증 메일 발송. 인증이 끝나야 자동 승인된다.
+                await firebaseAuth.setPersistence(firebase.auth.Auth.Persistence.NONE);
                 const cred = await firebaseAuth.createUserWithEmailAndPassword(email, pw.value);
                 pending = { user: cred.user, name, email, consentAt: Date.now() };
                 await cred.user.sendEmailVerification();
@@ -438,9 +462,12 @@
                 clearTimeout(fallback);
                 if (decided) return;
                 if (user && !user.isAnonymous) {
-                    // 저장된 이메일 로그인 세션 → 바로 앱에 연결 (로그인 정보 저장하기)
-                    decided = true;
-                    bridgeOrShowLogin(user);
+                    // 이전 버전에서 저장된 이메일 로그인 세션이 남아 있으면 자동 접속하지 않고 정리한다.
+                    // 로그아웃 후 PIN 조회(계정 전환)에 필요한 익명 세션을 다시 만든 뒤 로그인 화면을 보여 준다. (v1.7.180)
+                    firebaseAuth.signOut()
+                        .then(() => firebaseAuth.signInAnonymously())
+                        .catch(err => console.warn('저장된 로그인 정리:', err && err.message ? err.message : err))
+                        .finally(showLoginForm);
                 } else {
                     showLoginForm();
                 }
