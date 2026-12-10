@@ -104,7 +104,7 @@ Object.assign(AppState, {
         }
     },
 
-    // 전사원 명부 일괄 등록(bulkImportDirectory)은 js/directory.js 모듈이 담당한다 (v1.7.109 "추가 전용").
+    // 전사원 명부는 DB(settlements/000000/directory)에서만 관리한다 (v1.7.186 명부 파일 삭제, v1.7.189 일괄 등록 함수 제거).
 
     // 검색어에 맞는 사원 목록 반환 (동명이인 포함 — 사번 선택 드롭다운용)
     getAllDirectoryMatches(query) {
@@ -163,19 +163,6 @@ Object.assign(AppState, {
         settledItems.forEach(item => {
             mediaValues.push(item.receiptImage, item.corporateReceiptImage, item.personalReceiptImage);
         });
-        return [...new Set(mediaValues.filter(Boolean))].reduce((sum, value) => sum + getMediaDataSize(value), 0);
-    },
-
-    getHistoryMediaBytes(entry) {
-        if (!entry || typeof entry !== 'object') return 0;
-        const mediaValues = [
-            ...getHistoryEventPhotos(entry),
-            ...getHistoryExpenseItems(entry).flatMap(item => [
-                item && item.receiptImage,
-                item && item.corporateReceiptImage,
-                item && item.personalReceiptImage
-            ])
-        ];
         return [...new Set(mediaValues.filter(Boolean))].reduce((sum, value) => sum + getMediaDataSize(value), 0);
     },
 

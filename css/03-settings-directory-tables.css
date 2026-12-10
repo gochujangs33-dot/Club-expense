@@ -232,27 +232,11 @@ html[data-app-theme="light"] #dir-search-input {
 .dir-year-count-badge.is-top {
     color: #fbbf24;
 }
-.dir-year-count-badge .dir-count-input {
-    width: 34px;
-    padding: 0 2px;
-    font-size: 0.74rem;
-    font-weight: 800;
-    color: inherit;
-    background: transparent;
-    border: none;
-    border-bottom: 1.5px dashed currentColor;
-    outline: none;
-    text-align: center;
-    transition: none;
-    -moz-appearance: textfield;
-    appearance: textfield;
-}
-html[data-app-theme="light"] .dir-year-count-badge,
-html[data-app-theme="light"] .dir-year-count-badge .dir-count-input {
+
+html[data-app-theme="light"] .dir-year-count-badge {
     color: #0369a1 !important;
 }
-html[data-app-theme="light"] .dir-year-count-badge.is-top,
-html[data-app-theme="light"] .dir-year-count-badge.is-top .dir-count-input {
+html[data-app-theme="light"] .dir-year-count-badge.is-top {
     color: #b45309 !important;
 }
 .dir-club-count-text {

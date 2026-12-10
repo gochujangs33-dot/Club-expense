@@ -112,7 +112,7 @@ window.__initPhotoFeedback = function (ctx) {
                     targetId: req.key,
                     targetLabel: (req.message || '').slice(0, 80),
                     summary: `요청사항 확인 완료 처리: ${(req.message || '').slice(0, 120)}`,
-                    details: { 요청자: req.userName || '', 요청자PIN: req.pin || '' }
+                    details: { 요청자: req.userName || '', 요청자번호: req.pin ? formatMemberKey(req.pin) : '' }
                 });
                 firebaseDb.ref().update(requestUpdates).then(() => {
                     ctx.renderFeedbackList();
@@ -261,7 +261,7 @@ window.__initPhotoFeedback = function (ctx) {
                 `[3M 사내 동아리·클럽 비용 정산기 - 사용자 요청/버그 신고 접수]`,
                 ``,
                 `• 접수 일시: ${new Date(requestData.createdAt).toLocaleString('ko-KR')}`,
-                `• 작성자: ${requestData.userName} (PIN: ${requestData.pin})`,
+                `• 작성자: ${requestData.userName} (${formatMemberKey(requestData.pin)})`,
                 `• 소속 클럽: ${requestData.clubName || '미지정'}`,
                 ``,
                 `[요청 내용]`,

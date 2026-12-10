@@ -1,10 +1,15 @@
 // ============================================================
-// js/auth-firebase.js — PIN 로그인 · 권한 전환 · Firebase 부트스트랩 모듈
+// js/auth-firebase.js — 로그인 후 앱 접속 · 권한 전환 · Firebase 데이터 부트스트랩 모듈
 // ============================================================
+// 로그인 모듈 구성 (v1.7.178~):
+//   - js/new-auth.js      : 로그인 화면 전체 (이메일·비밀번호 로그인, 기존 PIN 계정 전환, 신규 가입, 메일 인증, 비밀번호 재설정)
+//   - js/auth-firebase.js : (이 파일) 로그인 성공 후 PIN 기록으로 데이터 불러오기·화면 전환·관리자 모드·로그아웃
+//   - js/legacy-cleanup.js: 계정 전환 기한 판정 · 기한 지난 미전환 PIN 계정 정리 (관리자 버튼)
+//   - 흐름: new-auth.js bridgeToPin → window.__loginWithPin(pin) → AppState.loadFromFirebase(pin)
 // v1.7.69: app.js 에서 분리 (AGENTS.md §1-6 불변량 보존)
 //   - loadClubRegistry: .on('value') 등록 직전 반드시 .off('value') 호출
 //   - _unbindUserRoleListener / _bindUserRoleListener / loadFromFirebase / loadDirectoryShared / loadGlobalSettings
-//   - loginWithPin(전환 계정 접속, v1.7.178) / syncHeaderAdminButton / setAdminMode / switchToOfflineMode
+//   - loginWithPin(전환 계정 접속) / syncHeaderAdminButton / setAdminMode / switchToOfflineMode
 
 window.__installAuthFirebaseState = function (targetAppState) {
     if (!targetAppState || typeof targetAppState !== 'object') return;
@@ -238,27 +243,21 @@ window.__installAuthFirebaseState = function (targetAppState) {
                                 this.loadGlobalSettings();
 
                                 // 0번 원칙 준수: 전사원 명부는 공유 명부(settlements/000000/directory)를 실시간 공유 기준으로 로드
+                                // (v1.7.186: 공개 명부 파일 병합 제거 — 신규 직원은 앱 명부 화면에서 직접 추가)
                                 this.loadDirectoryShared().finally(() => {
-                                    // v1.7.186: 공개 명부 파일 병합 제거 — 신규 직원은 앱 명부 화면에서 직접 추가
-                                    Promise.resolve()
-                                        .finally(() => {
-                                            // 관리자 및 일반 사용자 모두 globalHistory 기준으로 참석 횟수 동기화
-                                            this.recalculateDirectoryCountsFromGlobal()
-                                                .then(() => {
-                                                    this.save();
-                                                    if (this.hasAdminAccess) {
-                                                        this.cleanupExpiredHistoryMedia().catch(err => window.reportSaveFailure?.('보존 기한 지난 첨부 정리', err, { notify: false }));
-                                                    }
-                                                    resolve(true);
-                                                })
-                                                .catch(() => {
-                                                    this.recalculateDirectoryCounts();
-                                                    this.save();
-                                                    if (this.hasAdminAccess) {
-                                                        this.cleanupExpiredHistoryMedia().catch(err => window.reportSaveFailure?.('보존 기한 지난 첨부 정리', err, { notify: false }));
-                                                    }
-                                                    resolve(true);
-                                                });
+                                    const finishLogin = () => {
+                                        this.save();
+                                        if (this.hasAdminAccess) {
+                                            this.cleanupExpiredHistoryMedia().catch(err => window.reportSaveFailure?.('보존 기한 지난 첨부 정리', err, { notify: false }));
+                                        }
+                                        resolve(true);
+                                    };
+                                    // 관리자 및 일반 사용자 모두 globalHistory 기준으로 참석 횟수 동기화
+                                    this.recalculateDirectoryCountsFromGlobal()
+                                        .then(finishLogin)
+                                        .catch(() => {
+                                            this.recalculateDirectoryCounts();
+                                            finishLogin();
                                         });
                                 });
                             })
@@ -438,6 +437,12 @@ window.__installAuthFirebaseUI = function (B) {
     const loginBtn = document.getElementById('header-login-btn');
     const headerAdminModeBtn = document.getElementById('header-admin-mode-btn');
 
+    function getRoleBadgeText() {
+        if (AppState.userRole === 'president') return ' 👑회장';
+        if (AppState.userRole === 'developer') return ' 💻개발자';
+        return AppState.hasAdminAccess ? ' 🛡️관리자' : '';
+    }
+
     // v1.7.178: PIN 로그인 화면(키패드·PIN 신규 등록) 삭제.
     // 이메일 로그인 후 전환 계정이 연결된 PIN 기록으로 접속한다 (js/new-auth.js bridgeToPin → window.__loginWithPin).
     // 성공 후 화면 처리는 예전 PIN 로그인 성공 처리와 동일하다.
@@ -445,9 +450,8 @@ window.__installAuthFirebaseUI = function (B) {
         if (!B.firebaseDb) return Promise.reject(new Error("Firebase 연결이 없습니다. 네트워크를 확인해 주세요."));
         return AppState.loadFromFirebase(pin).then(() => {
             statusBadge.className = 'badge-online';
-            const roleBadgeText = AppState.userRole === 'president' ? ' 👑회장' : (AppState.userRole === 'developer' ? ' 💻개발자' : (AppState.hasAdminAccess ? ' 🛡️관리자' : ''));
             // 이름은 textContent 로만 표시 (스크립트 삽입 방지, v1.7.110)
-            statusBadge.textContent = `${t('status.online')} (${AppState.userName || t('status.unknown') || '?'}${roleBadgeText})`;
+            statusBadge.textContent = `${t('status.online')} (${AppState.userName || t('status.unknown') || '?'}${getRoleBadgeText()})`;
             logoutBtn.style.display = 'inline-block';
             loginBtn.style.display = 'none';
             const lastLoginEl = document.getElementById('last-login-info');
@@ -501,8 +505,8 @@ window.__installAuthFirebaseUI = function (B) {
             headerAdminModeBtn.style.display = 'none';
         }
         if (AppState.isLoggedIn && statusBadge && AppState.currentPin) {
-            const roleBadgeText = AppState.userRole === 'president' ? ' 👑회장' : (AppState.userRole === 'developer' ? ' 💻개발자' : (AppState.hasAdminAccess ? ' 🛡️관리자' : ''));
-            statusBadge.textContent = `${t('status.online')} (${AppState.userName || t('status.unknown') || '?'}${roleBadgeText} / PIN: ${'••••' + String(AppState.currentPin).slice(-2)})`;
+            // 이름은 textContent 로만, PIN 은 표시하지 않는다 (v1.7.110, v1.7.178 / v1.7.189 가림 표시도 제거)
+            statusBadge.textContent = `${t('status.online')} (${AppState.userName || t('status.unknown') || '?'}${getRoleBadgeText()})`;
         }
     }
     window._syncHeaderAdminButton = syncHeaderAdminButton;

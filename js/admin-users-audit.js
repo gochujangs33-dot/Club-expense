@@ -131,7 +131,7 @@ window.__installAdminUsersAudit = function (B) {
                     <article class="audit-log-item" data-log-key="${AppState.escapeHtml(entry.key || '')}" role="button" tabindex="0" aria-expanded="false">
                         <div class="audit-log-item-summary">
                             <time class="audit-log-time"><strong>${AppState.escapeHtml(dateParts.date)}</strong><small>${AppState.escapeHtml(dateParts.time)}</small></time>
-                            <div class="audit-log-actor"><strong>${AppState.escapeHtml(entry.actorName || '알 수 없음')}</strong><small>${AppState.escapeHtml(entry.actorRole || '')} · PIN ${AppState.escapeHtml(entry.actorPin || '-')}</small></div>
+                            <div class="audit-log-actor"><strong>${AppState.escapeHtml(entry.actorName || '알 수 없음')}</strong><small>${AppState.escapeHtml(entry.actorRole || '')} · ${AppState.escapeHtml(formatMemberKey(entry.actorPin))}</small></div>
                             <div class="audit-log-action"><span class="audit-log-action-badge ${actionClass}">${AppState.escapeHtml(actionText[actionGroup])}</span></div>
                             <div class="audit-log-target">
                                 <strong>${AppState.escapeHtml(entry.summary || entry.targetLabel || '-')}</strong>
@@ -141,7 +141,7 @@ window.__installAdminUsersAudit = function (B) {
                         </div>
                         <div class="audit-log-expanded-detail" hidden>
                             <div class="audit-log-detail-context">
-                                <span><b>작업자</b>${AppState.escapeHtml(entry.actorName || '알 수 없음')} · ${AppState.escapeHtml(entry.actorRole || '')} · PIN ${AppState.escapeHtml(entry.actorPin || '-')}</span>
+                                <span><b>작업자</b>${AppState.escapeHtml(entry.actorName || '알 수 없음')} · ${AppState.escapeHtml(entry.actorRole || '')} · ${AppState.escapeHtml(formatMemberKey(entry.actorPin))}</span>
                                 <span><b>작업 시각</b>${AppState.escapeHtml(dateParts.date)} ${AppState.escapeHtml(dateParts.time)}</span>
                                 <span><b>대상</b>${AppState.escapeHtml(entry.targetType || '기타')}${entry.targetLabel ? ` · ${AppState.escapeHtml(entry.targetLabel)}` : ''}${entry.clubName ? ` · ${AppState.escapeHtml(entry.clubName)}` : ''}</span>
                             </div>
@@ -383,10 +383,27 @@ window.__installAdminUsersAudit = function (B) {
         const cancelBtn = document.getElementById('edit-user-modal-cancel');
         if (!overlay) return;
 
+        // v1.7.190: PIN 변경은 '아직 전환하지 않은 PIN 회원'만 가능.
+        // - 전환 완료 회원: 이메일 계정이 옛 PIN 을 가리키므로 PIN 을 바꾸면 로그인 연결이 끊긴다
+        // - 신규 회원(회원 번호 'E'+사번): PIN 이 없고, 사번이 회원 번호라 사번도 여기서 바꾸지 않는다
+        const isPinKey = /^\d{6}$/.test(String(oldPin));
+        const isEmpKey = isEmployeeMemberKey(oldPin);
         nameInput.value = currentName;
-        if (empIdInput) empIdInput.value = String(currentEmpId || '');
+        if (empIdInput) {
+            empIdInput.value = isEmpKey ? String(oldPin).slice(1) : String(currentEmpId || '');
+            empIdInput.disabled = isEmpKey;
+            empIdInput.title = isEmpKey ? '신규 회원은 사번이 회원 번호라 바꿀 수 없습니다.' : '';
+        }
         pinInput.value = '';
-        pinInput.placeholder = '변경할 때만 입력 (비공개)';
+        pinInput.disabled = !isPinKey;
+        pinInput.placeholder = isPinKey ? '변경할 때만 입력 (비공개)' : '신규 회원은 PIN 없음';
+        if (isPinKey && firebaseDb) {
+            firebaseDb.ref(`users/${oldPin}/migratedTo`).once('value').then(snap => {
+                if (!snap.exists() || overlay.style.display !== 'flex') return;
+                pinInput.disabled = true;
+                pinInput.placeholder = '전환 완료 회원은 PIN 변경 불가';
+            }).catch(() => { /* 저장 시 다시 확인 */ });
+        }
         let emailTouched = false;
         const onEmailInput = () => { emailTouched = true; };
         if (emailPrefixInput) {
@@ -419,11 +436,14 @@ window.__installAdminUsersAudit = function (B) {
             const newEmail = emailPrefix ? `${emailPrefix}@mmm.com` : '';
             const newRole = roleSelect ? roleSelect.value : currentRole;
             const nextIsAdmin = newRole !== 'member';
-            const newEmpId = empIdInput ? empIdInput.value.trim() : String(currentEmpId || '');
+            const newEmpId = isEmpKey ? String(oldPin).slice(1) : (empIdInput ? empIdInput.value.trim() : String(currentEmpId || ''));
             if (!newName) { errEl.textContent = '이름을 입력해주세요.'; errEl.style.display = 'block'; return; }
             if (newEmpId && !/^[A-Za-z0-9-]{1,20}$/.test(newEmpId)) { errEl.textContent = '사번은 영문·숫자로만 입력해주세요.'; errEl.style.display = 'block'; return; }
-            if (!/^\d{6}$/.test(newPin)) { errEl.textContent = t('alert.pin_digit_required'); errEl.style.display = 'block'; return; }
-            if (newPin === '000000') { errEl.textContent = '000000은 사용할 수 없는 PIN 번호입니다.'; errEl.style.display = 'block'; return; }
+            if (newPin !== oldPin) {
+                if (!isPinKey) { errEl.textContent = '신규 회원은 PIN이 없어 변경할 수 없습니다.'; errEl.style.display = 'block'; return; }
+                if (!/^\d{6}$/.test(newPin)) { errEl.textContent = t('alert.pin_digit_required'); errEl.style.display = 'block'; return; }
+                if (newPin === '000000') { errEl.textContent = '000000은 사용할 수 없는 PIN 번호입니다.'; errEl.style.display = 'block'; return; }
+            }
             if (emailPrefix && /\s/.test(emailPrefix)) { errEl.textContent = '이메일 아이디는 공백 없이 입력해주세요.'; errEl.style.display = 'block'; return; }
 
             firebaseDb.ref('users').once('value').then(allSnap => {
@@ -432,6 +452,12 @@ window.__installAdminUsersAudit = function (B) {
                 const prevEmail = String(userData.email || currentEmail || '');
                 const prevRole = AppState.normalizeUserRole(userData, oldPin);
                 const prevIsAdmin = AppState.checkHasAdminAccess(userData, oldPin);
+
+                if (newPin !== oldPin && userData.migratedTo) {
+                    errEl.textContent = '이메일 계정으로 전환한 회원은 PIN을 바꿀 수 없습니다 (로그인 연결이 끊어집니다).';
+                    errEl.style.display = 'block';
+                    return Promise.reject(new Error('migrated-pin'));
+                }
 
                 if (prevIsAdmin && !nextIsAdmin) {
                     const remainingAdmins = Object.keys(allUsers).filter(p => {
@@ -461,13 +487,13 @@ window.__installAdminUsersAudit = function (B) {
                     action: 'UPDATE',
                     targetType: '회원 정보 수정',
                     targetId: newPin,
-                    targetLabel: `${newName} (${newPin})`,
-                    summary: `회원 정보 수정: '${currentName} (${oldPin}, ${prevRoleLabel})' → '${newName} (${newPin}, ${nextRoleLabel})'${newEmail && newEmail !== prevEmail ? ` · 이메일: ${newEmail}` : ''}`,
+                    targetLabel: `${newName} (${formatMemberKey(newPin)})`,
+                    summary: `회원 정보 수정: '${currentName} (${formatMemberKey(oldPin)}, ${prevRoleLabel})' → '${newName} (${formatMemberKey(newPin)}, ${nextRoleLabel})'${newEmail && newEmail !== prevEmail ? ` · 이메일: ${newEmail}` : ''}`,
                     details: {
                         이전이름: currentName,
                         변경이름: newName,
-                        이전PIN: oldPin,
-                        변경PIN: newPin,
+                        이전번호: formatMemberKey(oldPin),
+                        변경번호: formatMemberKey(newPin),
                         이전이메일: prevEmail || '-',
                         변경이메일: newEmail || '-',
                         이전권한: prevRoleLabel,
@@ -548,7 +574,7 @@ window.__installAdminUsersAudit = function (B) {
             }).then(() => {
                 if (typeof B.renderAdminDashboard === 'function') B.renderAdminDashboard();
             }).catch(err => {
-                if (err && err.message !== 'duplicate-pin' && err.message !== 'last-admin') {
+                if (err && !['duplicate-pin', 'last-admin', 'migrated-pin'].includes(err.message)) {
                     console.error('회원 정보 수정 실패:', err);
                     alert(t('alert.edit_user_failed'));
                 }
@@ -583,8 +609,9 @@ window.__installAdminUsersAudit = function (B) {
                     return;
                 }
             }
+            const shownKey = formatMemberKey(pin); // 'PIN 002531' 또는 '사번 2531' (E 숨김, v1.7.190)
             showConfirmModal(
-                `'${name}' (${pin}) 회원을 삭제하시겠습니까?\n이 작업은 되돌릴 수 없습니다.`,
+                `'${name}' (${shownKey}) 회원을 삭제하시겠습니까?\n이 작업은 되돌릴 수 없습니다.`,
                 () => {
                     const updates = {
                         [`users/${pin}`]: null,
@@ -594,9 +621,9 @@ window.__installAdminUsersAudit = function (B) {
                         action: 'DELETE',
                         targetType: '회원 삭제',
                         targetId: pin,
-                        targetLabel: `${name} (${pin})`,
-                        summary: `회원 삭제: '${name} (${pin})' 계정 및 정산 데이터 삭제`,
-                        details: { 이름: name, PIN: pin }
+                        targetLabel: `${name} (${shownKey})`,
+                        summary: `회원 삭제: '${name} (${shownKey})' 계정 및 정산 데이터 삭제`,
+                        details: { 이름: name, 회원번호: shownKey }
                     });
                     firebaseDb.ref().update(updates).then(() => {
                         if (typeof B.renderAdminDashboard === 'function') B.renderAdminDashboard();
@@ -665,7 +692,7 @@ window.__installAdminUsersAudit = function (B) {
                             targetId: key,
                             targetLabel: (request.message || '').slice(0, 80),
                             summary: `요청사항 확인 완료 처리: ${(request.message || '').slice(0, 120)}`,
-                            details: { 요청자: request.userName || '', 요청자PIN: request.pin || '' }
+                            details: { 요청자: request.userName || '', 요청자번호: request.pin ? formatMemberKey(request.pin) : '' }
                         });
                         firebaseDb.ref().update(updates).then(() => {
                             renderFeedbackList();
@@ -683,7 +710,7 @@ window.__installAdminUsersAudit = function (B) {
                             targetId: key,
                             targetLabel: (request.message || '').slice(0, 80),
                             summary: `요청사항 삭제: ${(request.message || '').slice(0, 120)}`,
-                            details: { 요청자: request.userName || '', 요청자PIN: request.pin || '' }
+                            details: { 요청자: request.userName || '', 요청자번호: request.pin ? formatMemberKey(request.pin) : '' }
                         });
                         firebaseDb.ref().update(updates).then(() => {
                             renderFeedbackList();

@@ -89,8 +89,8 @@
    | 관리자 이력 정렬 / 연간 예산 차트 | 이력은 `settlementDate` 최신순(`id`는 동률 보조), 연간 예산 사용액은 `priorUsed + 올해 finalSupportAmount`만 사용 | v1.6.241 | 늦게 등록한 과거 정산이 위로 노출 / 전년도 지출이 현재 연간 예산에 중복 합산 |
    | 개인 이력 동기화 (`_bindPersonalHistoryListener` / `save`) | `settlements/{PIN}/settlementHistory`는 로그인 중 실시간 리스너로 갱신하고, `save()`는 `.update()`로 세션 필드만 쓰며 `settlementHistory`를 포함하지 않는다. `.set()` 복귀·이력 포함 금지 | v1.7.108 | 다른 회원·관리자가 수정·삭제한 이력이 작성자의 다음 저장/정산 확정 때 되살아남 |
    | 공유 명부 저장 (`settlements/000000/directory`) | 정산 확정·이력 수정·삭제 시 사원별 `count`/`counts` 패치로만 저장. 패치가 비었을 때 명부 전체를 계산 결과로 덮어쓰는 폴백 금지 | v1.7.109 | 명부를 못 읽은 순간 빈 명부로 덮어써 전 직원이 사라짐 |
-   | `bulkImportDirectory` (js/directory.js) | (v1.7.186부터 호출 없음 — 공개 명부 파일 `lib/employee_directory.json` 삭제, 명부는 DB만 사용. 개인정보 보호를 위해 파일 재추가 금지) 기본 명부 파일 → 공유 명부는 **추가 전용**. 공유 명부 수신(`_directorySharedLoaded`) 후에만 쓰고, `directoryImportedIds`에 기록된 사번은 다시 추가하지 않으며, 삭제·이름 변경은 하지 않음 | v1.7.109 | 관리자가 삭제한 퇴사자가 매 로그인마다 되살아나거나 직접 등록한 직원이 지워짐 |
-   | 로그인 상태 배지 (`statusBadge`) | 사용자 이름이 들어가는 배지는 `textContent`로만 쓰고 PIN은 표시하지 않음 (v1.7.178부터 PIN 표시 제거). `innerHTML` 복귀 금지 | v1.7.110, v1.7.178 | 이름에 넣은 스크립트가 실행됨 / PIN 화면 노출 |
+   | `bulkImportDirectory` (js/directory.js) | (v1.7.186부터 호출 없음 — 공개 명부 파일 `lib/employee_directory.json` 삭제, 명부는 DB만 사용. **v1.7.189 함수 자체도 삭제.** 개인정보 보호를 위해 파일·일괄 반영 기능 재추가 금지. 아래는 예전 불변량 기록) 기본 명부 파일 → 공유 명부는 **추가 전용**. 공유 명부 수신(`_directorySharedLoaded`) 후에만 쓰고, `directoryImportedIds`에 기록된 사번은 다시 추가하지 않으며, 삭제·이름 변경은 하지 않음 | v1.7.109 | 관리자가 삭제한 퇴사자가 매 로그인마다 되살아나거나 직접 등록한 직원이 지워짐 |
+   | 로그인 상태 배지 (`statusBadge`) | 사용자 이름이 들어가는 배지는 `textContent`로만 쓰고 PIN은 가린 끝자리(`••••12`)도 포함해 표시하지 않음 (v1.7.178 로그인 직후 배지, v1.7.189 `syncHeaderAdminButton` 배지까지 제거 — 역할 문구는 `getRoleBadgeText()` 하나로). `innerHTML` 복귀 금지 | v1.7.110, v1.7.178, v1.7.189 | 이름에 넣은 스크립트가 실행됨 / PIN 화면 노출 |
    | 명부 사본 미저장 (`save`, js/directory.js) | 전사원 명부는 `settlements/000000/directory`만 기준 — `localStorage club_expense_directory`·`save()`의 `directory` 필드·개인 경로 미러 쓰기 재추가 금지 (작성자 `directory` 원자 저장 행은 별도 유지) | v1.7.110 | 공용 PC에 직원 명단 잔류, 저장마다 명부 전체 업로드 |
    | 저장 실패 처리 (`reportSaveFailure`, js/ui-modals.js) | Firebase·localStorage 쓰기 실패를 `.catch(() => {})`로 버리지 말고 `window.reportSaveFailure?.(...)`로 기록 (사용자 데이터는 안내, 내부 정리는 `notify:false`) | v1.7.110 | 저장 실패를 사용자가 모름 |
    | 관리자 이력 실시간 동기화 (`ensureGlobalHistorySync`) | `renderAdminDashboard` 2단계 직전 `globalHistory`·`deletedHistoryIds` 실시간 연결 유지(특정 콜백만 `off`), 로그아웃 시 `__releaseGlobalHistorySync`. 기존 `.once().then()` 처리 흐름은 그대로. 차트 탭이 열려 있을 때 `.then()`의 최종 `renderAllCharts`(진입 애니메이션)는 `requestAnimationFrame`으로 미뤄 탭 진입 rAF 렌더 **뒤에** 실행 | v1.7.110~111 | 탭 전환마다 전체 이력 재다운로드 / 캐시 즉시 응답으로 진입 애니메이션이 덮어써져 사라짐 |
@@ -216,7 +216,7 @@
 - **일반 사용자 정산 이력(v1.6.265)**: 클럽별 사용 요약·총 상품비·행사별 비용 표를 바로 표시한다. 로그인한 회원은 선택한 클럽의 행사 날짜를 눌러 작성자와 관계없이 수정할 수 있으며, 원 작성자의 개인 이력·참석 누적도 함께 동기화한다. 참석 인원은 이름·사번 명단 확인·복사, `엑셀` 버튼은 본인 이력 재다운로드를 제공한다.
 - **정산 결과 화면**: "클럽 잔여 예산" 표시 (연간 예산 - 사용액, 음수면 경고색)
 - **정산 이력** (일반 회원): 선택한 클럽의 공유 이력을 조회·수정·삭제 가능 (삭제 시 감사 로그 자동 기록)
-- **관리자 시작 안내(v1.6.247)**: 대시보드 상단의 3개 바로가기(클럽·예산 / 정산 기준 / 현황)를 유지. 클럽·예산과 정산 기준은 클릭 시 해당 카드를 열고, 다시 누르면 접는다. 클럽 상태를 함께 표시.
+- **관리자 시작 안내(v1.6.247)**: 대시보드 상단의 3개 바로가기(클럽·예산 / 정산 기준 / 현황)를 유지. 클럽·예산과 정산 기준은 클릭 시 해당 카드를 열고, 다시 누르면 접는다. (클럽 상태 문구 `admin-start-club-status`·`updateAdminStartGuide`는 화면 요소가 없어져 v1.7.189에 코드도 삭제)
 - **PWA 업데이트 배너**: `reg.waiting` 직접 확인 후 500ms 내 강제 reload
 - **전 화면 모바일 레이아웃(v1.6.264)**: 헤더·탭·입력 폼·클럽 관리·모달·차트까지 모바일 폭에서 가로 넘침이 생기지 않도록 공통 반응형 규칙을 적용한다. 정산 요약 표는 인라인 화면과 팝업 모두 항목명이 보이는 세로 정보 카드로 표시하며, 날짜 수정·참석자 명단·엑셀 다시 받기 동작은 유지한다.
 - **관리자 이력 렌더링(v1.6.268)**: 클럽별 사용 요약이 유일한 현재 렌더링 경로이며, 구형 월별 카드 렌더러를 다시 추가하거나 이중 렌더링하지 않는다.
@@ -224,7 +224,7 @@
 ---
 
 - **부분 모듈 구조(v1.7.48~70)**: `index.html`이 `js/calc-locked.js` → `js/club-year-ledger.js`(v1.7.159 연도별 누적 저장) → `js/settlement-history.js` → `js/ui-modals.js` → `js/changelog-data.js` → `app.js` → `js/state-audit.js` → `js/state-storage.js` → `js/state-clubs.js` → `js/state-entry.js` → `js/state-render.js` → `js/directory.js` → `js/regular-members.js` → `js/email-report.js` → `js/charts.js` →
-  `js/excel-settlement.js` → `js/excel-images.js` → `js/report-yearend-ppt.js` → `js/report-interim.js` → `js/report-club-history-excel.js` → `js/export-reports.js` → `js/admin-clubs.js` → `js/admin-dashboard.js` → `js/admin-users-audit.js` → `js/auth-firebase.js` → `js/rules-manager.js` → `js/selfpay-splitter.js` 순서(`defer`)로 로드한다.
+  `js/excel-settlement.js` → `js/excel-images.js` → `js/report-yearend-ppt.js` → `js/report-interim.js` → `js/report-club-history-excel.js` → `js/export-reports.js` → `js/admin-clubs.js` → `js/admin-dashboard.js` → `js/admin-users-audit.js` → `js/auth-firebase.js` → `js/legacy-cleanup.js` → `js/new-auth.js` → `js/rules-manager.js` → `js/selfpay-splitter.js` 순서(`defer`)로 로드한다. (실제 순서의 기준은 `index.html`, init-*.js 는 `app.js` 바로 앞)
   - `js/calc-locked.js`: 정산 계산·검증(⛔ CALCULATION_LOCKED) / `js/settlement-history.js`: 정산 이력 유틸(`extractValidGlobalHistory`, `MediaStoragePolicy`) 및 수정·확정·중복체크(`window.__installSettlementHistory`) / `js/directory.js`: 전사원 명부(`settlements/000000/directory` 개별 키 단위 원자적 sync·병합) / `js/regular-members.js`: 클럽별 연도별 정회원 관리(`yearlyClubRegistry/{연도}/{clubId}/regularMembers`) / `js/email-report.js`: 이메일 보고서 생성·발송 및 파일 공유/다운로드(`window.__installEmailReport`) / `js/charts.js`: 대시보드 차트(`window.__ChartBridge`)
   - `js/excel-settlement.js`: ⛔ 정산서 셀 매핑 `AppState.generateExcelFile`·`setCellValue` (v1.7.113 분리, CALCULATION_LOCKED)
   - `js/excel-images.js`: xlsx 사진·영수증 삽입 `embedImagesIntoXlsx` (v1.7.114)
@@ -235,7 +235,13 @@
   - `js/admin-dashboard.js`: `renderAdminDashboard`·사용 요약·연도 전환(`selectQueryYear`)·이력 조회(`renderAdminHistory`)·`window.__ChartBridge` (`window.__installAdminDashboard`)
   - `js/admin-users-audit.js`: 감사 로그 조회·필터링, 가입 회원 권한/정보 수정·삭제, 요청사항 렌더링 (`window.__installAdminUsersAudit`)
   - `js/ui-modals.js`: 공통 모달(`showConfirmModal`, `showAlertModal`, `showEditModal`, `showPrizeModal`), 규정 안내 모달, 전역 툴팁, 이미지 압축 유틸리티
-  - `js/auth-firebase.js`: PIN 로그인·권한 전환(`setAdminMode`, `syncHeaderAdminButton`), 오프라인 전환, Firebase 부트스트랩(`loadFromFirebase`, `loadClubRegistry`, `loadGlobalSettings`)
+  - **로그인 모듈 (v1.7.178~, 3개 파일)** — 흐름: `new-auth.js` 로그인 성공 → `bridgeToPin` → `window.__loginWithPin(pin)` → `AppState.loadFromFirebase(pin)`
+    - `js/new-auth.js`: 로그인 화면 전체 — 이메일·비밀번호 로그인(`Persistence.NONE`, 자동 로그인 없음), 기존 PIN 계정 전환(메일 인증 필수), 신규 가입(사번 중복 차단), 메일 인증, 비밀번호 재설정
+    - `js/auth-firebase.js`: 로그인 성공 후 PIN 기록으로 데이터 불러오기(`loadFromFirebase`)·화면 전환·관리자 모드(`setAdminMode`, `syncHeaderAdminButton`)·로그아웃, Firebase 공유 데이터 실시간 연결(`loadClubRegistry`, `loadGlobalSettings`)
+    - `js/legacy-cleanup.js`: 계정 전환 기한(`LEGACY_DEADLINE`) 판정 · 기한 지난 미전환 PIN 계정 정리(관리자 버튼)
+    - **회원 번호(v1.7.190)**: 기존 회원 = PIN(6자리), 신규 가입 회원 = `'E' + 사번`(`users/E2531`, `settlements/E2531`) — PIN과 겹치지 않게 `E`를 붙이고 **화면·로그에는 `E` 없이 사번만**(`formatMemberKey`, js/ui-modals.js). 연결은 `new-auth.js linkEmployeeRecord`(① employeeIndex 점유 → ② `users/{uid}.migratedFrom` → ③ `users/E{사번}` 생성, 단계 순서 바꾸지 말 것 — 규칙이 앞 단계 결과를 확인함). 예전에 가입만 해 둔 회원은 다음 로그인 때 `bridgeToPin`이 이어서 연결. "6자리 숫자 = PIN 회원" 판정(`legacy-cleanup.js isPinKey`, 회원 목록 전환 배지 등)은 E 번호를 자동 제외하므로 E 접두어를 없애지 말 것
+    - 가입 회원 관리 [수정]의 PIN 변경은 아직 전환하지 않은 PIN 회원만 (전환 완료 회원은 로그인 연결이 끊김, v1.7.190)
+    - **개인정보 동의서(v1.7.191, v2)**: 문구는 `new-auth.js` `CONSENT` 한 곳에서 관리해 전환·가입 두 화면(`[data-consent-box]`)에 똑같이 채운다 — HTML에 문구를 따로 적지 말 것. 동의 기록은 `users/{uid}/consent`(버전·문구 지문·서버 시각, 규칙이 필수 검사) + 작업 로그 "개인정보 수집 동의". 문구를 바꾸면 `CONSENT.version`을 올리고 `node tools/consent-hash.js`로 `개인정보_동의서_{버전}.md` 원문을 남길 것 (예전 동의 증명용, 기존 파일 삭제 금지)
   - `js/rules-manager.js`: 연도별 정산 구간·비율·한도 설정(`getRulesForYear`, `saveGlobalRules`, `updateRules`, `resetRules`, 직전 연도 자동 승계)
   - `js/state-*.js` (v1.7.115): `app.js`의 `AppState` 메서드를 성격별로 분리해 `Object.assign(AppState, {...})`로 붙인다 — 메서드 본문은 그대로.
     `state-audit`(권한·감사 로그) / `state-storage`(load·save·첨부 용량) / `state-clubs`(클럽·예산·`getClubUsedBudget`·`loadClubHistory`) /
@@ -249,7 +255,7 @@
   - `js/init-club-extras.js` (v1.7.132): `app.js` DOMContentLoaded 중 입력 폼 부가 기능(비고 드롭다운, 금액 콤마, 설정 패널 초기값, datalist) 분리 (`window.__initClubExtras()`, `setSettingsFormValues` 반환). 바깥 공유 변수 없음, `index.html` 에서 init-expense-form 다음에 로드
   - `js/init-club-form.js` (v1.7.133): `app.js` DOMContentLoaded 중 클럽 선택 드롭다운·새 클럽 등록·클럽 레지스트리 콜백·입력 폼 초기값 분리 (`window.__initClubForm(ctx)`). 바깥 변수(`lastHistoryList`, `setSettingsFormValues`, `setAdminRulesFormValues`)는 getter 로 전달, `index.html` 에서 init-club-extras 다음에 로드
   - `js/init-photo-feedback.js` (v1.7.142): `app.js` DOMContentLoaded 중 행사 사진·영수증 업로드, 요청사항 모달·알림 팝업, 관리자 카드 접기 구역 분리 (`window.__initPhotoFeedback(ctx)`). 바깥 함수는 getter 로 전달, `seenFeedbackKeys`·`feedbackPopupQueue`·`showNextFeedbackPopup` 은 반환. `index.html` 에서 init-club-form 다음에 로드
-  - `js/init-admin-rest.js` (v1.7.143): `app.js` DOMContentLoaded 의 마지막 구역(로그인 화면 바인딩·관리자 이력 보기·클럽 관리/대시보드 연결·예산 추가 팝업 등) 분리 (`window.__initAdminRest(ctx)`). 관리자 이력 상태 변수(`lastHistoryList` 등)는 app.js 에 남기고 getter/setter 로 전달. 반환: `handlePinKeyPress`, `renderAdminDashboard`, `renderClubFilters`, `syncHeaderAdminButton`. `index.html` 에서 init-photo-feedback 다음에 로드
+  - `js/init-admin-rest.js` (v1.7.143): `app.js` DOMContentLoaded 의 마지막 구역(로그인 화면 바인딩·관리자 이력 보기·클럽 관리/대시보드 연결·예산 추가 팝업 등) 분리 (`window.__initAdminRest(ctx)`). 관리자 이력 상태 변수(`lastHistoryList` 등)는 app.js 에 남기고 getter/setter 로 전달. 반환: `renderAdminDashboard`, `renderClubFilters`, `syncHeaderAdminButton` (v1.7.178 PIN 키패드 `handlePinKeyPress` 제거). `index.html` 에서 init-photo-feedback 다음에 로드
   - `js/selfpay-splitter.js`: 자부담 정산기(인원별 분담·대납·룰렛) 전용 모듈 (v1.7.88~)
   - **화면 스타일(v1.7.116)**: 예전 `style.css`를 `css/01-…` ~ `css/09-…` 9개 파일로 순서 그대로 분할 — 순서대로 이어 붙이면 예전 파일과 동일.
     CSS는 뒤에 오는 규칙이 이기므로 **`index.html`의 01→09 로드 순서를 절대 바꾸지 말 것**. 새 규칙은 해당 화면 파일 끝에 추가.
@@ -265,7 +271,7 @@
 - [`CODE_REVIEW.md`](CODE_REVIEW.md) — **매 작업 시작 전 필독**: v1.6.201 검증 결과, 재수정 금지 항목 상세, 승인된 백로그(사용자 명시 요청 시에만 착수)
 - [`ADMIN_DASHBOARD_UX_NOTES.md`](ADMIN_DASHBOARD_UX_NOTES.md) — 관리자 첫 화면 UX 진단과 적용한 개선 기록
 
-현재 버전: **v1.7.188** (`sw.js` `APP_VERSION`)
+현재 버전: **v1.7.191** (`sw.js` `APP_VERSION`)
 
 ---
 

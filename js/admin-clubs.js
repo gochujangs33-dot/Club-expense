@@ -9,14 +9,12 @@
 
 window.__installAdminClubs = function (B) {
     const renderClubFilters = B.renderClubFilters;
-    const updateAdminStartGuide = B.updateAdminStartGuide;
     let editingClubId = null;
 
     const clubTotalBudgetInput = document.getElementById('club-total-budget-input');
     const clubForm = document.getElementById('club-form');
     const clubNameFormInput = document.getElementById('club-name-form-input');
     const clubBudgetFormInput = document.getElementById('club-budget-form-input');
-    const clubPriorUsedFormInput = document.getElementById('club-prior-used-form-input');
     const cancelEditClubBtn = document.getElementById('cancel-edit-club-btn');
     const clubListContainer = document.getElementById('club-list-container');
 
@@ -322,7 +320,6 @@ window.__installAdminClubs = function (B) {
                 _seenClubNames.add(key);
                 return true;
             });
-            updateAdminStartGuide();
             const totalClubsEl = document.getElementById('admin-total-clubs');
             if (totalClubsEl) totalClubsEl.textContent = `${clubs.length}개`;
             const allocated = clubs.reduce((sum, [, c]) => sum + (c.budget || 0), 0);
@@ -597,7 +594,6 @@ window.__installAdminClubs = function (B) {
                     editingClubId = clubId;
                     clubNameFormInput.value = club.name;
                     clubBudgetFormInput.value = formatAmount(club.budget || 0);
-                    if (clubPriorUsedFormInput) clubPriorUsedFormInput.value = club.priorUsed ? formatAmount(club.priorUsed) : '';
                     document.getElementById('add-club-btn').innerHTML = t('btn.edit_done');
                     cancelEditClubBtn.classList.remove('hidden');
                     clubNameFormInput.focus();
@@ -843,54 +839,11 @@ window.__installAdminClubs = function (B) {
         editingClubId = null;
         clubNameFormInput.value = '';
         clubBudgetFormInput.value = '';
-        if (clubPriorUsedFormInput) clubPriorUsedFormInput.value = '';
         document.getElementById('add-club-btn').innerHTML = t('btn.add_club_active');
         cancelEditClubBtn.classList.add('hidden');
     }
 
-    // 중복 클럽 정리 버튼
-    const dedupClubsBtn = document.getElementById('dedup-clubs-btn');
-    if (dedupClubsBtn) {
-        dedupClubsBtn.addEventListener('click', () => {
-            const registry = AppState.clubRegistry || {};
-            // 이름 기준으로 그룹핑 (대소문자 무관)
-            const groups = {};
-            for (const [id, club] of Object.entries(registry)) {
-                const key = club.name.trim().toLowerCase();
-                if (!groups[key]) groups[key] = [];
-                groups[key].push({ id, club });
-            }
-            // 중복이 있는 그룹만 추출
-            const dupGroups = Object.values(groups).filter(g => g.length > 1);
-            if (dupGroups.length === 0) {
-                showConfirmModal('중복된 클럽이 없습니다.', null, '확인', '알림', 'ℹ️');
-                return;
-            }
-            const totalDups = dupGroups.reduce((s, g) => s + g.length - 1, 0);
-            const names = dupGroups.map(g => `'${g[0].club.name}' (${g.length}개)`).join(', ');
-            showConfirmModal(
-                `중복 클럽 ${totalDups}개를 삭제합니다.\n${names}\n각 이름별로 예산이 가장 큰 항목 하나만 남깁니다.\n계속하시겠습니까?`,
-                () => {
-                    for (const group of dupGroups) {
-                        // 예산이 가장 큰 항목을 keep (같으면 첫 번째)
-                        group.sort((a, b) => (b.club.budget || 0) - (a.club.budget || 0));
-                        const [keep, ...remove] = group;
-                        // 남길 항목: priorUsed는 가장 큰 값 사용 (합산하면 과다)
-                        const maxPriorUsed = Math.max(...group.map(g => g.club.priorUsed || 0));
-                        if (maxPriorUsed !== (keep.club.priorUsed || 0)) {
-                            AppState.addOrUpdateClub(keep.id, keep.club.name, keep.club.budget || 0, maxPriorUsed, keep.club.prizeUsed || 0);
-                        }
-                        // 나머지 삭제
-                        for (const { id } of remove) {
-                            AppState.deleteClub(id);
-                        }
-                    }
-                    renderClubManagement();
-                    alert(`중복 클럽 ${totalDups}개 삭제 완료`);
-                }
-            );
-        });
-    }
+    // 중복 클럽은 관리자 접속 시 자동 정리된다 (AppState._autoDeduplicateClubs, js/auth-firebase.js loadClubRegistry)
 
     if (clubTotalBudgetInput) {
         clubTotalBudgetInput.addEventListener('change', () => {

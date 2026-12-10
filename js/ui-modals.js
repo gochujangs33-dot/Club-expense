@@ -6,6 +6,23 @@
 //   - initGlobalTooltip ([data-tooltip] 이벤트 위임)
 //   - showEditModal / showConfirmModal / showAlertModal (window.alert 오버라이드) / showPrizeModal
 //   - formatMediaSize / compressImageForStorage / compressReceiptImage
+//   - formatMemberKey / isEmployeeMemberKey (v1.7.190 회원 번호 표시)
+
+// 회원 번호(저장 키) 표시 — v1.7.190
+// 기존 회원은 PIN(6자리 숫자), 신규 회원은 'E' + 사번(예: E2531)으로 저장한다 (PIN 과 겹치지 않게 E 를 붙임).
+// 화면에는 E 를 보이지 않고 '사번 2531' 로, 기존 회원은 'PIN 002531' 로 표시한다.
+function isEmployeeMemberKey(key) {
+    return /^E[A-Za-z0-9-]{1,20}$/.test(String(key || ''));
+}
+function formatMemberKey(key) {
+    const k = String(key || '').trim();
+    if (!k) return '-';
+    if (isEmployeeMemberKey(k)) return `사번 ${k.slice(1)}`;
+    if (/^\d{6}$/.test(k)) return `PIN ${k}`;
+    return k;
+}
+window.isEmployeeMemberKey = isEmployeeMemberKey;
+window.formatMemberKey = formatMemberKey;
 
 // 인당 법인카드 지원액이 정책 계산값을 초과할 때 이사진 승인 확인 모달 (주의 단계)
 function showCorpOverLimitModal(messageHtml, onApproved, onNoApproval) {

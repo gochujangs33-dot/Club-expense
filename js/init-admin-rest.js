@@ -174,7 +174,6 @@ window.__initAdminRest = function (ctx) {
     // 관리자 대시보드·사용 요약·연도 전환·이력 조회 UI는 js/admin-dashboard.js 로 분리됨 (v1.7.66)
     const {
         renderAdminDashboard,
-        updateAdminStartGuide,
         renderClubFilters,
         renderAdminHistory
     } = window.__installAdminDashboard({
@@ -201,8 +200,7 @@ window.__initAdminRest = function (ctx) {
     window.__installAdminClubs({
         get historyLoaded() { return ctx.historyLoaded; },
         get lastHistoryList() { return ctx.lastHistoryList; },
-        renderClubFilters,
-        updateAdminStartGuide
+        renderClubFilters
     });
 
     // 만약 Firebase DB가 초기화되어 있지 않으면 로그인 버튼 숨기고 기본 오프라인 모드로 설정

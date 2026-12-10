@@ -12,25 +12,7 @@
 }
 
 /* ── 관리자 감사 로그 ─────────────────────────────────────────────── */
-.audit-log-heading {
-    display: flex;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: 1rem;
-    margin-bottom: 1rem;
-}
 
-.audit-log-heading h2 {
-    margin: 0.2rem 0 0.25rem;
-}
-
-.audit-log-heading p {
-    margin: 0;
-    color: var(--text-secondary);
-    font-size: 0.86rem;
-}
-
-.audit-log-card,
 .audit-log-modal-card {
     padding: 1rem;
 }
@@ -188,8 +170,7 @@
 
 .audit-log-time small,
 .audit-log-actor small,
-.audit-log-target small,
-.audit-log-detail-summary {
+.audit-log-target small {
     color: var(--text-muted);
     font-size: 0.72rem;
     line-height: 1.45;
@@ -295,10 +276,6 @@
 }
 
 @media (max-width: 760px) {
-    .audit-log-heading {
-        align-items: stretch;
-        flex-direction: column;
-    }
 
     .audit-log-filters {
         grid-template-columns: 1fr 1fr;
@@ -320,9 +297,6 @@
 }
 
 @media (max-width: 430px) {
-    .audit-log-card {
-        padding: 0.75rem;
-    }
 
     .modal.audit-log-modal { padding: 0; }
     .modal.audit-log-modal .audit-log-modal-card {
@@ -403,4 +377,3 @@
     outline: 2px solid var(--color-secondary);
     outline-offset: 2px;
 }
-

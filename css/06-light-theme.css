@@ -72,8 +72,7 @@ html[data-app-theme="light"] .club-name-input::placeholder { color: rgba(72, 91,
 
 html[data-app-theme="light"] input,
 html[data-app-theme="light"] select,
-html[data-app-theme="light"] textarea,
-html[data-app-theme="light"] .search-box {
+html[data-app-theme="light"] textarea {
     background-color: #ffffff;
     border-color: rgba(72, 91, 128, 0.22);
     color: #17243b;
@@ -153,9 +152,7 @@ html[data-app-theme="light"] .stat-card,
 html[data-app-theme="light"] .audit-log-item,
 html[data-app-theme="light"] .audit-log-summary-bar,
 html[data-app-theme="light"] .attendance-roster-person,
-html[data-app-theme="light"] .club-usage-summary-table tbody tr,
-html[data-app-theme="light"] .history-item,
-html[data-app-theme="light"] .directory-item {
+html[data-app-theme="light"] .club-usage-summary-table tbody tr {
     background: rgba(237, 241, 246, 0.94);
     border-color: rgba(72, 91, 128, 0.14);
 }

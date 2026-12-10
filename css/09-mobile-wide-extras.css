@@ -1,8 +1,5 @@
 /* css/09-mobile-wide-extras.css — 로그인 전환 · 참석자 드롭다운 · 전 화면 모바일 보정 · 와이드 화면 · 요일 요약 · 정회원 모달 (v1.7.116 style.css에서 분리 · index.html 의 로드 순서 01→09 유지 필수) */
 
-
-
-
 /* 참석자 이름 검색 커스텀 드롭다운 */
 .attendee-dropdown {
     position: absolute;
@@ -247,7 +244,6 @@
     .club-usage-excel-button,
     .club-usage-delete-button { min-height: 2rem; }
 
-    .admin-start-guide-heading { align-items: flex-start; }
     .diff-popup { width: min(calc(100vw - 1.5rem), 340px); min-width: 0; padding: 0.75rem 1rem; }
 
     .chart-canvas-wrap:has(#club-activity-chart),
@@ -564,7 +560,6 @@
         border-radius: 6px !important;
     }
 }
-
 
 /* ══════════════════════════════════════════════════════════════════════
    v1.6.335 클럽별 예산 소진율 — 모션 원형 게이지(링)
@@ -894,7 +889,6 @@
     }
 
     /* 좌측 열: '무엇부터 할까요?' 가이드 바로 밑에 정산 구간 및 비율 설정 최소 여백(0.65rem) 밀착 */
-    .admin-col-left > .admin-start-guide,
     .admin-col-left > #rules-management-card {
         margin: 0 !important;
         margin-top: 0 !important;
@@ -1061,44 +1055,6 @@ html[data-app-theme="light"] #admin-history-view-mode-group .btn-secondary.activ
 }
 
 /* 클럽 카드 헤더 내 미니 모드 전환 토글 */
-.club-card-mode-toggle {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.2rem;
-    padding: 0.15rem;
-    background: rgba(15, 23, 42, 0.45);
-    border: 1px solid rgba(148, 163, 184, 0.2);
-    border-radius: 6px;
-    margin-left: auto;
-    flex-shrink: 0;
-    white-space: nowrap;
-}
-html[data-app-theme="light"] .club-card-mode-toggle {
-    background: rgba(241, 245, 249, 0.85);
-    border-color: rgba(203, 213, 225, 0.7);
-}
-.club-mode-btn {
-    background: transparent;
-    border: 0;
-    color: var(--text-muted);
-    font-size: 0.72rem;
-    padding: 0.2rem 0.5rem;
-    border-radius: 4px;
-    cursor: pointer;
-    font-weight: 600;
-    line-height: 1.2;
-    transition: all 0.15s ease;
-    white-space: nowrap;
-    flex-shrink: 0;
-}
-.club-mode-btn:hover {
-    color: var(--text-primary);
-}
-.club-mode-btn.active {
-    background: #0284c7;
-    color: #ffffff;
-    box-shadow: 0 1px 4px rgba(2, 132, 199, 0.3);
-}
 
 /* ── 요일별 요약 컴포넌트 (모바일 & 데스크톱 대응) ── */
 .club-weekday-summary-wrap {

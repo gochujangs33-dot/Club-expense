@@ -1,7 +1,8 @@
-// js/new-auth.js — 이메일·비밀번호 로그인 / 기존 회원 계정 전환(3단계 팝업) / 신규 회원 / 비밀번호 초기화 (보안 강화 1단계)
-// 기본값 OFF: 전환 시점(1월)에 NEW_AUTH_ENABLED 를 true 로 바꿔 배포한다. OFF 동안에는 기존 PIN 로그인만 동작한다.
+// js/new-auth.js — 로그인 화면 전체: 이메일·비밀번호 로그인 / 기존 회원 계정 전환(3단계 팝업) / 신규 회원 / 비밀번호 초기화
+// v1.7.178부터 유일한 로그인 화면 (PIN 로그인 화면 삭제). 로그인 성공 후 앱 접속은 js/auth-firebase.js(window.__loginWithPin)가 맡는다.
 // 계정 전환은 PIN 기록의 회사 메일로 계정을 만들고, 그 메일의 인증을 마쳐야 PIN 기록이 연결된다 (v1.7.184, 규칙도 email_verified 요구).
-// 전환된 계정으로 로그인하면 bridgeToPin 이 기존 PIN 로그인 흐름을 실행한다. 신규 회원(PIN 없음)의 앱 연결은 아직 미구현.
+// 전환된 계정으로 로그인하면 bridgeToPin 이 PIN 기록으로 앱에 접속시킨다.
+// 신규 회원(PIN 없음)은 v1.7.190부터 'E' + 사번(예: E2531)을 회원 번호로 쓴다 — linkEmployeeRecord, 화면에는 E 없이 사번만 표시.
 (function () {
     const NEW_AUTH_ENABLED = true;
     if (!NEW_AUTH_ENABLED) return;
@@ -11,7 +12,76 @@
     const $ = id => document.getElementById(id);
     const SAVED_EMAIL_KEY = 'club_saved_login_email';
     const EMAIL_DOMAIN = '@mmm.com'; // 회사 이메일 도메인 (확정 필요)
-    const CONSENT = { version: 'v1' };
+    // ── 개인정보 수집·이용 동의서 (v1.7.191, v2) ──
+    // 계정 전환·신규 가입 두 화면이 이 내용 하나로 똑같이 표시된다 ([data-consent-box]).
+    // 문구를 바꿀 때는 version 을 올리고, 원문을 저장소의 '개인정보_동의서_{버전}.md' 로 남길 것
+    // (회원 기록·작업 로그에는 버전과 문구 지문(SHA-256)만 저장 → 원문 파일과 대조해 어떤 문구에 동의했는지 증명).
+    const CONSENT = {
+        version: 'v2',
+        sections: [
+            ['수집 항목', '이름, 사번, 회사 이메일'],
+            ['수집·이용 목적', '클럽 활동 관리(정산·참석 기록·회원 확인) 및 정산 보고 이메일 발송'],
+            ['사용 제한', '위 목적 외에는 사용하지 않습니다. (광고·마케팅·제3자 제공 없음)'],
+            ['보유 기간', '회사 규정에 따라 확정 예정 (확정 전까지 회원 탈퇴 또는 업무 종료 시까지)'],
+            ['동의를 거부할 권리', '동의하지 않을 권리가 있으나, 이 경우 로그인 등 서비스를 이용할 수 없습니다.'],
+            ['철회', '관리자에게 요청하면 계정과 개인정보를 삭제합니다.']
+        ],
+        note: '로그인 비밀번호는 인증 서버(Firebase)에 암호화되어 저장되며, 관리자를 포함해 누구도 볼 수 없습니다.'
+    };
+    function renderConsentBoxes() {
+        document.querySelectorAll('[data-consent-box]').forEach(box => {
+            box.textContent = '';
+            CONSENT.sections.forEach(([title, body]) => {
+                const p = document.createElement('p');
+                const b = document.createElement('b');
+                b.textContent = title;
+                p.append(b, document.createElement('br'), body);
+                box.appendChild(p);
+            });
+            const note = document.createElement('p');
+            note.className = 'nat-consent-note';
+            note.textContent = `※ ${CONSENT.note}`;
+            const ver = document.createElement('p');
+            ver.className = 'nat-consent-note';
+            ver.textContent = `동의서 버전 ${CONSENT.version}`;
+            box.append(note, ver);
+        });
+    }
+    // 동의서 문구 지문: JSON.stringify({version, sections, note}) 의 SHA-256 (tools/consent-hash.js 와 같은 방식)
+    let consentHashPromise = null;
+    function consentHash() {
+        if (!consentHashPromise) {
+            const text = JSON.stringify({ version: CONSENT.version, sections: CONSENT.sections, note: CONSENT.note });
+            consentHashPromise = (window.crypto && crypto.subtle)
+                ? crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
+                    .then(buf => Array.from(new Uint8Array(buf)).map(x => x.toString(16).padStart(2, '0')).join(''))
+                    .catch(() => '')
+                : Promise.resolve('');
+        }
+        return consentHashPromise;
+    }
+    // 회원 기록에 남길 동의 정보 — 동의 시각은 서버 시각 (DB 규칙이 now 와 같은지 확인)
+    async function buildConsentRecord() {
+        return { version: CONSENT.version, textHash: await consentHash(), agreedAt: firebase.database.ServerValue.TIMESTAMP };
+    }
+    // 작업 로그에 '개인정보 수집 동의' 기록 (추가만 가능한 로그, 회원 기록과 서로 대조용)
+    async function logConsent({ name, employeeId, email, memberKey, kind }) {
+        const hash = await consentHash();
+        const shownKey = window.formatMemberKey ? window.formatMemberKey(memberKey) : memberKey;
+        try {
+            await firebaseDb.ref('auditLogs').push({
+                action: 'CREATE', actorName: name, actorPin: memberKey, actorRole: '회원',
+                clientTimestamp: Date.now(), timestamp: firebase.database.ServerValue.TIMESTAMP,
+                clubId: '', clubName: '',
+                targetType: '개인정보 수집 동의', targetId: memberKey, targetLabel: `${name} (${shownKey})`,
+                summary: `개인정보 수집·이용 동의 (${CONSENT.version}, ${kind}): ${name} (${shownKey})`,
+                details: { 이름: name, 사번: employeeId || '-', 회사이메일: email, 동의서버전: CONSENT.version, 동의서지문: hash || '-', 경로: kind }
+            });
+        } catch (e) {
+            // 회원 기록(consent)에는 이미 남았으므로 가입은 계속한다
+            window.reportSaveFailure?.('개인정보 동의 로그', e, { notify: false });
+        }
+    }
 
     // 비밀번호 규칙: 8자 이상, 영문 소문자 1자 이상 (필수), 숫자·특수문자는 선택, 공백 불가
     function checkPassword(pw) {
@@ -115,7 +185,7 @@
     // ── 기존 회원 계정 전환 팝업 (3단계) ─────────────────────
     // ── 계정 전환 처리 (PIN 기록 → 새 이메일 계정) ─────────────
     // 순서: ① 계정 생성 + users/{uid} 기록 → ② PIN 기록 점유(users/{PIN}/migratedTo) → ③ 개인 임시 저장 복사 → ④ 감사 로그
-    // 각 단계는 보안 규칙(database.rules.draft.json)이 따로 검사한다. ②에서 다른 계정이 먼저 점유하면 실패한다.
+    // 각 단계는 보안 규칙(database.rules.json, tools/build-database-rules.js 로 생성)이 따로 검사한다. ②에서 다른 계정이 먼저 점유하면 실패한다.
     // v1.7.184: 전환도 메일 인증이 끝나야 완료된다. PIN만 알아낸 사람은 그 PIN에 등록된 회사 메일을 열 수 없으므로 전환할 수 없다.
     // 1단계(startLegacyMigration): 계정 생성 또는 기존 계정 로그인 → 인증 메일 발송
     // 2단계(finishLegacyMigration): 메일 인증 확인 후 PIN 기록 연결 (규칙도 email_verified 를 요구)
@@ -140,7 +210,7 @@
         }
         return cred.user;
     }
-    async function finishLegacyMigration(user, pin, name, role, consentVersion) {
+    async function finishLegacyMigration(user, pin, name, role, employeeId) {
         if (!user.emailVerified) throw new Error('메일 인증이 아직 완료되지 않았습니다.');
         // 인증 직후 토큰을 새로 받아야 규칙의 email_verified 값이 반영된다
         await user.getIdToken(true);
@@ -150,8 +220,9 @@
         if (!existing) {
             await firebaseDb.ref(`users/${uid}`).set({
                 name, email, status: 'approved', role, migratedFrom: pin, legacyVerified: true,
-                registeredAt: Date.now(), consent: { version: consentVersion, agreedAt: Date.now() }
+                registeredAt: Date.now(), consent: await buildConsentRecord()
             });
+            await logConsent({ name, employeeId, email, memberKey: pin, kind: '계정 전환' });
         } else if (existing.migratedFrom !== pin) {
             throw new Error('이미 다른 PIN과 연결된 계정입니다. 관리자에게 문의해 주세요.');
         }
@@ -168,7 +239,35 @@
         return uid;
     }
 
-    // 이메일 로그인(또는 전환 직후) 계정을 전환된 PIN 기록으로 앱에 접속시킨다.
+    // ── 신규 회원 ↔ 사번 회원 번호 연결 (v1.7.190) ──
+    // 신규 회원은 PIN 이 없으므로 'E' + 사번(예: E2531)을 회원 번호로 쓴다. PIN(6자리 숫자)과 겹치지 않도록 E 를 붙이고,
+    // 화면에는 E 없이 사번만 보인다 (window.formatMemberKey). 구조는 기존 PIN 전환 회원과 같다:
+    //   users/{uid}.migratedFrom = 'E2531'  ↔  users/E2531.migratedTo = uid
+    // 순서(규칙이 단계마다 검사): ① employeeIndex/{사번} 점유 → ② users/{uid}.migratedFrom → ③ users/E{사번} 생성
+    // 가입 도중 끊겼거나 v1.7.189 이전에 가입한 회원은 다음 로그인 때 이 함수가 이어서 마무리한다.
+    async function linkEmployeeRecord(user, profile) {
+        const empId = String((profile && profile.employeeId) || '').trim();
+        if (!EMPID_RE.test(empId)) throw new Error('사번이 등록되지 않은 계정입니다. 관리자에게 문의해 주세요.');
+        const key = 'E' + empId;
+        const name = String((profile && profile.name) || '');
+        const idxRef = firebaseDb.ref(`employeeIndex/${empId}`);
+        const idx = (await idxRef.once('value')).val();
+        if (idx && idx.uid !== user.uid) throw new Error('이 사번은 다른 계정에 이미 등록되어 있습니다. 관리자에게 문의해 주세요.');
+        if (!idx) await idxRef.set({ uid: user.uid, name });
+        if (profile.migratedFrom !== key) await firebaseDb.ref(`users/${user.uid}/migratedFrom`).set(key);
+        const rec = (await firebaseDb.ref(`users/${key}`).once('value')).val();
+        if (!rec) {
+            await firebaseDb.ref(`users/${key}`).set({
+                name, email: String(user.email || ''), employeeId: empId, status: 'approved', role: 'member',
+                registeredAt: Number(profile.registeredAt) || Date.now(), migratedTo: user.uid
+            });
+        } else if (rec.migratedTo !== user.uid) {
+            throw new Error('이 사번의 회원 기록이 다른 계정과 연결되어 있습니다. 관리자에게 문의해 주세요.');
+        }
+        return key;
+    }
+
+    // 이메일 로그인(또는 전환 직후) 계정을 연결된 회원 번호(기존 회원 PIN / 신규 회원 E+사번)로 앱에 접속시킨다.
     // 접속 처리(데이터 불러오기·화면 전환)는 js/auth-firebase.js 의 window.__loginWithPin 을 사용한다 (v1.7.178).
     async function bridgeToPin(user) {
         if (!user) return;
@@ -180,8 +279,12 @@
                 await firebaseAuth.signOut();
                 return;
             }
-            const pin = u && u.migratedFrom;
-            if (!pin) { alert('신규 회원 앱 연결은 아직 준비 중입니다. 기존 PIN 회원이라면 [기존 PIN으로 계정 전환]을 다시 진행해 주세요 (같은 비밀번호 입력).'); return; }
+            let pin = u && u.migratedFrom;
+            // 신규 회원(PIN 전환 아님): 사번 회원 번호 연결이 안 끝났으면 여기서 마무리 (v1.7.190)
+            if (u && !u.legacyVerified && u.status === 'approved' && (!pin || window.isEmployeeMemberKey(pin))) {
+                pin = await linkEmployeeRecord(user, u);
+            }
+            if (!pin) { alert('회원 정보를 찾지 못했습니다. 기존 PIN 회원이라면 [기존 PIN으로 계정 전환]을 다시 진행하고, 신규 회원이라면 관리자에게 문의해 주세요.'); return; }
             const link = (await firebaseDb.ref(`users/${pin}/migratedTo`).once('value')).val();
             if (link !== user.uid) { alert('이 계정은 PIN 기록과 연결되어 있지 않습니다. 관리자에게 문의해 주세요.'); return; }
             // 이메일 로그인으로 본인 확인이 끝난 PIN 이므로 PIN 로그인 차단에서 제외
@@ -207,7 +310,7 @@
         }
     }
 
-    const wiz = { pin: null, name: '', email: '', role: 'member' };
+    const wiz = { pin: null, name: '', email: '', role: 'member', employeeId: '' };
     function setWizStep(n) {
         document.querySelectorAll('#legacy-wizard-modal .nat-view').forEach(v => v.classList.toggle('nat-hide', Number(v.dataset.nat) !== n));
         document.querySelectorAll('#legacy-wizard-modal .nat-step').forEach(s => {
@@ -217,7 +320,7 @@
         });
     }
     function openWizard() {
-        wiz.pin = null; wiz.name = ''; wiz.email = '';
+        wiz.pin = null; wiz.name = ''; wiz.email = ''; wiz.employeeId = '';
         $('nat-pin').value = '';
         $('nat-pw').value = ''; $('nat-pw2').value = '';
         $('nat-consent').checked = false;
@@ -266,6 +369,7 @@
                 if (!u.email || !isCompanyEmail(String(u.email))) { showError(err, '회사 이메일이 등록되지 않은 계정입니다. 관리자에게 문의해 주세요.'); return; }
                 wiz.pin = pin;
                 wiz.name = u.name || '';
+                wiz.employeeId = String(u.employeeId || ''); // 동의 로그용 (관리자가 지정한 사번, 없으면 빈 값)
                 wiz.email = String(u.email).toLowerCase();
                 // 역할은 PIN 기록 기준 (002531·003645 등 기본 권한 포함)과 동일하게 판정
                 wiz.role = (window.AppState && typeof window.AppState.normalizeUserRole === 'function')
@@ -306,12 +410,12 @@
                 closeWizard();
                 if (user.emailVerified) {
                     // 이전 시도에서 메일 인증까지 마친 경우: 바로 PIN 기록을 연결하고 앱에 접속
-                    await finishLegacyMigration(user, wiz.pin, wiz.name, wiz.role, CONSENT.version);
+                    await finishLegacyMigration(user, wiz.pin, wiz.name, wiz.role, wiz.employeeId);
                     await bridgeOrShowLogin(user);
                     return;
                 }
                 // 메일 인증 대기: 신규 가입과 같은 인증 화면을 쓰고, [인증 완료 확인] 때 전환을 마무리한다
-                pending = { kind: 'legacy', user, pin: wiz.pin, name: wiz.name, email: wiz.email, role: wiz.role, consentVersion: CONSENT.version };
+                pending = { kind: 'legacy', user, pin: wiz.pin, name: wiz.name, email: wiz.email, role: wiz.role, employeeId: wiz.employeeId };
                 $('na-verify-desc').textContent = `기존 PIN에 등록된 회사 메일 ${maskEmail(wiz.email)} 로 인증 메일을 보냈습니다. 메일 인증을 마쳐야 계정 전환이 완료됩니다.`;
                 showModalView('verify');
                 showModal();
@@ -424,7 +528,7 @@
                 // 계정 생성 후 회사 메일로 인증 메일 발송. 인증이 끝나야 자동 승인된다.
                 await firebaseAuth.setPersistence(firebase.auth.Auth.Persistence.NONE);
                 const cred = await firebaseAuth.createUserWithEmailAndPassword(email, pw.value);
-                pending = { user: cred.user, name, email, employeeId: empId, consentAt: Date.now() };
+                pending = { user: cred.user, name, email, employeeId: empId };
                 await cred.user.sendEmailVerification();
                 showError(err, '');
                 $('na-verify-desc').textContent = `${maskEmail(email)} 로 인증 메일을 보냈습니다. 가입하고 인증 완료 전에는 이메일 인증 후 접근이 가능합니다.`;
@@ -461,7 +565,7 @@
                 if (pending.kind === 'legacy') {
                     // 기존 PIN 회원 전환: 메일 인증 확인 → PIN 기록 연결 → 앱 접속
                     const p = pending;
-                    await finishLegacyMigration(p.user, p.pin, p.name, p.role, p.consentVersion);
+                    await finishLegacyMigration(p.user, p.pin, p.name, p.role, p.employeeId);
                     pending = null;
                     showError(err, '');
                     await bridgeOrShowLogin(p.user);
@@ -477,17 +581,29 @@
                     showModalView('login');
                     return;
                 }
-                await idxRef.set({ uid: pending.user.uid, name: pending.name });
+                if (!idx) await idxRef.set({ uid: pending.user.uid, name: pending.name });
                 // 인증 완료 → 승인됨 · 일반 회원으로 등록 (규칙: 인증된 회사 메일 + 일반 회원 + 권한 항목 없음)
-                await firebaseDb.ref(`users/${pending.user.uid}`).set({
-                    name: pending.name,
-                    email: pending.email,
-                    employeeId: pending.employeeId || null,
-                    status: 'approved',
-                    role: 'member',
-                    registeredAt: Date.now(),
-                    consent: { version: CONSENT.version, agreedAt: pending.consentAt }
-                });
+                // v1.7.190: 회원 번호 = 'E' + 사번 — 계정 기록에 연결 번호를 함께 넣고, 사번 회원 기록(users/E{사번})을 만든다
+                const registeredAt = Date.now();
+                const memberKey = 'E' + pending.employeeId;
+                // 앞선 시도에서 계정 기록까지 만들고 끊긴 경우에는 계정 기록을 다시 쓰지 않고 연결만 이어서 한다
+                let profile = (await firebaseDb.ref(`users/${pending.user.uid}`).once('value')).val();
+                if (!profile) {
+                    profile = {
+                        name: pending.name,
+                        email: pending.email,
+                        employeeId: pending.employeeId,
+                        status: 'approved',
+                        role: 'member',
+                        registeredAt,
+                        migratedFrom: memberKey,
+                        // 동의 기록: 버전·문구 지문·서버 시각 (v1.7.191). 가입 화면에서 동의서를 보고 체크해야만 여기까지 온다.
+                        consent: await buildConsentRecord()
+                    };
+                    await firebaseDb.ref(`users/${pending.user.uid}`).set(profile);
+                    await logConsent({ name: pending.name, employeeId: pending.employeeId, email: pending.email, memberKey, kind: '신규 가입' });
+                }
+                await linkEmployeeRecord(pending.user, profile);
                 pending = null;
                 showError(err, '');
                 await firebaseAuth.signOut();
@@ -571,6 +687,7 @@
 
     function init() {
         if (!$('new-auth-modal') || !$('legacy-wizard-modal')) return;
+        renderConsentBoxes(); // 계정 전환·신규 가입 동의서를 같은 내용으로 채운다
         initLogin(); initWizard(); initNew(); initVerify(); initReset(); initSetPassword();
         // 로그아웃·상단 [로그인] 버튼에서 이전 PIN 화면 대신 새 로그인 화면을 연다 (js/auth-firebase.js)
         window.__showNewAuthLogin = () => { showModalView('login'); showModal(); };

@@ -45,7 +45,6 @@ window.__installAdminDashboard = function (B) {
         const renderRequestId = ++adminDashboardRenderRequestId;
 
         if (typeof B.renderFeedbackList === 'function') B.renderFeedbackList();
-        updateAdminStartGuide();
 
         // 1. Fetch Users
         firebaseDb.ref('users').once('value').then(snapshot => {
@@ -84,14 +83,12 @@ window.__installAdminDashboard = function (B) {
                 return String(users[a]?.name || '').localeCompare(String(users[b]?.name || ''), 'ko');
             });
 
-            let userCount = 0;
             sortedPins.forEach(pin => {
                 const user = users[pin];
                 if (!user) return;
                 // 계정 전환으로 만들어진 이메일 계정 기록(users/{uid}, migratedFrom 있음)은
                 // 같은 사람의 PIN 기록('✅ 전환 완료' 행)과 중복이므로 목록에서 제외 (v1.7.181)
                 if (!/^\d{6}$/.test(String(pin)) && user.migratedFrom) return;
-                userCount++;
                 const role = AppState.normalizeUserRole(user, pin);
                 const isAdminUser = AppState.checkHasAdminAccess(user, pin);
                 const dateStr = user.registeredAt ? new Date(user.registeredAt).toLocaleDateString() : '-';
@@ -102,9 +99,16 @@ window.__installAdminDashboard = function (B) {
                 if (isAdminUser) {
                     tr.style.background = 'rgba(245, 158, 11, 0.04)';
                 }
-                const contactHtml = user.email
+                // 개인정보 수집·이용 동의 (v1.7.191): 동의 기록은 로그인 계정 기록(users/{uid}.consent)에 있다 — PIN·사번 회원은 migratedTo 로 찾는다
+                const linkedAccount = user.migratedTo && users[user.migratedTo] ? users[user.migratedTo] : null;
+                const consent = (linkedAccount && linkedAccount.consent) || user.consent || null;
+                const consentAt = consent && Number(consent.agreedAt);
+                const consentHtml = consentAt
+                    ? `<div style="font-size:0.72rem; color:#16a34a; margin-top:0.1rem;" title="동의서 지문 ${AppState.escapeHtml(String(consent.textHash || '-').slice(0, 12))}">🛡️ 개인정보 동의 ${AppState.escapeHtml(new Date(consentAt).toLocaleString('ko-KR', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }))} (${AppState.escapeHtml(String(consent.version || '-'))})</div>`
+                    : `<div style="font-size:0.72rem; color:#d97706; margin-top:0.1rem;">개인정보 동의 기록 없음${/^\d{6}$/.test(String(pin)) && !user.migratedTo ? ' (계정 전환 전)' : ''}</div>`;
+                const contactHtml = (user.email
                     ? `<div style="font-size:0.72rem; color:var(--text-muted); margin-top:0.15rem;">✉️ ${AppState.escapeHtml(user.email)}</div>`
-                    : '';
+                    : '') + consentHtml;
                 const roleBadge = typeof B.getRoleBadgeHtml === 'function' ? B.getRoleBadgeHtml(role) : '';
                 // 사번 표시 (v1.7.182): 관리자가 [수정]에서 지정한 사번(users/{PIN}/employeeId) 하나만 표시.
                 // 지정 전이면 전사원 명부에 같은 이름이 1명일 때만 그 사번을 보여 주고, 동명이인이면 '사번 지정 필요'로 안내.
@@ -156,9 +160,6 @@ window.__installAdminDashboard = function (B) {
                 `;
                 tbody.appendChild(tr);
             });
-            const totalUsersEl = document.getElementById('admin-total-users');
-            if (totalUsersEl) totalUsersEl.textContent = `${userCount}명`;
-
             tbody.querySelectorAll('.user-role-select').forEach(selectEl => {
                 selectEl.addEventListener('change', () => {
                     if (typeof B.changeAdminUserRole === 'function') {
@@ -205,22 +206,9 @@ window.__installAdminDashboard = function (B) {
             const historyList = extractValidGlobalHistory(historyData, deletedIds, firebaseDb)
                 .sort(compareHistoryEntriesNewestFirst);
 
-            let totalSpend = 0;
-            let totalSupport = 0;
-            let totalSelfPay = 0;
-
-            historyList.forEach(entry => {
-                totalSpend += entry.totalCost || 0;
-                totalSupport += entry.finalSupportAmount || 0;
-                totalSelfPay += entry.totalSelfPay || 0;
-            });
-
-            const adminSpendEl = document.getElementById('admin-total-spend');
-            if (adminSpendEl) adminSpendEl.textContent = SettlementCalculator.formatCurrency(totalSpend);
+            const totalSupport = historyList.reduce((sum, entry) => sum + (entry.finalSupportAmount || 0), 0);
             const adminSupportEl = document.getElementById('admin-total-support');
             if (adminSupportEl) adminSupportEl.textContent = SettlementCalculator.formatCurrency(totalSupport);
-            const adminSelfPayEl = document.getElementById('admin-total-self-pay');
-            if (adminSelfPayEl) adminSelfPayEl.textContent = SettlementCalculator.formatCurrency(totalSelfPay);
 
             renderAdminHistory(historyList);
             B.lastHistoryList = historyList;
@@ -259,21 +247,7 @@ window.__installAdminDashboard = function (B) {
         renderClubFilters();
     }
 
-    // 관리자 첫 진입 시 현재 설정 상태를 행동 중심으로 알려 준다.
-    function updateAdminStartGuide() {
-        const status = document.getElementById('admin-start-club-status');
-        if (!status) return;
-        const clubs = Object.values(AppState.clubRegistry || {})
-            .filter(club => club && String(club.name || '').trim());
-        if (clubs.length === 0) {
-            status.textContent = '설정 필요 · 클럽을 먼저 등록해 주세요';
-            status.style.color = '#fbbf24';
-            return;
-        }
-        status.textContent = `등록 완료 · 현재 ${clubs.length}개 클럽`;
-        status.style.color = '#5eead4';
-    }
-
+    // 관리자 시작 안내 바로가기 버튼의 펼침 상태를 카드와 맞춘다.
     function syncAdminStartActionState(cardId) {
         const card = document.getElementById(cardId);
         if (!card) return;
@@ -431,7 +405,7 @@ window.__installAdminDashboard = function (B) {
                         clubId: registryClubId || entry.clubId || '',
                         clubName: entry.clubName || '',
                         details: {
-                            작성자: `${entry.creatorName || '-'} (${entry.creatorPin || '-'})`,
+                            작성자: `${entry.creatorName || '-'} (${formatMemberKey(entry.creatorPin)})`,
                             정산일: entry.settlementDate || '',
                             총비용: entry.totalCost || 0,
                             지원금: entry.finalSupportAmount || 0,
@@ -740,7 +714,7 @@ window.__installAdminDashboard = function (B) {
                         creatorBadge.className = 'club-usage-creator-badge';
                         creatorBadge.style.cssText = 'font-size:0.72rem; color:var(--text-muted); margin-top:0.25rem; font-weight:normal; letter-spacing:-0.02em; white-space:nowrap;';
                         creatorBadge.textContent = `👤 ${rowData.entry.creatorName}`;
-                        creatorBadge.title = `정산인: ${rowData.entry.creatorName}${rowData.entry.creatorPin ? ` (PIN: ${rowData.entry.creatorPin})` : ''}`;
+                        creatorBadge.title = `정산인: ${rowData.entry.creatorName}${rowData.entry.creatorPin ? ` (${formatMemberKey(rowData.entry.creatorPin)})` : ''}`;
                         dateWrap.appendChild(creatorBadge);
                     }
                     cell.appendChild(dateWrap);
@@ -1763,7 +1737,6 @@ window.__installAdminDashboard = function (B) {
 
     return {
         renderAdminDashboard,
-        updateAdminStartGuide,
         syncAdminStartActionState,
         toggleAdminStartCard,
         deleteAdminHistoryEntry,

@@ -5,18 +5,29 @@ const fs = require('fs');
 
 // 인증된 회사 계정 (메일 인증 또는 기존 전환 계정)
 const V = `(auth != null && auth.token.email != null && auth.token.email.endsWith('@mmm.com') && (auth.token.email_verified == true || root.child('users/' + auth.uid + '/legacyVerified').val() == true))`;
-// 이 계정과 연결된 PIN
+// 이 계정과 연결된 회원 번호 — 기존 회원은 PIN(6자리), 신규 회원은 'E' + 사번 (v1.7.190, 화면에는 E 없이 사번만 표시)
 const P = `root.child('users/' + auth.uid + '/migratedFrom').val()`;
-// 앱을 쓰는 회원: PIN 기록과 서로 연결된 계정
+// 앱을 쓰는 회원: 회원 번호 기록과 서로 연결된 계정
 const M = `(${V} && root.child('users/' + auth.uid + '/migratedFrom').isString() && root.child('users/' + ${P} + '/migratedTo').val() == auth.uid)`;
 const R = `root.child('users/' + ${P} + '/role').val()`;
 // 관리자: PIN 기록의 권한 기준 (앱 normalizeUserRole / checkHasAdminAccess 와 동일)
 const A = `(${M} && (${R} == 'president' || ${R} == 'developer' || ${R} == 'admin' || root.child('users/' + ${P} + '/isAdmin').val() == true || ((${P} == '002531' || ${P} == '003645') && (!root.child('users/' + ${P} + '/role').exists() || (${R} == 'member' && !root.child('users/' + ${P} + '/roleUpdatedAt').exists())))))`;
 
+// 개인정보 수집·이용 동의 기록 필수 (v1.7.191): 동의서 버전 + 문구 지문 + 서버 시각(now) — 브라우저 시계로 시각을 꾸밀 수 없다
+const CONSENT_OK = `(newData.child('consent/version').isString() && newData.child('consent/textHash').isString() && newData.child('consent/agreedAt').val() == now)`;
 // 기존 PIN 계정 전환: 메일 인증 후 PIN 기록 메일과 같은 계정만 1회 생성
-const MIGRATE_CREATE = `(auth != null && auth.uid == $key && !data.exists() && auth.token.email_verified == true && auth.token.email != null && auth.token.email.endsWith('@mmm.com') && newData.child('migratedFrom').exists() && newData.child('legacyVerified').val() == true && newData.child('status').val() == 'approved' && newData.child('email').val() == auth.token.email && root.child('users/' + newData.child('migratedFrom').val() + '/email').val() == auth.token.email && !root.child('users/' + newData.child('migratedFrom').val() + '/migratedTo').exists() && (newData.child('role').val() == 'member' || newData.child('role').val() == root.child('users/' + newData.child('migratedFrom').val() + '/role').val() || (newData.child('migratedFrom').val() == '003645' && newData.child('role').val() == 'president') || (newData.child('migratedFrom').val() == '002531' && newData.child('role').val() == 'developer') || (newData.child('migratedFrom').val() == '003928' && newData.child('role').val() == 'admin')) && !newData.child('isAdmin').exists())`;
-// 신규 가입: 메일 인증 후 일반 회원으로 1회 생성
-const SIGNUP_CREATE = `(auth != null && auth.uid == $key && !data.exists() && auth.token.email_verified == true && auth.token.email != null && auth.token.email.endsWith('@mmm.com') && newData.child('email').val() == auth.token.email && newData.child('role').val() == 'member' && newData.child('status').val() == 'approved' && !newData.child('isAdmin').exists() && !newData.child('migratedFrom').exists() && !newData.child('legacyVerified').exists())`;
+const MIGRATE_CREATE = `(auth != null && auth.uid == $key && !data.exists() && auth.token.email_verified == true && auth.token.email != null && auth.token.email.endsWith('@mmm.com') && newData.child('migratedFrom').exists() && newData.child('legacyVerified').val() == true && newData.child('status').val() == 'approved' && newData.child('email').val() == auth.token.email && root.child('users/' + newData.child('migratedFrom').val() + '/email').val() == auth.token.email && !root.child('users/' + newData.child('migratedFrom').val() + '/migratedTo').exists() && (newData.child('role').val() == 'member' || newData.child('role').val() == root.child('users/' + newData.child('migratedFrom').val() + '/role').val() || (newData.child('migratedFrom').val() == '003645' && newData.child('role').val() == 'president') || (newData.child('migratedFrom').val() == '002531' && newData.child('role').val() == 'developer') || (newData.child('migratedFrom').val() == '003928' && newData.child('role').val() == 'admin')) && !newData.child('isAdmin').exists() && ${CONSENT_OK})`;
+// 사번 형식 (앱 new-auth.js EMPID_RE 와 동일)
+const EMPID_OK = (v) => `(${v}.isString() && ${v}.val().matches(/^[A-Za-z0-9-]{1,20}$/))`;
+// 이 계정이 가입 때 점유한 사번인지 (employeeIndex/{사번}.uid == 본인)
+const OWNS_EMPID = (v) => `(${EMPID_OK(v)} && root.child('employeeIndex/' + ${v}.val() + '/uid').val() == auth.uid)`;
+// 신규 가입: 메일 인증 후 일반 회원으로 1회 생성.
+// v1.7.190: 회원 번호를 사번 기록(users/E{사번})과 연결할 수 있다 — migratedFrom 은 'E' + 본인이 점유한 사번만 허용
+const SIGNUP_CREATE = `(auth != null && auth.uid == $key && !data.exists() && auth.token.email_verified == true && auth.token.email != null && auth.token.email.endsWith('@mmm.com') && newData.child('email').val() == auth.token.email && newData.child('role').val() == 'member' && newData.child('status').val() == 'approved' && !newData.child('isAdmin').exists() && !newData.child('legacyVerified').exists() && (!newData.child('migratedFrom').exists() || (${OWNS_EMPID("newData.child('employeeId')")} && newData.child('migratedFrom').val() == 'E' + newData.child('employeeId').val())) && ${CONSENT_OK})`;
+// 신규 회원의 사번 회원 기록 users/E{사번}: 본인 계정이 그 사번을 점유했고, 계정 기록이 이미 이 키를 가리킬 때 1회 생성 (일반 회원만)
+const EMP_RECORD_CREATE = `(auth != null && !data.exists() && $key.beginsWith('E') && auth.token.email_verified == true && auth.token.email != null && auth.token.email.endsWith('@mmm.com') && ${OWNS_EMPID("newData.child('employeeId')")} && $key == 'E' + newData.child('employeeId').val() && root.child('users/' + auth.uid + '/migratedFrom').val() == $key && newData.child('migratedTo').val() == auth.uid && newData.child('email').val() == auth.token.email && newData.child('role').val() == 'member' && newData.child('status').val() == 'approved' && !newData.child('isAdmin').exists() && !newData.child('legacyVerified').exists() && !newData.child('migratedFrom').exists())`;
+// v1.7.189 이전에 가입한 신규 회원(계정 기록에 migratedFrom 없음)이 다음 로그인 때 사번 기록과 연결
+const EMP_LINK_EXISTING = `(auth != null && auth.uid == $key && !data.exists() && auth.token.email_verified == true && root.child('users/' + $key + '/status').val() == 'approved' && !root.child('users/' + $key + '/legacyVerified').exists() && ${OWNS_EMPID("root.child('users/' + $key + '/employeeId')")} && newData.val() == 'E' + root.child('users/' + $key + '/employeeId').val())`;
 const OWN_PIN = `(${M} && $key == ${P})`;
 
 // 클럽 항목: 회원은 정산에 필요한 값만 (예산 0원 새 클럽 등록, 사용액 누적, 1회 승인 해제, 정회원 명단)
@@ -38,7 +49,8 @@ const rules = {
     users: {
       $key: {
         '.read': `(auth != null && auth.token.firebase.sign_in_provider == 'anonymous' && $key.matches(/^[0-9]{6}$/) && !data.child('migratedTo').exists()) || (auth != null && auth.uid == $key)`,
-        '.write': `${MIGRATE_CREATE} || ${SIGNUP_CREATE}`,
+        '.write': `${MIGRATE_CREATE} || ${SIGNUP_CREATE} || ${EMP_RECORD_CREATE}`,
+        migratedFrom: { '.write': EMP_LINK_EXISTING },
         migratedTo: { '.write': `auth != null && auth.token.email_verified == true && !data.exists() && newData.val() == auth.uid && root.child('users/' + auth.uid + '/migratedFrom').val() == $key && root.child('users/' + $key + '/email').val() == auth.token.email` },
         lastLoginAt: { '.write': OWN_PIN },
         lastClubName: { '.write': OWN_PIN },

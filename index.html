@@ -1954,6 +1954,8 @@
                     <label class="nat-label" for="na-new-password2">비밀번호 확인</label>
                     <input type="password" id="na-new-password2" class="nat-input" autocomplete="new-password" readonly onfocus="this.removeAttribute('readonly')">
                     <div id="na-new-match" class="nat-match"></div>
+                    <div class="nat-label">개인정보 수집·이용 동의서</div>
+                    <div class="nat-consent-box" id="na-new-consent-box" tabindex="0" data-consent-box></div>
                     <label class="nat-check"><input type="checkbox" id="na-new-consent"><span>개인정보 수집·이용에 동의합니다</span></label>
                     <div id="na-new-error" class="nat-error auth-error"></div>
                     <button type="button" id="na-new-submit" class="nat-btn-primary">가입 신청</button>
@@ -2049,15 +2051,9 @@
                 <input type="password" id="nat-pw2" class="nat-input" autocomplete="new-password" readonly onfocus="this.removeAttribute('readonly')">
                 <div class="nat-match" id="nat-match"></div>
 
+                <!-- 동의서 내용은 js/new-auth.js CONSENT 한 곳에서 관리하고 신규 가입 화면과 똑같이 채운다 (v1.7.191) -->
                 <div class="nat-label">개인정보 수집·이용 동의서</div>
-                <div class="nat-consent-box" tabindex="0">
-                    <p><b>수집 항목</b><br>회사 이메일, 이 사이트 로그인용 비밀번호 (회사 계정 비밀번호 아님)</p>
-                    <p><b>수집 목적</b><br>로그인, 정산 완료 엑셀 파일 메일 전송</p>
-                    <p><b>사용 제한</b><br>위 목적 외에는 사용하지 않습니다. (광고·마케팅·제3자 제공 없음)</p>
-                    <p><b>보유 기간</b><br>회사 규정에 따라 확정 예정 (확정 전까지 회원 탈퇴 또는 업무 종료 시까지)</p>
-                    <p><b>동의를 거부할 권리</b><br>동의하지 않을 권리가 있으나, 이 경우 로그인 등 서비스를 이용할 수 없습니다.</p>
-                    <p><b>철회</b><br>관리자에게 요청하면 계정과 이메일 정보를 삭제합니다.</p>
-                </div>
+                <div class="nat-consent-box" id="nat-consent-box" tabindex="0" data-consent-box></div>
                 <label class="nat-check">
                     <input type="checkbox" id="nat-consent">
                     <span>개인정보 수집·이용에 동의합니다</span>

@@ -78,25 +78,6 @@
     color: var(--text-primary);
 }
 
-.btn-edit {
-    background: none;
-    border: none;
-    color: var(--text-muted);
-    font-size: 0.9rem;
-    cursor: pointer;
-    padding: 0.25rem;
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    transition: var(--transition-smooth);
-}
-
-.btn-edit:hover {
-    color: var(--color-secondary);
-    background: rgba(6, 182, 212, 0.12);
-}
-
 .btn-delete {
     background: none;
     border: none;
@@ -820,14 +801,6 @@
     color: var(--text-muted);
 }
 
-.history-club {
-    display: inline-block;
-    margin-left: 0.5rem;
-    font-size: 0.8rem;
-    color: var(--color-secondary);
-    font-weight: 600;
-}
-
 .history-summary {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -956,7 +929,6 @@
 
 .admin-history-club-summary-btn:hover { background: rgba(14, 116, 144, 0.3); }
 .admin-history-club-list { display: flex; flex-direction: column; gap: 0.75rem; padding: 0.75rem; }
-.admin-history-club-empty { min-height: 0; padding: 1rem; }
 
 .admin-inline-club-usage-card {
     padding: 1rem;
@@ -1042,25 +1014,6 @@
     line-height: 1.4;
     text-align: right;
 }
-
-.admin-history-entry-management {
-    margin-top: 0.9rem;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    border-radius: 10px;
-    overflow: hidden;
-}
-
-.admin-history-entry-management > summary {
-    padding: 0.65rem 0.75rem;
-    color: var(--text-secondary);
-    font-size: 0.82rem;
-    font-weight: 700;
-    cursor: pointer;
-    user-select: none;
-    background: rgba(30, 41, 59, 0.4);
-}
-
-.admin-history-entry-management[open] > summary { color: var(--color-secondary); }
 
 @media (max-width: 480px) {
     .admin-inline-club-usage-card { padding: 0.8rem; }
@@ -1148,16 +1101,7 @@
 }
 
 /* Row Receipt Attachment Button Hover effects */
-.btn-attach-receipt-row {
-    transition: var(--transition-smooth) !important;
-}
-.btn-attach-receipt-row:hover {
-    border-color: var(--color-primary-light) !important;
-    color: var(--color-primary-light) !important;
-    background: rgba(139, 92, 246, 0.12) !important;
-    transform: translateY(-1px);
-    box-shadow: 0 4px 12px rgba(139, 92, 246, 0.25);
-}
+
 .btn-delete-receipt-only:hover {
     transform: scale(1.1);
     background: rgba(239, 68, 68, 1) !important;
