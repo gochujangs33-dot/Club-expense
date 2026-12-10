@@ -116,10 +116,10 @@ window.__installAdminDashboard = function (B) {
                     else if (dirEntry) empIds = [String(dirEntry)];
                 }
                 let empIdHtml = '';
-                if (assignedEmpId) {
-                    empIdHtml = `<span style="margin-left:0.45rem; font-size:0.78rem; color:var(--text-muted); white-space:nowrap;">사번 ${AppState.escapeHtml(assignedEmpId)}</span>`;
-                } else if (empIds.length === 1) {
-                    empIdHtml = `<span style="margin-left:0.45rem; font-size:0.78rem; color:var(--text-muted); white-space:nowrap;">사번 ${AppState.escapeHtml(String(empIds[0]))}</span>`;
+                // 표시 형식 (v1.7.184): 이름 옆에 괄호 안 숫자만 — 예) 김종필 (2531)
+                const shownEmpId = assignedEmpId || (empIds.length === 1 ? String(empIds[0]) : '');
+                if (shownEmpId) {
+                    empIdHtml = `<span title="사번" style="margin-left:0.3rem; font-size:0.78rem; color:var(--text-muted); white-space:nowrap;">(${AppState.escapeHtml(shownEmpId)})</span>`;
                 } else if (empIds.length > 1) {
                     empIdHtml = `<span title="전사원 명부에 같은 이름이 ${empIds.length}명 있습니다. [수정]에서 이 회원의 사번을 지정해 주세요." style="margin-left:0.45rem; font-size:0.74rem; color:#d97706; white-space:nowrap;">사번 지정 필요</span>`;
                 }
