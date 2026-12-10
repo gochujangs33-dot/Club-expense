@@ -858,8 +858,9 @@ html:not([data-app-theme="light"]) #new-auth-modal .nat-btn-secondary { backgrou
 @media (max-width: 480px) { .nat-lock { margin-bottom: 14px; } }
 
 /* 로그인 화면은 전체 화면을 가려서 뒤의 정산 화면·데이터가 보이지 않게 함 */
-#new-auth-modal.nat-overlay { position: fixed; inset: 0; z-index: 10060; background: #0b1020 !important; padding: 16px; }
-html[data-app-theme="light"] #new-auth-modal.nat-overlay { background: #f1f5f9 !important; }
+/* v1.7.194: 3M Innovation Center 사진(assets/login-bg.jpg)을 반투명 막 아래에 깐다 — 사진은 불투명하므로 뒤 화면은 여전히 가려짐 */
+#new-auth-modal.nat-overlay { position: fixed; inset: 0; z-index: 10060; padding: 16px; background: linear-gradient(rgba(11,16,32,0.62), rgba(11,16,32,0.62)), url("../assets/login-bg.jpg") center / cover no-repeat, #0b1020 !important; }
+html[data-app-theme="light"] #new-auth-modal.nat-overlay { background: linear-gradient(rgba(241,245,249,0.55), rgba(241,245,249,0.55)), url("../assets/login-bg.jpg") center / cover no-repeat, #f1f5f9 !important; }
 
 /* 로그인·신규·초기화 화면 입력칸도 앱 테마에 맞춤 */
 html:not([data-app-theme="light"]) #new-auth-modal .nat-input,

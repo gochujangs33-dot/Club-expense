@@ -24,6 +24,23 @@ function formatMemberKey(key) {
 window.isEmployeeMemberKey = isEmployeeMemberKey;
 window.formatMemberKey = formatMemberKey;
 
+// HTML 문자열에 넣을 값 이스케이프 (v1.7.194) — AppState.escapeHtml 과 같은 규칙, AppState 없이도 쓸 수 있게 전역으로 둔다
+function escapeHtmlText(value) {
+    if (value === null || value === undefined) return '';
+    return String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+}
+// <img src="..."> 에 넣을 사진·영수증 주소 검사 (v1.7.194)
+// 회원이 저장한 사진·영수증은 압축된 data:image/...;base64 값이다. 그 밖의 형식(스크립트 주소, 따옴표로 속성 탈출 등)은 빈 값으로 막는다.
+function safeImageSrc(value) {
+    const v = String(value || '').trim();
+    if (/^data:image\/(png|jpe?g|gif|webp|bmp);base64,[A-Za-z0-9+/=\s]+$/i.test(v)) return v.replace(/\s/g, '');
+    if (/^(https:\/\/|blob:)[^\s"'<>`]+$/i.test(v)) return escapeHtmlText(v);
+    return '';
+}
+window.escapeHtmlText = escapeHtmlText;
+window.safeImageSrc = safeImageSrc;
+
 // 인당 법인카드 지원액이 정책 계산값을 초과할 때 이사진 승인 확인 모달 (주의 단계)
 function showCorpOverLimitModal(messageHtml, onApproved, onNoApproval) {
     const modal = document.getElementById('corp-overlimit-approval-modal');

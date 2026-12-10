@@ -17,6 +17,7 @@ const FILES = [
   'manifest.json',
   'google_apps_script_email.gs', // 설정 화면의 "Apps Script 코드 보기"에서 사용
   'assets/people_gathering_teamwork.jpg',
+  'assets/login-bg.jpg', // 로그인 화면 배경 (v1.7.194)
   'assets/3m_teamwork_gathering_center.gif',
 ];
 // 폴더: 해당 확장자만, 하위 폴더 없이

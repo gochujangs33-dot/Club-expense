@@ -242,7 +242,7 @@ Object.assign(AppState, {
             const photos = this.eventPhotos || [];
             if (photos.length > 0) {
                 eventPhotoPreview.innerHTML = photos.map((src, idx) =>
-                    `<div style="position:relative;display:inline-block;margin:0.2rem;"><img src="${src}" alt="행사 사진 ${idx+1}" style="height:90px;width:auto;border-radius:8px;object-fit:cover;display:block;"><button type="button" class="del-event-photo-btn" data-pidx="${idx}" style="position:absolute;top:3px;right:3px;background:rgba(239,68,68,0.9);border:none;color:#fff;border-radius:50%;width:20px;height:20px;font-size:12px;cursor:pointer;font-weight:bold;line-height:1;">&times;</button></div>`
+                    `<div style="position:relative;display:inline-block;margin:0.2rem;"><img src="${safeImageSrc(src)}" alt="행사 사진 ${idx+1}" style="height:90px;width:auto;border-radius:8px;object-fit:cover;display:block;"><button type="button" class="del-event-photo-btn" data-pidx="${idx}" style="position:absolute;top:3px;right:3px;background:rgba(239,68,68,0.9);border:none;color:#fff;border-radius:50%;width:20px;height:20px;font-size:12px;cursor:pointer;font-weight:bold;line-height:1;">&times;</button></div>`
                 ).join('');
                 eventPhotoPreview.classList.remove('hidden');
             } else {
@@ -370,26 +370,26 @@ Object.assign(AppState, {
                     if (item.corporateReceiptImage) {
                         receiptControlHtml += `
                             <div class="receipt-preview-wrapper" style="position: relative; display: inline-block; margin-right: 0.4rem;">
-                                <img src="${item.corporateReceiptImage}" class="receipt-thumbnail" alt="법인카드 영수증 미리보기" data-desc="${this.escapeHtml(item.description)} (법인카드)">
+                                <img src="${safeImageSrc(item.corporateReceiptImage)}" class="receipt-thumbnail" alt="법인카드 영수증 미리보기" data-desc="${this.escapeHtml(item.description)} (법인카드)">
                                 <span style="position:absolute; bottom:-2px; left:-2px; background:rgba(15,23,42,0.85); color:#fff; font-size:9px; padding:0 3px; border-radius:4px; line-height:1.3;">법인</span>
-                                <button class="btn-delete-receipt-only" data-id="${item.id}" data-type="corporate" title="법인카드 영수증 삭제" style="position: absolute; top: -5px; right: -5px; background: rgba(239, 68, 68, 0.95); border: none; color: white; border-radius: 50%; width: 16px; height: 16px; font-size: 10px; display: flex; align-items: center; justify-content: center; cursor: pointer; line-height: 1; font-weight: bold; box-shadow: 0 2px 4px rgba(0,0,0,0.3); transition: var(--transition-smooth);">&times;</button>
+                                <button class="btn-delete-receipt-only" data-id="${this.escapeHtml(item.id)}" data-type="corporate" title="법인카드 영수증 삭제" style="position: absolute; top: -5px; right: -5px; background: rgba(239, 68, 68, 0.95); border: none; color: white; border-radius: 50%; width: 16px; height: 16px; font-size: 10px; display: flex; align-items: center; justify-content: center; cursor: pointer; line-height: 1; font-weight: bold; box-shadow: 0 2px 4px rgba(0,0,0,0.3); transition: var(--transition-smooth);">&times;</button>
                             </div>
                         `;
                     }
                     if (item.personalReceiptImage) {
                         receiptControlHtml += `
                             <div class="receipt-preview-wrapper" style="position: relative; display: inline-block; margin-right: 0.5rem;">
-                                <img src="${item.personalReceiptImage}" class="receipt-thumbnail" alt="개인카드 영수증 미리보기" data-desc="${this.escapeHtml(item.description)} (개인카드)">
+                                <img src="${safeImageSrc(item.personalReceiptImage)}" class="receipt-thumbnail" alt="개인카드 영수증 미리보기" data-desc="${this.escapeHtml(item.description)} (개인카드)">
                                 <span style="position:absolute; bottom:-2px; left:-2px; background:rgba(15,23,42,0.85); color:#fff; font-size:9px; padding:0 3px; border-radius:4px; line-height:1.3;">개인</span>
-                                <button class="btn-delete-receipt-only" data-id="${item.id}" data-type="personal" title="개인카드 영수증 삭제" style="position: absolute; top: -5px; right: -5px; background: rgba(239, 68, 68, 0.95); border: none; color: white; border-radius: 50%; width: 16px; height: 16px; font-size: 10px; display: flex; align-items: center; justify-content: center; cursor: pointer; line-height: 1; font-weight: bold; box-shadow: 0 2px 4px rgba(0,0,0,0.3); transition: var(--transition-smooth);">&times;</button>
+                                <button class="btn-delete-receipt-only" data-id="${this.escapeHtml(item.id)}" data-type="personal" title="개인카드 영수증 삭제" style="position: absolute; top: -5px; right: -5px; background: rgba(239, 68, 68, 0.95); border: none; color: white; border-radius: 50%; width: 16px; height: 16px; font-size: 10px; display: flex; align-items: center; justify-content: center; cursor: pointer; line-height: 1; font-weight: bold; box-shadow: 0 2px 4px rgba(0,0,0,0.3); transition: var(--transition-smooth);">&times;</button>
                             </div>
                         `;
                     }
                 } else if (item.receiptImage) {
                     receiptControlHtml = `
                         <div class="receipt-preview-wrapper" style="position: relative; display: inline-block; margin-right: 0.5rem;">
-                            <img src="${item.receiptImage}" class="receipt-thumbnail" alt="영수증 미리보기" data-desc="${this.escapeHtml(item.description)}">
-                            <button class="btn-delete-receipt-only" data-id="${item.id}" title="영수증만 삭제" style="position: absolute; top: -5px; right: -5px; background: rgba(239, 68, 68, 0.95); border: none; color: white; border-radius: 50%; width: 16px; height: 16px; font-size: 10px; display: flex; align-items: center; justify-content: center; cursor: pointer; line-height: 1; font-weight: bold; box-shadow: 0 2px 4px rgba(0,0,0,0.3); transition: var(--transition-smooth);">&times;</button>
+                            <img src="${safeImageSrc(item.receiptImage)}" class="receipt-thumbnail" alt="영수증 미리보기" data-desc="${this.escapeHtml(item.description)}">
+                            <button class="btn-delete-receipt-only" data-id="${this.escapeHtml(item.id)}" title="영수증만 삭제" style="position: absolute; top: -5px; right: -5px; background: rgba(239, 68, 68, 0.95); border: none; color: white; border-radius: 50%; width: 16px; height: 16px; font-size: 10px; display: flex; align-items: center; justify-content: center; cursor: pointer; line-height: 1; font-weight: bold; box-shadow: 0 2px 4px rgba(0,0,0,0.3); transition: var(--transition-smooth);">&times;</button>
                         </div>
                     `;
                 } else {
@@ -400,13 +400,13 @@ Object.assign(AppState, {
                     <div class="expense-row-left">
                         <span class="expense-row-title">${this.escapeHtml(item.description)}</span>
                         <div class="expense-row-meta">
-                            <span class="expense-category-badge">${categoryNameMap[item.category]}</span>
+                            <span class="expense-category-badge">${this.escapeHtml(categoryNameMap[item.category] || '미분류')}</span>
                         </div>
                     </div>
                     <div class="expense-row-right">
                         ${receiptControlHtml}
                         <span class="expense-row-amount" style="margin-right: 0.5rem;">${SettlementCalculator.formatCurrency(item.amount)}</span>
-                        <button class="btn-delete" data-id="${item.id}" aria-label="삭제">&times;</button>
+                        <button class="btn-delete" data-id="${this.escapeHtml(item.id)}" aria-label="삭제">&times;</button>
                     </div>
                 `;
                 listContainer.appendChild(row);
@@ -522,7 +522,7 @@ Object.assign(AppState, {
                             </div>
                         </div>
                         <div class="expense-row-right">
-                            <button class="btn-delete-attendee btn-delete" data-id="${att.id}" aria-label="삭제">&times;</button>
+                            <button class="btn-delete-attendee btn-delete" data-id="${this.escapeHtml(att.id)}" aria-label="삭제">&times;</button>
                         </div>
                     `;
                     attendeesContainer.appendChild(row);
@@ -601,7 +601,7 @@ Object.assign(AppState, {
                         } else if (activeQueryYear === String(realCurrentYear) || activeQueryYear === 'ALL') {
                             countValue = (typeof entry === 'object' && entry.counts) ? (entry.counts[id] || 0) : 0;
                         }
-                        dirRows.push({ name, id, count: countValue });
+                        dirRows.push({ name, id, count: Number(countValue) || 0 }); // 숫자로만 표시 (화면 HTML 삽입 방지, v1.7.194)
                     });
                 });
                 // 사번 각자의 참석 횟수 기준 내림차순 — 동명이인이 한 명만 참석해도 다른 사번이 따라 올라오지 않음
@@ -868,7 +868,7 @@ Object.assign(AppState, {
                     let dateStr;
                     if (entry.settlementDate) {
                         const [sy, sm, sd] = entry.settlementDate.split('-');
-                        dateStr = `${sy}.${sm}.${sd}`;
+                        dateStr = this.escapeHtml(`${sy}.${sm}.${sd}`); // 회원이 저장한 값 — HTML 로 넣기 전 이스케이프 (v1.7.194)
                     } else {
                         const d = new Date(entry.date);
                         dateStr = `${d.getFullYear()}.${String(d.getMonth()+1).padStart(2,'0')}.${String(d.getDate()).padStart(2,'0')} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
@@ -912,7 +912,7 @@ Object.assign(AppState, {
 
                     // 로그인한 회원은 선택한 클럽의 공유 이력을 수정할 수 있다. 삭제는 관리자 전용이다.
                     const editBtnHtml = canEditHistory
-                        ? `<button class="btn-edit-history" data-id="${entry.id}" style="font-size:0.75rem;padding:0.2rem 0.6rem;background:rgba(99,102,241,0.15);border:1px solid rgba(99,102,241,0.4);color:#a5b4fc;border-radius:0.3rem;cursor:pointer;white-space:nowrap;">✏️ ${t('btn.edit')}</button>`
+                        ? `<button class="btn-edit-history" data-id="${this.escapeHtml(entry.id)}" style="font-size:0.75rem;padding:0.2rem 0.6rem;background:rgba(99,102,241,0.15);border:1px solid rgba(99,102,241,0.4);color:#a5b4fc;border-radius:0.3rem;cursor:pointer;white-space:nowrap;">✏️ ${t('btn.edit')}</button>`
                         : '';
 
                     card.innerHTML = `
@@ -924,15 +924,15 @@ Object.assign(AppState, {
                                 ${editedBadge}${editedAtStr}
                             </div>
                             <div style="display:flex;gap:0.3rem;flex-shrink:0;">
-                                <button class="btn-download-history" data-id="${entry.id}" style="font-size:0.75rem;padding:0.2rem 0.6rem;background:rgba(16,185,129,0.15);border:1px solid rgba(16,185,129,0.4);color:#6ee7b7;border-radius:0.3rem;cursor:pointer;white-space:nowrap;">📥 엑셀</button>
+                                <button class="btn-download-history" data-id="${this.escapeHtml(entry.id)}" style="font-size:0.75rem;padding:0.2rem 0.6rem;background:rgba(16,185,129,0.15);border:1px solid rgba(16,185,129,0.4);color:#6ee7b7;border-radius:0.3rem;cursor:pointer;white-space:nowrap;">📥 엑셀</button>
                                 ${editBtnHtml}
                             </div>
                         </div>
                         <div class="history-summary">
-                            <div class="history-stat"><span>${t('hist.attendees')}</span><strong>${entry.memberCount}${t('unit.person')}</strong></div>
+                            <div class="history-stat"><span>${t('hist.attendees')}</span><strong>${attendeeCount}${t('unit.person')}</strong></div>
                             <div class="history-stat"><span>${t('hist.total_cost')}</span><strong>${SettlementCalculator.formatCurrency(entry.totalCost)}</strong></div>
                             <div class="history-stat"><span>${t('hist.final_support')}</span><strong style="color:var(--color-secondary)">${SettlementCalculator.formatCurrency(entry.finalSupportAmount)}</strong></div>
-                            <div class="history-stat selfpay-calc-trigger" data-selfpay-entry-id="${entry.id}" title="클릭하여 자부담 정산기 열기"><span>${t('hist.self_pay')} 🧮</span><strong style="color:var(--warning-text)">${SettlementCalculator.formatCurrency(entry.totalSelfPay)}</strong></div>
+                            <div class="history-stat selfpay-calc-trigger" data-selfpay-entry-id="${this.escapeHtml(entry.id)}" title="클릭하여 자부담 정산기 열기"><span>${t('hist.self_pay')} 🧮</span><strong style="color:var(--warning-text)">${SettlementCalculator.formatCurrency(entry.totalSelfPay)}</strong></div>
                             ${prizeSummaryHtml}
                         </div>
                         <details class="history-details">

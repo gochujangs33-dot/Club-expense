@@ -117,8 +117,22 @@
         el.textContent = msg || '';
     }
     // 입력은 아이디(앞부분)만 받고, 뒤에 @mmm.com을 붙인다. '@'를 직접 쓰면 빈 값으로 처리해 안내한다.
+    // 아이디 칸 뒤에 '@mmm.com' 이 이미 붙어 보이므로, 브라우저 자동 완성·붙여넣기로 전체 주소가 들어오면 도메인을 떼어 낸다 (v1.7.194)
+    function stripCompanyDomain(value) {
+        return String(value || '').trim().replace(/@mmm\.com$/i, '');
+    }
+    function bindEmailPrefixInput(input) {
+        if (!input) return;
+        const fix = () => {
+            const next = stripCompanyDomain(input.value);
+            if (next !== input.value.trim()) input.value = next;
+        };
+        ['input', 'change', 'blur'].forEach(ev => input.addEventListener(ev, fix));
+        // 브라우저 자동 완성은 input 이벤트 없이 값을 넣는 경우가 있어 잠시 뒤 한 번 더 확인
+        input.addEventListener('focus', () => setTimeout(fix, 300));
+    }
     function toFullEmail(prefix) {
-        const v = String(prefix || '').trim().toLowerCase();
+        const v = stripCompanyDomain(prefix).toLowerCase();
         if (!/^[a-z0-9._-]+$/.test(v)) return '';
         return v + EMAIL_DOMAIN;
     }
@@ -138,7 +152,7 @@
     function fillSavedLogin() {
         const saved = localStorage.getItem(SAVED_EMAIL_KEY);
         if (!saved) return;
-        $('na-login-email').value = saved;
+        $('na-login-email').value = stripCompanyDomain(saved);
         $('na-login-save').checked = true;
         // 브라우저에 저장된 비밀번호를 채운다 (지원 브라우저: Chrome·Edge). 화면에 묻지 않고 조용히 가져올 수 있을 때만.
         if (window.PasswordCredential && navigator.credentials && navigator.credentials.get) {
@@ -162,7 +176,7 @@
         fillSavedLogin();
         $('na-login-form').addEventListener('submit', async (ev) => {
             ev.preventDefault();
-            const prefix = $('na-login-email').value.trim();
+            const prefix = stripCompanyDomain($('na-login-email').value);
             const email = toFullEmail(prefix);
             const pw = $('na-login-password').value;
             const err = $('na-login-error');
@@ -715,6 +729,7 @@
     function init() {
         if (!$('new-auth-modal') || !$('legacy-wizard-modal')) return;
         renderConsentBoxes(); // 계정 전환·신규 가입 동의서를 같은 내용으로 채운다
+        ['na-login-email', 'na-new-email', 'na-reset-email'].forEach(id => bindEmailPrefixInput($(id)));
         initLogin(); initWizard(); initNew(); initVerify(); initReset(); initSetPassword();
         // 로그아웃·상단 [로그인] 버튼에서 이전 PIN 화면 대신 새 로그인 화면을 연다 (js/auth-firebase.js)
         window.__showNewAuthLogin = () => { showModalView('login'); showModal(); };

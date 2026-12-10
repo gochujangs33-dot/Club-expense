@@ -88,12 +88,12 @@ window.__initPhotoFeedback = function (ctx) {
         const popupBody = document.getElementById('feedback-popup-body');
         const dateStr = req.createdAt ? new Date(req.createdAt).toLocaleString('ko-KR') : '-';
         const photoHtml = req.photo
-            ? `<img src="${req.photo}" alt="첨부 사진" style="max-width:100%; max-height:240px; border-radius:8px; margin-top:0.5rem; display:block; object-fit:contain;">`
+            ? `<img src="${safeImageSrc(req.photo)}" alt="첨부 사진" style="max-width:100%; max-height:240px; border-radius:8px; margin-top:0.5rem; display:block; object-fit:contain;">`
             : '';
         popupBody.innerHTML = `
             <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem;">
                 <strong style="font-size:0.95rem;">${AppState.escapeHtml(req.userName || '알 수 없음')}${req.clubName ? ` (${AppState.escapeHtml(req.clubName)})` : ''}</strong>
-                <span style="font-size:0.75rem; color:var(--text-muted); white-space:nowrap;">${dateStr}</span>
+                <span style="font-size:0.75rem; color:var(--text-muted); white-space:nowrap;">${AppState.escapeHtml(dateStr)}</span>
             </div>
             <p style="font-size:0.9rem; margin:0.6rem 0 0; white-space:pre-wrap;">${AppState.escapeHtml(req.message || '')}</p>
             ${photoHtml}

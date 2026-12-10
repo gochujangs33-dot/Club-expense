@@ -671,7 +671,7 @@ window.__installAdminUsersAudit = function (B) {
                 listContainer.innerHTML = requestList.map(req => {
                     const dateStr = req.createdAt ? new Date(req.createdAt).toLocaleString('ko-KR') : '-';
                     const photoHtml = req.photo
-                        ? `<img src="${req.photo}" alt="첨부 사진" class="feedback-photo-img" data-key="${AppState.escapeHtml(req.key)}" style="max-width:100%; max-height:220px; border-radius:8px; margin-top:0.5rem; cursor:pointer; display:block;">`
+                        ? `<img src="${safeImageSrc(req.photo)}" alt="첨부 사진" class="feedback-photo-img" data-key="${AppState.escapeHtml(req.key)}" style="max-width:100%; max-height:220px; border-radius:8px; margin-top:0.5rem; cursor:pointer; display:block;">`
                         : '';
                     return `
                         <div class="feedback-item" data-key="${AppState.escapeHtml(req.key)}" style="border:1px solid var(--card-border); border-radius:10px; padding:0.7rem 0.9rem; ${req.read ? 'opacity:0.6;' : 'background:rgba(245, 158, 11, 0.08); border-color:rgba(245,158,11,0.3);'}">
