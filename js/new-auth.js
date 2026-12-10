@@ -1,6 +1,6 @@
 // js/new-auth.js — 이메일·비밀번호 로그인 / 기존 회원 계정 전환(3단계 팝업) / 신규 회원 / 비밀번호 초기화 (보안 강화 1단계)
 // 기본값 OFF: 전환 시점(1월)에 NEW_AUTH_ENABLED 를 true 로 바꿔 배포한다. OFF 동안에는 기존 PIN 로그인만 동작한다.
-// 계정 전환(migrateLegacy)은 PIN 기록의 회사 메일과 일치할 때만 규칙이 허용한다 (메일 인증 없이 전환, 2026-12-10 결정).
+// 계정 전환은 PIN 기록의 회사 메일로 계정을 만들고, 그 메일의 인증을 마쳐야 PIN 기록이 연결된다 (v1.7.184, 규칙도 email_verified 요구).
 // 전환된 계정으로 로그인하면 bridgeToPin 이 기존 PIN 로그인 흐름을 실행한다. 신규 회원(PIN 없음)의 앱 연결은 아직 미구현.
 (function () {
     const NEW_AUTH_ENABLED = true;
@@ -116,7 +116,10 @@
     // ── 계정 전환 처리 (PIN 기록 → 새 이메일 계정) ─────────────
     // 순서: ① 계정 생성 + users/{uid} 기록 → ② PIN 기록 점유(users/{PIN}/migratedTo) → ③ 개인 임시 저장 복사 → ④ 감사 로그
     // 각 단계는 보안 규칙(database.rules.draft.json)이 따로 검사한다. ②에서 다른 계정이 먼저 점유하면 실패한다.
-    async function migrateLegacy(pin, email, name, role, password, consentVersion) {
+    // v1.7.184: 전환도 메일 인증이 끝나야 완료된다. PIN만 알아낸 사람은 그 PIN에 등록된 회사 메일을 열 수 없으므로 전환할 수 없다.
+    // 1단계(startLegacyMigration): 계정 생성 또는 기존 계정 로그인 → 인증 메일 발송
+    // 2단계(finishLegacyMigration): 메일 인증 확인 후 PIN 기록 연결 (규칙도 email_verified 를 요구)
+    async function startLegacyMigration(email, password) {
         let cred;
         // 전환 직후 로그인 상태도 저장하지 않음 (다음 접속 때는 로그인 화면부터, v1.7.180)
         await firebaseAuth.setPersistence(firebase.auth.Auth.Persistence.NONE);
@@ -125,9 +128,24 @@
         } catch (e) {
             if (!e || e.code !== 'auth/email-already-in-use') throw e;
             // 이전 시도가 중간에 끊겨 같은 메일 계정만 남은 경우: 같은 비밀번호로 로그인해 이어서 진행
-            cred = await firebaseAuth.signInWithEmailAndPassword(email, password);
+            try {
+                cred = await firebaseAuth.signInWithEmailAndPassword(email, password);
+            } catch (_) {
+                throw new Error('이 회사 메일로 이미 만들어진 계정이 있습니다. 그때 정한 비밀번호를 입력하거나, 로그인 화면의 [비밀번호 찾기]로 재설정한 뒤 다시 전환해 주세요.');
+            }
         }
-        const uid = cred.user.uid;
+        if (!cred.user.emailVerified) {
+            try { await cred.user.sendEmailVerification(); }
+            catch (_) { /* 잠시 전에 보낸 경우 등: 인증 화면의 [다시 보내기]로 재시도 */ }
+        }
+        return cred.user;
+    }
+    async function finishLegacyMigration(user, pin, name, role, consentVersion) {
+        if (!user.emailVerified) throw new Error('메일 인증이 아직 완료되지 않았습니다.');
+        // 인증 직후 토큰을 새로 받아야 규칙의 email_verified 값이 반영된다
+        await user.getIdToken(true);
+        const uid = user.uid;
+        const email = String(user.email || ''); // 규칙은 auth.token.email 과 그대로 비교한다
         const existing = (await firebaseDb.ref(`users/${uid}`).once('value')).val();
         if (!existing) {
             await firebaseDb.ref(`users/${uid}`).set({
@@ -163,7 +181,7 @@
                 return;
             }
             const pin = u && u.migratedFrom;
-            if (!pin) { alert('신규 회원 앱 연결은 아직 준비 중입니다. 관리자에게 문의해 주세요.'); return; }
+            if (!pin) { alert('신규 회원 앱 연결은 아직 준비 중입니다. 기존 PIN 회원이라면 [기존 PIN으로 계정 전환]을 다시 진행해 주세요 (같은 비밀번호 입력).'); return; }
             const link = (await firebaseDb.ref(`users/${pin}/migratedTo`).once('value')).val();
             if (link !== user.uid) { alert('이 계정은 PIN 기록과 연결되어 있지 않습니다. 관리자에게 문의해 주세요.'); return; }
             // 이메일 로그인으로 본인 확인이 끝난 PIN 이므로 PIN 로그인 차단에서 제외
@@ -283,11 +301,20 @@
             if (!renderMatch(pw, pw2, $('nat-match'))) { showError(err, '두 비밀번호가 일치하지 않습니다.'); return; }
             if (!$('nat-consent').checked) { showError(err, '개인정보 수집·이용에 동의해 주세요.'); return; }
             try {
-                await migrateLegacy(wiz.pin, wiz.email, wiz.name, wiz.role, pw.value, CONSENT.version);
+                const user = await startLegacyMigration(wiz.email, pw.value);
                 showError(err, '');
                 closeWizard();
-                // 전환 직후에는 이미 이 계정으로 로그인된 상태이므로 바로 앱에 연결한다
-                await bridgeOrShowLogin(firebaseAuth.currentUser);
+                if (user.emailVerified) {
+                    // 이전 시도에서 메일 인증까지 마친 경우: 바로 PIN 기록을 연결하고 앱에 접속
+                    await finishLegacyMigration(user, wiz.pin, wiz.name, wiz.role, CONSENT.version);
+                    await bridgeOrShowLogin(user);
+                    return;
+                }
+                // 메일 인증 대기: 신규 가입과 같은 인증 화면을 쓰고, [인증 완료 확인] 때 전환을 마무리한다
+                pending = { kind: 'legacy', user, pin: wiz.pin, name: wiz.name, email: wiz.email, role: wiz.role, consentVersion: CONSENT.version };
+                $('na-verify-desc').textContent = `기존 PIN에 등록된 회사 메일 ${maskEmail(wiz.email)} 로 인증 메일을 보냈습니다. 메일 인증을 마쳐야 계정 전환이 완료됩니다.`;
+                showModalView('verify');
+                showModal();
             } catch (e) {
                 showError(err, '전환에 실패했습니다: ' + (e && e.message ? e.message : e));
             }
@@ -443,6 +470,26 @@
                 }
                 // 인증 직후 토큰을 새로 받아야 규칙의 email_verified 값이 반영된다
                 await pending.user.getIdToken(true);
+                if (pending.kind === 'legacy') {
+                    // 기존 PIN 회원 전환: 메일 인증 확인 → PIN 기록 연결 → 앱 접속
+                    const p = pending;
+                    await finishLegacyMigration(p.user, p.pin, p.name, p.role, p.consentVersion);
+                    pending = null;
+                    showError(err, '');
+                    await bridgeOrShowLogin(p.user);
+                    return;
+                }
+                // v1.7.184: 같은 사번으로 이미 가입된 계정이 있으면 새 가입을 막는다.
+                // employeeIndex/{사번} = {uid, name} 은 최초 가입 때 한 번만 기록되고 (규칙 .validate), 다른 계정이 덮어쓸 수 없다.
+                const idxRef = firebaseDb.ref(`employeeIndex/${pending.employeeId}`);
+                const idx = (await idxRef.once('value')).val();
+                if (idx && idx.uid !== pending.user.uid) {
+                    showError(err, '이미 가입된 사번입니다. 같은 사람이 이미 가입되어 있다면 새로 가입하지 말고, 관리자에게 문의해 주세요.');
+                    await firebaseAuth.signOut();
+                    showModalView('login');
+                    return;
+                }
+                await idxRef.set({ uid: pending.user.uid, name: pending.name });
                 // 인증 완료 → 승인됨 · 일반 회원으로 등록 (규칙: 인증된 회사 메일 + 일반 회원 + 권한 항목 없음)
                 await firebaseDb.ref(`users/${pending.user.uid}`).set({
                     name: pending.name,

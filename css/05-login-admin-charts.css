@@ -987,7 +987,7 @@ html:not([data-app-theme="light"]) .nat-version { color: #b4a9ff; }
 html:not([data-app-theme="light"]) .nat-cache-btn { background: rgba(139, 92, 246, 0.14); color: #d4ccff; border-color: rgba(139, 92, 246, 0.45); }
 
 /* 신규 가입: 이름으로 찾은 사번 안내·동명이인 선택 버튼 (v1.7.183) */
-.nat-empid-hint { font-size: 12.5px; line-height: 1.5; margin: -6px 0 12px; color: #64748b; }
+.nat-empid-hint { font-size: 12.5px; line-height: 1.5; margin: 6px 0 14px; color: #64748b; }
 .nat-empid-hint:empty { display: none; }
 .nat-empid-hint.is-ok { color: #15803d; }
 .nat-empid-hint.is-warn { color: #b45309; }

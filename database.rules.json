@@ -1,25 +1,131 @@
 {
   "rules": {
-    ".read": "auth != null && auth.token.email != null && auth.token.email.endsWith(\"@mmm.com\") && (auth.token.email_verified == true || root.child(\"users/\" + auth.uid + \"/legacyVerified\").val() == true)",
-    ".write": "auth != null && auth.token.email != null && auth.token.email.endsWith(\"@mmm.com\") && (auth.token.email_verified == true || root.child(\"users/\" + auth.uid + \"/legacyVerified\").val() == true)",
+    ".read": "(auth != null && auth.token.email != null && auth.token.email.endsWith('@mmm.com') && (auth.token.email_verified == true || root.child('users/' + auth.uid + '/legacyVerified').val() == true))",
+    ".write": "(((auth != null && auth.token.email != null && auth.token.email.endsWith('@mmm.com') && (auth.token.email_verified == true || root.child('users/' + auth.uid + '/legacyVerified').val() == true)) && root.child('users/' + auth.uid + '/migratedFrom').isString() && root.child('users/' + root.child('users/' + auth.uid + '/migratedFrom').val() + '/migratedTo').val() == auth.uid) && (root.child('users/' + root.child('users/' + auth.uid + '/migratedFrom').val() + '/role').val() == 'president' || root.child('users/' + root.child('users/' + auth.uid + '/migratedFrom').val() + '/role').val() == 'developer' || root.child('users/' + root.child('users/' + auth.uid + '/migratedFrom').val() + '/role').val() == 'admin' || root.child('users/' + root.child('users/' + auth.uid + '/migratedFrom').val() + '/isAdmin').val() == true || ((root.child('users/' + auth.uid + '/migratedFrom').val() == '002531' || root.child('users/' + auth.uid + '/migratedFrom').val() == '003645') && (!root.child('users/' + root.child('users/' + auth.uid + '/migratedFrom').val() + '/role').exists() || (root.child('users/' + root.child('users/' + auth.uid + '/migratedFrom').val() + '/role').val() == 'member' && !root.child('users/' + root.child('users/' + auth.uid + '/migratedFrom').val() + '/roleUpdatedAt').exists())))))",
     "users": {
       "$key": {
-        ".read": "(auth != null && auth.token.firebase.sign_in_provider == \"anonymous\" && $key.matches(/^[0-9]{6}$/) && !data.child(\"migratedTo\").exists()) || (auth != null && auth.uid == $key)",
-        ".write": "auth != null && auth.uid == $key && !data.exists() && auth.token.email != null && auth.token.email.endsWith(\"@mmm.com\") && newData.child(\"migratedFrom\").exists() && newData.child(\"legacyVerified\").val() == true && newData.child(\"status\").val() == \"approved\" && newData.child(\"email\").val() == auth.token.email && root.child(\"users/\" + newData.child(\"migratedFrom\").val() + \"/email\").val() == auth.token.email && !root.child(\"users/\" + newData.child(\"migratedFrom\").val() + \"/migratedTo\").exists() && (newData.child(\"role\").val() == \"member\" || newData.child(\"role\").val() == root.child(\"users/\" + newData.child(\"migratedFrom\").val() + \"/role\").val() || (newData.child(\"migratedFrom\").val() == \"003645\" && newData.child(\"role\").val() == \"president\") || (newData.child(\"migratedFrom\").val() == \"002531\" && newData.child(\"role\").val() == \"developer\") || (newData.child(\"migratedFrom\").val() == \"003928\" && newData.child(\"role\").val() == \"admin\")) && !newData.child(\"isAdmin\").exists()"
+        ".read": "(auth != null && auth.token.firebase.sign_in_provider == 'anonymous' && $key.matches(/^[0-9]{6}$/) && !data.child('migratedTo').exists()) || (auth != null && auth.uid == $key)",
+        ".write": "(auth != null && auth.uid == $key && !data.exists() && auth.token.email_verified == true && auth.token.email != null && auth.token.email.endsWith('@mmm.com') && newData.child('migratedFrom').exists() && newData.child('legacyVerified').val() == true && newData.child('status').val() == 'approved' && newData.child('email').val() == auth.token.email && root.child('users/' + newData.child('migratedFrom').val() + '/email').val() == auth.token.email && !root.child('users/' + newData.child('migratedFrom').val() + '/migratedTo').exists() && (newData.child('role').val() == 'member' || newData.child('role').val() == root.child('users/' + newData.child('migratedFrom').val() + '/role').val() || (newData.child('migratedFrom').val() == '003645' && newData.child('role').val() == 'president') || (newData.child('migratedFrom').val() == '002531' && newData.child('role').val() == 'developer') || (newData.child('migratedFrom').val() == '003928' && newData.child('role').val() == 'admin')) && !newData.child('isAdmin').exists()) || (auth != null && auth.uid == $key && !data.exists() && auth.token.email_verified == true && auth.token.email != null && auth.token.email.endsWith('@mmm.com') && newData.child('email').val() == auth.token.email && newData.child('role').val() == 'member' && newData.child('status').val() == 'approved' && !newData.child('isAdmin').exists() && !newData.child('migratedFrom').exists() && !newData.child('legacyVerified').exists())",
+        "migratedTo": {
+          ".write": "auth != null && auth.token.email_verified == true && !data.exists() && newData.val() == auth.uid && root.child('users/' + auth.uid + '/migratedFrom').val() == $key && root.child('users/' + $key + '/email').val() == auth.token.email"
+        },
+        "lastLoginAt": {
+          ".write": "(((auth != null && auth.token.email != null && auth.token.email.endsWith('@mmm.com') && (auth.token.email_verified == true || root.child('users/' + auth.uid + '/legacyVerified').val() == true)) && root.child('users/' + auth.uid + '/migratedFrom').isString() && root.child('users/' + root.child('users/' + auth.uid + '/migratedFrom').val() + '/migratedTo').val() == auth.uid) && $key == root.child('users/' + auth.uid + '/migratedFrom').val())"
+        },
+        "lastClubName": {
+          ".write": "(((auth != null && auth.token.email != null && auth.token.email.endsWith('@mmm.com') && (auth.token.email_verified == true || root.child('users/' + auth.uid + '/legacyVerified').val() == true)) && root.child('users/' + auth.uid + '/migratedFrom').isString() && root.child('users/' + root.child('users/' + auth.uid + '/migratedFrom').val() + '/migratedTo').val() == auth.uid) && $key == root.child('users/' + auth.uid + '/migratedFrom').val())"
+        },
+        "email": {
+          ".write": "(((auth != null && auth.token.email != null && auth.token.email.endsWith('@mmm.com') && (auth.token.email_verified == true || root.child('users/' + auth.uid + '/legacyVerified').val() == true)) && root.child('users/' + auth.uid + '/migratedFrom').isString() && root.child('users/' + root.child('users/' + auth.uid + '/migratedFrom').val() + '/migratedTo').val() == auth.uid) && $key == root.child('users/' + auth.uid + '/migratedFrom').val())"
+        },
+        "role": {
+          ".write": "(((auth != null && auth.token.email != null && auth.token.email.endsWith('@mmm.com') && (auth.token.email_verified == true || root.child('users/' + auth.uid + '/legacyVerified').val() == true)) && root.child('users/' + auth.uid + '/migratedFrom').isString() && root.child('users/' + root.child('users/' + auth.uid + '/migratedFrom').val() + '/migratedTo').val() == auth.uid) && $key == root.child('users/' + auth.uid + '/migratedFrom').val()) && newData.val() == 'member'"
+        },
+        "isAdmin": {
+          ".write": "(((auth != null && auth.token.email != null && auth.token.email.endsWith('@mmm.com') && (auth.token.email_verified == true || root.child('users/' + auth.uid + '/legacyVerified').val() == true)) && root.child('users/' + auth.uid + '/migratedFrom').isString() && root.child('users/' + root.child('users/' + auth.uid + '/migratedFrom').val() + '/migratedTo').val() == auth.uid) && $key == root.child('users/' + auth.uid + '/migratedFrom').val()) && newData.val() == false"
+        }
+      }
+    },
+    "employeeIndex": {
+      "$empId": {
+        ".write": "(auth != null && auth.token.email != null && auth.token.email.endsWith('@mmm.com') && (auth.token.email_verified == true || root.child('users/' + auth.uid + '/legacyVerified').val() == true)) && auth.token.email_verified == true",
+        ".validate": "newData.hasChildren(['uid', 'name']) && newData.child('uid').val() == auth.uid && (!data.exists() || data.child('uid').val() == auth.uid)"
+      }
+    },
+    "clubRegistry": {
+      "$clubId": {
+        ".write": "(((auth != null && auth.token.email != null && auth.token.email.endsWith('@mmm.com') && (auth.token.email_verified == true || root.child('users/' + auth.uid + '/legacyVerified').val() == true)) && root.child('users/' + auth.uid + '/migratedFrom').isString() && root.child('users/' + root.child('users/' + auth.uid + '/migratedFrom').val() + '/migratedTo').val() == auth.uid) && !data.exists() && newData.child('budget').val() == 0 && (!newData.child('priorUsed').exists() || newData.child('priorUsed').val() == 0) && (!newData.child('usedBudget').exists() || newData.child('usedBudget').val() == 0) && newData.child('allowOverLimitSupport').val() != true && newData.child('allowFacilityFullBudget').val() != true)",
+        "usedBudget": {
+          ".write": "((auth != null && auth.token.email != null && auth.token.email.endsWith('@mmm.com') && (auth.token.email_verified == true || root.child('users/' + auth.uid + '/legacyVerified').val() == true)) && root.child('users/' + auth.uid + '/migratedFrom').isString() && root.child('users/' + root.child('users/' + auth.uid + '/migratedFrom').val() + '/migratedTo').val() == auth.uid)",
+          ".validate": "newData.isNumber()"
+        },
+        "prizeUsed": {
+          ".write": "((auth != null && auth.token.email != null && auth.token.email.endsWith('@mmm.com') && (auth.token.email_verified == true || root.child('users/' + auth.uid + '/legacyVerified').val() == true)) && root.child('users/' + auth.uid + '/migratedFrom').isString() && root.child('users/' + root.child('users/' + auth.uid + '/migratedFrom').val() + '/migratedTo').val() == auth.uid)",
+          ".validate": "newData.isNumber()"
+        },
+        "allowOverLimitSupport": {
+          ".write": "((auth != null && auth.token.email != null && auth.token.email.endsWith('@mmm.com') && (auth.token.email_verified == true || root.child('users/' + auth.uid + '/legacyVerified').val() == true)) && root.child('users/' + auth.uid + '/migratedFrom').isString() && root.child('users/' + root.child('users/' + auth.uid + '/migratedFrom').val() + '/migratedTo').val() == auth.uid) && newData.val() == false"
+        },
+        "allowFacilityFullBudget": {
+          ".write": "((auth != null && auth.token.email != null && auth.token.email.endsWith('@mmm.com') && (auth.token.email_verified == true || root.child('users/' + auth.uid + '/legacyVerified').val() == true)) && root.child('users/' + auth.uid + '/migratedFrom').isString() && root.child('users/' + root.child('users/' + auth.uid + '/migratedFrom').val() + '/migratedTo').val() == auth.uid) && newData.val() == false"
+        },
+        "regularMembers": {
+          ".write": "((auth != null && auth.token.email != null && auth.token.email.endsWith('@mmm.com') && (auth.token.email_verified == true || root.child('users/' + auth.uid + '/legacyVerified').val() == true)) && root.child('users/' + auth.uid + '/migratedFrom').isString() && root.child('users/' + root.child('users/' + auth.uid + '/migratedFrom').val() + '/migratedTo').val() == auth.uid)"
+        }
+      }
+    },
+    "yearlyClubRegistry": {
+      "$year": {
+        "$clubId": {
+          ".write": "(((auth != null && auth.token.email != null && auth.token.email.endsWith('@mmm.com') && (auth.token.email_verified == true || root.child('users/' + auth.uid + '/legacyVerified').val() == true)) && root.child('users/' + auth.uid + '/migratedFrom').isString() && root.child('users/' + root.child('users/' + auth.uid + '/migratedFrom').val() + '/migratedTo').val() == auth.uid) && !data.exists() && newData.child('budget').val() == 0 && (!newData.child('priorUsed').exists() || newData.child('priorUsed').val() == 0) && (!newData.child('usedBudget').exists() || newData.child('usedBudget').val() == 0) && newData.child('allowOverLimitSupport').val() != true && newData.child('allowFacilityFullBudget').val() != true)",
+          "usedBudget": {
+            ".write": "((auth != null && auth.token.email != null && auth.token.email.endsWith('@mmm.com') && (auth.token.email_verified == true || root.child('users/' + auth.uid + '/legacyVerified').val() == true)) && root.child('users/' + auth.uid + '/migratedFrom').isString() && root.child('users/' + root.child('users/' + auth.uid + '/migratedFrom').val() + '/migratedTo').val() == auth.uid)",
+            ".validate": "newData.isNumber()"
+          },
+          "prizeUsed": {
+            ".write": "((auth != null && auth.token.email != null && auth.token.email.endsWith('@mmm.com') && (auth.token.email_verified == true || root.child('users/' + auth.uid + '/legacyVerified').val() == true)) && root.child('users/' + auth.uid + '/migratedFrom').isString() && root.child('users/' + root.child('users/' + auth.uid + '/migratedFrom').val() + '/migratedTo').val() == auth.uid)",
+            ".validate": "newData.isNumber()"
+          },
+          "allowOverLimitSupport": {
+            ".write": "((auth != null && auth.token.email != null && auth.token.email.endsWith('@mmm.com') && (auth.token.email_verified == true || root.child('users/' + auth.uid + '/legacyVerified').val() == true)) && root.child('users/' + auth.uid + '/migratedFrom').isString() && root.child('users/' + root.child('users/' + auth.uid + '/migratedFrom').val() + '/migratedTo').val() == auth.uid) && newData.val() == false"
+          },
+          "allowFacilityFullBudget": {
+            ".write": "((auth != null && auth.token.email != null && auth.token.email.endsWith('@mmm.com') && (auth.token.email_verified == true || root.child('users/' + auth.uid + '/legacyVerified').val() == true)) && root.child('users/' + auth.uid + '/migratedFrom').isString() && root.child('users/' + root.child('users/' + auth.uid + '/migratedFrom').val() + '/migratedTo').val() == auth.uid) && newData.val() == false"
+          },
+          "regularMembers": {
+            ".write": "((auth != null && auth.token.email != null && auth.token.email.endsWith('@mmm.com') && (auth.token.email_verified == true || root.child('users/' + auth.uid + '/legacyVerified').val() == true)) && root.child('users/' + auth.uid + '/migratedFrom').isString() && root.child('users/' + root.child('users/' + auth.uid + '/migratedFrom').val() + '/migratedTo').val() == auth.uid)"
+          }
+        }
+      }
+    },
+    "globalSettings": {
+      "noteOptions": {
+        ".write": "((auth != null && auth.token.email != null && auth.token.email.endsWith('@mmm.com') && (auth.token.email_verified == true || root.child('users/' + auth.uid + '/legacyVerified').val() == true)) && root.child('users/' + auth.uid + '/migratedFrom').isString() && root.child('users/' + root.child('users/' + auth.uid + '/migratedFrom').val() + '/migratedTo').val() == auth.uid)"
+      }
+    },
+    "globalHistory": {
+      "$id": {
+        ".write": "((auth != null && auth.token.email != null && auth.token.email.endsWith('@mmm.com') && (auth.token.email_verified == true || root.child('users/' + auth.uid + '/legacyVerified').val() == true)) && root.child('users/' + auth.uid + '/migratedFrom').isString() && root.child('users/' + root.child('users/' + auth.uid + '/migratedFrom').val() + '/migratedTo').val() == auth.uid)"
+      }
+    },
+    "deletedHistoryIds": {
+      "$id": {
+        ".write": "((auth != null && auth.token.email != null && auth.token.email.endsWith('@mmm.com') && (auth.token.email_verified == true || root.child('users/' + auth.uid + '/legacyVerified').val() == true)) && root.child('users/' + auth.uid + '/migratedFrom').isString() && root.child('users/' + root.child('users/' + auth.uid + '/migratedFrom').val() + '/migratedTo').val() == auth.uid) && newData.val() == true"
+      }
+    },
+    "directoryImportedIds": {
+      "$id": {
+        ".write": "((auth != null && auth.token.email != null && auth.token.email.endsWith('@mmm.com') && (auth.token.email_verified == true || root.child('users/' + auth.uid + '/legacyVerified').val() == true)) && root.child('users/' + auth.uid + '/migratedFrom').isString() && root.child('users/' + root.child('users/' + auth.uid + '/migratedFrom').val() + '/migratedTo').val() == auth.uid) && newData.exists()"
       }
     },
     "settlements": {
-      "000000": {
+      "$pin": {
+        ".write": "(((auth != null && auth.token.email != null && auth.token.email.endsWith('@mmm.com') && (auth.token.email_verified == true || root.child('users/' + auth.uid + '/legacyVerified').val() == true)) && root.child('users/' + auth.uid + '/migratedFrom').isString() && root.child('users/' + root.child('users/' + auth.uid + '/migratedFrom').val() + '/migratedTo').val() == auth.uid) && $pin != '000000' && $pin == root.child('users/' + auth.uid + '/migratedFrom').val()) || ((auth != null && auth.token.email != null && auth.token.email.endsWith('@mmm.com') && (auth.token.email_verified == true || root.child('users/' + auth.uid + '/legacyVerified').val() == true)) && $pin == auth.uid)",
+        "settlementHistory": {
+          ".write": "((auth != null && auth.token.email != null && auth.token.email.endsWith('@mmm.com') && (auth.token.email_verified == true || root.child('users/' + auth.uid + '/legacyVerified').val() == true)) && root.child('users/' + auth.uid + '/migratedFrom').isString() && root.child('users/' + root.child('users/' + auth.uid + '/migratedFrom').val() + '/migratedTo').val() == auth.uid) && $pin != '000000'"
+        },
         "directory": {
+          ".write": "((auth != null && auth.token.email != null && auth.token.email.endsWith('@mmm.com') && (auth.token.email_verified == true || root.child('users/' + auth.uid + '/legacyVerified').val() == true)) && root.child('users/' + auth.uid + '/migratedFrom').isString() && root.child('users/' + root.child('users/' + auth.uid + '/migratedFrom').val() + '/migratedTo').val() == auth.uid) && $pin != '000000'",
           "$name": {
+            ".write": "((auth != null && auth.token.email != null && auth.token.email.endsWith('@mmm.com') && (auth.token.email_verified == true || root.child('users/' + auth.uid + '/legacyVerified').val() == true)) && root.child('users/' + auth.uid + '/migratedFrom').isString() && root.child('users/' + root.child('users/' + auth.uid + '/migratedFrom').val() + '/migratedTo').val() == auth.uid) && $pin == '000000' && newData.exists()",
             "id": {
-              ".read": "auth != null"
+              ".read": "auth != null && $pin == '000000'"
             },
             "ids": {
-              ".read": "auth != null"
+              ".read": "auth != null && $pin == '000000'"
             }
           }
         }
+      }
+    },
+    "auditLogs": {
+      "$id": {
+        ".write": "(auth != null && auth.token.email != null && auth.token.email.endsWith('@mmm.com') && (auth.token.email_verified == true || root.child('users/' + auth.uid + '/legacyVerified').val() == true)) && !data.exists() && newData.exists()"
+      }
+    },
+    "requests": {
+      "$id": {
+        ".write": "((auth != null && auth.token.email != null && auth.token.email.endsWith('@mmm.com') && (auth.token.email_verified == true || root.child('users/' + auth.uid + '/legacyVerified').val() == true)) && root.child('users/' + auth.uid + '/migratedFrom').isString() && root.child('users/' + root.child('users/' + auth.uid + '/migratedFrom').val() + '/migratedTo').val() == auth.uid) && !data.exists() && newData.exists()"
       }
     }
   }
