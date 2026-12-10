@@ -16,6 +16,13 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="정산기">
 
+    <!-- v1.7.187: 서버를 Firebase Hosting 으로 이전 — 옛 GitHub Pages 주소로 들어오면 새 주소로 즉시 이동 -->
+    <script>
+        if (/\.github\.io$/i.test(location.hostname)) {
+            location.replace('https://club-expence.web.app/' + location.search + location.hash);
+        }
+    </script>
+
     <!-- 저장된 전체 앱 테마를 CSS 로드 전에 복원해 화면 깜빡임을 방지 -->
     <script>
         try {
