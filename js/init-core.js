@@ -43,10 +43,5 @@ window.__initCore = function () {
 
     // Load state from local storage
     AppState.load();
-
-    // 번들된 전사원 데이터 중 아직 명부에 없는 사람을 자동 등록
-    fetch('./lib/employee_directory.json?_=' + Date.now(), { cache: 'no-store' })
-        .then(res => res.json())
-        .then(list => AppState.bulkImportDirectory(list))
-        .catch(err => console.error("전사원 명부 자동 등록 실패:", err));
+    // v1.7.186: 공개 명부 파일(lib/employee_directory.json) 제거 — 전사원 명부는 DB(settlements/000000/directory)만 사용
 };

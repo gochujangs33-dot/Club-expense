@@ -323,20 +323,9 @@
 
     // ── 신규 회원 ───────────────────────────────────────────
     // ── 신규 회원: 이름으로 전사원 명부에서 사번 찾기 (v1.7.183) ──
-    // 로그인 전(익명)에는 DB 명부를 읽을 수 없으므로, 앱과 함께 배포되는 명부 파일(lib/employee_directory.json, [이름, 사번] 목록)을 사용한다.
-    let employeeListPromise = null;
-    function loadEmployeeList() {
-        if (!employeeListPromise) {
-            employeeListPromise = fetch('./lib/employee_directory.json', { cache: 'no-cache' })
-                .then(res => res.ok ? res.json() : [])
-                .then(list => Array.isArray(list) ? list.filter(r => Array.isArray(r) && r[0] && r[1]).map(r => ({ name: String(r[0]).trim(), id: String(r[1]).trim() })) : [])
-                .catch(() => []);
-        }
-        return employeeListPromise;
-    }
     const EMPID_RE = /^[A-Za-z0-9-]{1,20}$/;
     // 기준 명부는 DB(settlements/000000/directory)다. 로그인 전에도 '정확한 이름' 한 명의 사번(id·ids)만 읽을 수 있다
-    // (database.rules.json — 목록 조회·누적 횟수 읽기는 불가). DB 조회가 안 되면 명부 파일로 찾는다.
+    // (database.rules.json — 목록 조회·누적 횟수 읽기는 불가). v1.7.186: 공개 명부 파일 보조 조회 제거 — 못 찾으면 직접 입력.
     const INVALID_KEY_RE = /[.#$\[\]\/]/;
     async function findEmployeeIds(name) {
         if (!name) return [];
@@ -354,10 +343,9 @@
                 if (idSnap.val()) ids.push(String(idSnap.val()).trim());
                 const unique = [...new Set(ids.filter(Boolean))];
                 if (unique.length) return unique.map(id => ({ name, id }));
-            } catch (_) { /* 규칙 미반영 등으로 읽기 실패 → 명부 파일 사용 */ }
+            } catch (_) { /* 읽기 실패 → 찾지 못함으로 안내 (사번 직접 입력) */ }
         }
-        const list = await loadEmployeeList();
-        return list.filter(e => e.name === name);
+        return [];
     }
     function renderEmpIdHint(name, matches) {
         const hint = $('na-new-empid-hint');

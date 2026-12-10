@@ -83,7 +83,7 @@
    | 관리자 이력 정렬 / 연간 예산 차트 | 이력은 `settlementDate` 최신순(`id`는 동률 보조), 연간 예산 사용액은 `priorUsed + 올해 finalSupportAmount`만 사용 | v1.6.241 | 늦게 등록한 과거 정산이 위로 노출 / 전년도 지출이 현재 연간 예산에 중복 합산 |
    | 개인 이력 동기화 (`_bindPersonalHistoryListener` / `save`) | `settlements/{PIN}/settlementHistory`는 로그인 중 실시간 리스너로 갱신하고, `save()`는 `.update()`로 세션 필드만 쓰며 `settlementHistory`를 포함하지 않는다. `.set()` 복귀·이력 포함 금지 | v1.7.108 | 다른 회원·관리자가 수정·삭제한 이력이 작성자의 다음 저장/정산 확정 때 되살아남 |
    | 공유 명부 저장 (`settlements/000000/directory`) | 정산 확정·이력 수정·삭제 시 사원별 `count`/`counts` 패치로만 저장. 패치가 비었을 때 명부 전체를 계산 결과로 덮어쓰는 폴백 금지 | v1.7.109 | 명부를 못 읽은 순간 빈 명부로 덮어써 전 직원이 사라짐 |
-   | `bulkImportDirectory` (js/directory.js) | 기본 명부 파일 → 공유 명부는 **추가 전용**. 공유 명부 수신(`_directorySharedLoaded`) 후에만 쓰고, `directoryImportedIds`에 기록된 사번은 다시 추가하지 않으며, 삭제·이름 변경은 하지 않음 | v1.7.109 | 관리자가 삭제한 퇴사자가 매 로그인마다 되살아나거나 직접 등록한 직원이 지워짐 |
+   | `bulkImportDirectory` (js/directory.js) | (v1.7.186부터 호출 없음 — 공개 명부 파일 `lib/employee_directory.json` 삭제, 명부는 DB만 사용. 개인정보 보호를 위해 파일 재추가 금지) 기본 명부 파일 → 공유 명부는 **추가 전용**. 공유 명부 수신(`_directorySharedLoaded`) 후에만 쓰고, `directoryImportedIds`에 기록된 사번은 다시 추가하지 않으며, 삭제·이름 변경은 하지 않음 | v1.7.109 | 관리자가 삭제한 퇴사자가 매 로그인마다 되살아나거나 직접 등록한 직원이 지워짐 |
    | 로그인 상태 배지 (`statusBadge`) | 사용자 이름이 들어가는 배지는 `textContent`로만 쓰고 PIN은 표시하지 않음 (v1.7.178부터 PIN 표시 제거). `innerHTML` 복귀 금지 | v1.7.110, v1.7.178 | 이름에 넣은 스크립트가 실행됨 / PIN 화면 노출 |
    | 명부 사본 미저장 (`save`, js/directory.js) | 전사원 명부는 `settlements/000000/directory`만 기준 — `localStorage club_expense_directory`·`save()`의 `directory` 필드·개인 경로 미러 쓰기 재추가 금지 (작성자 `directory` 원자 저장 행은 별도 유지) | v1.7.110 | 공용 PC에 직원 명단 잔류, 저장마다 명부 전체 업로드 |
    | 저장 실패 처리 (`reportSaveFailure`, js/ui-modals.js) | Firebase·localStorage 쓰기 실패를 `.catch(() => {})`로 버리지 말고 `window.reportSaveFailure?.(...)`로 기록 (사용자 데이터는 안내, 내부 정리는 `notify:false`) | v1.7.110 | 저장 실패를 사용자가 모름 |
@@ -257,7 +257,7 @@
 - [`CODE_REVIEW.md`](CODE_REVIEW.md) — **매 작업 시작 전 필독**: v1.6.201 검증 결과, 재수정 금지 항목 상세, 승인된 백로그(사용자 명시 요청 시에만 착수)
 - [`ADMIN_DASHBOARD_UX_NOTES.md`](ADMIN_DASHBOARD_UX_NOTES.md) — 관리자 첫 화면 UX 진단과 적용한 개선 기록
 
-현재 버전: **v1.7.185** (`sw.js` `APP_VERSION`)
+현재 버전: **v1.7.186** (`sw.js` `APP_VERSION`)
 
 ---
 

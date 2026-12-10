@@ -239,11 +239,8 @@ window.__installAuthFirebaseState = function (targetAppState) {
 
                                 // 0번 원칙 준수: 전사원 명부는 공유 명부(settlements/000000/directory)를 실시간 공유 기준으로 로드
                                 this.loadDirectoryShared().finally(() => {
-                                    // 번들된 전사원 데이터 중 누락된 사람을 클라우드 명부에도 병합
-                                    fetch('./lib/employee_directory.json?_=' + Date.now(), { cache: 'no-store' })
-                                        .then(res => res.json())
-                                        .then(list => this.bulkImportDirectory(list))
-                                        .catch(err => console.error("전사원 명부 자동 등록 실패:", err))
+                                    // v1.7.186: 공개 명부 파일 병합 제거 — 신규 직원은 앱 명부 화면에서 직접 추가
+                                    Promise.resolve()
                                         .finally(() => {
                                             // 관리자 및 일반 사용자 모두 globalHistory 기준으로 참석 횟수 동기화
                                             this.recalculateDirectoryCountsFromGlobal()
