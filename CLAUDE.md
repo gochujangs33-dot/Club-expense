@@ -127,7 +127,9 @@
 4. `js/changelog-data.js`의 `window.APP_CHANGELOG` 배열 맨 위에 새 버전 항목 1줄 추가 (v1.7.112부터 app.js에서 분리 — 업데이트 내역 모달 데이터)
 5. git add -A && git commit -q -m "..." && git push -q   ← 코드 백업 (회원 화면에는 반영 안 됨)
 6. firebase deploy --only hosting   ← 이걸 해야 회원 화면(3m-club-expense.web.app)에 반영됨
-   (계정 gochujangs33 으로 이 폴더에 지정됨. DB 규칙은 별도 — database.rules.json 은 Firebase 콘솔에서 게시)
+   (계정 gochujangs33 으로 이 폴더에 지정됨)
+7. DB 규칙을 바꿨으면: node tools/build-database-rules.js database.rules.json → 에뮬레이터 권한 테스트 → 앱 배포(6) 뒤에
+   firebase deploy --only database   ← 규칙 게시 (사용자 요청으로 v1.7.193부터 콘솔 대신 CLI로 직접 게시, 순서: 앱 먼저 → 규칙)
 ```
 
 - `sw.js`는 네트워크 우선 캐시 전략 + 업데이트 배너 트리거용 — 변경 시 버전 bump 누락하면 사용자에게 변경사항이 반영 안 됨.
@@ -240,7 +242,7 @@
     - `js/auth-firebase.js`: 로그인 성공 후 PIN 기록으로 데이터 불러오기(`loadFromFirebase`)·화면 전환·관리자 모드(`setAdminMode`, `syncHeaderAdminButton`)·로그아웃, Firebase 공유 데이터 실시간 연결(`loadClubRegistry`, `loadGlobalSettings`)
     - `js/legacy-cleanup.js`: 계정 전환 기한(`LEGACY_DEADLINE`) 판정 · 기한 지난 미전환 PIN 계정 정리(관리자 버튼)
     - **회원 번호(v1.7.190)**: 기존 회원 = PIN(6자리), 신규 가입 회원 = `'E' + 사번`(`users/E2531`, `settlements/E2531`) — PIN과 겹치지 않게 `E`를 붙이고 **화면·로그에는 `E` 없이 사번만**(`formatMemberKey`, js/ui-modals.js). 연결은 `new-auth.js linkEmployeeRecord`(① employeeIndex 점유 → ② `users/{uid}.migratedFrom` → ③ `users/E{사번}` 생성, 단계 순서 바꾸지 말 것 — 규칙이 앞 단계 결과를 확인함). 예전에 가입만 해 둔 회원은 다음 로그인 때 `bridgeToPin`이 이어서 연결. "6자리 숫자 = PIN 회원" 판정(`legacy-cleanup.js isPinKey`, 회원 목록 전환 배지 등)은 E 번호를 자동 제외하므로 E 접두어를 없애지 말 것
-    - 신규 회원 삭제(v1.7.192, `deleteAdminUser`): `users/E{사번}`·`settlements/E{사번}` 삭제 + 로그인 계정 기록 `status: removed` + `employeeIndex/{사번}` 해제를 한 번에 저장. removed 표시를 빼면 다음 로그인 때 `linkEmployeeRecord`가 회원 기록을 다시 만들어 삭제가 무효가 됨 (규칙도 removed 계정의 사번 재점유·재생성 거부)
+    - 회원 삭제(v1.7.192~193, `deleteAdminUser`): 이메일 계정과 연결된 회원은 회원 기록·개인 저장 삭제 + 로그인 계정 기록 `status: removed`(+ 사번 회원은 `employeeIndex` 해제)를 한 번에 저장. removed 표시를 빼면 다음 로그인 때 `linkEmployeeRecord`가 회원 기록을 다시 만들어 삭제가 무효가 됨. 재가입은 [신규 가입]으로만 (같은 메일이면 기존 메일 계정에 로그인해 이어서 진행, 규칙은 removed 계정 기록만 덮어쓰기 허용)
     - 가입 회원 관리 [수정]의 PIN 변경은 아직 전환하지 않은 PIN 회원만 (전환 완료 회원은 로그인 연결이 끊김, v1.7.190)
     - **개인정보 동의서(v1.7.191, v2)**: 문구는 `new-auth.js` `CONSENT` 한 곳에서 관리해 전환·가입 두 화면(`[data-consent-box]`)에 똑같이 채운다 — HTML에 문구를 따로 적지 말 것. 동의 기록은 `users/{uid}/consent`(버전·문구 지문·서버 시각, 규칙이 필수 검사) + 작업 로그 "개인정보 수집 동의". 문구를 바꾸면 `CONSENT.version`을 올리고 `node tools/consent-hash.js`로 `개인정보_동의서_{버전}.md` 원문을 남길 것 (예전 동의 증명용, 기존 파일 삭제 금지)
   - `js/rules-manager.js`: 연도별 정산 구간·비율·한도 설정(`getRulesForYear`, `saveGlobalRules`, `updateRules`, `resetRules`, 직전 연도 자동 승계)
@@ -272,7 +274,7 @@
 - [`CODE_REVIEW.md`](CODE_REVIEW.md) — **매 작업 시작 전 필독**: v1.6.201 검증 결과, 재수정 금지 항목 상세, 승인된 백로그(사용자 명시 요청 시에만 착수)
 - [`ADMIN_DASHBOARD_UX_NOTES.md`](ADMIN_DASHBOARD_UX_NOTES.md) — 관리자 첫 화면 UX 진단과 적용한 개선 기록
 
-현재 버전: **v1.7.192** (`sw.js` `APP_VERSION`)
+현재 버전: **v1.7.193** (`sw.js` `APP_VERSION`)
 
 ---
 

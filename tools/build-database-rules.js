@@ -23,9 +23,10 @@ const EMPID_OK = (v) => `(${v}.isString() && ${v}.val().matches(/^[A-Za-z0-9-]{1
 const OWNS_EMPID = (v) => `(${EMPID_OK(v)} && root.child('employeeIndex/' + ${v}.val() + '/uid').val() == auth.uid)`;
 // 신규 가입: 메일 인증 후 일반 회원으로 1회 생성.
 // v1.7.190: 회원 번호를 사번 기록(users/E{사번})과 연결할 수 있다 — migratedFrom 은 'E' + 본인이 점유한 사번만 허용
-const SIGNUP_CREATE = `(auth != null && auth.uid == $key && !data.exists() && auth.token.email_verified == true && auth.token.email != null && auth.token.email.endsWith('@mmm.com') && newData.child('email').val() == auth.token.email && newData.child('role').val() == 'member' && newData.child('status').val() == 'approved' && !newData.child('isAdmin').exists() && !newData.child('legacyVerified').exists() && (!newData.child('migratedFrom').exists() || (${OWNS_EMPID("newData.child('employeeId')")} && newData.child('migratedFrom').val() == 'E' + newData.child('employeeId').val())) && ${CONSENT_OK})`;
+// v1.7.193: 관리자가 삭제한 계정(status removed)은 [신규 가입]으로 다시 가입할 수 있다 (새 동의 기록 필수). 로그인만으로는 되살아나지 않는다.
+const SIGNUP_CREATE = `(auth != null && auth.uid == $key && (!data.exists() || data.child('status').val() == 'removed') && auth.token.email_verified == true && auth.token.email != null && auth.token.email.endsWith('@mmm.com') && newData.child('email').val() == auth.token.email && newData.child('role').val() == 'member' && newData.child('status').val() == 'approved' && !newData.child('isAdmin').exists() && !newData.child('legacyVerified').exists() && (!newData.child('migratedFrom').exists() || (${OWNS_EMPID("newData.child('employeeId')")} && newData.child('migratedFrom').val() == 'E' + newData.child('employeeId').val())) && ${CONSENT_OK})`;
 // 신규 회원의 사번 회원 기록 users/E{사번}: 본인 계정이 그 사번을 점유했고, 계정 기록이 이미 이 키를 가리킬 때 1회 생성 (일반 회원만)
-// 관리자가 회원을 삭제하면 계정 기록 status 가 'removed' 가 되어 다시 만들 수 없다 (v1.7.192)
+// 관리자가 회원을 삭제하면 계정 기록 status 가 'removed' 가 되어, [신규 가입]으로 다시 가입하기 전에는 만들 수 없다 (v1.7.192~193)
 const EMP_RECORD_CREATE = `(auth != null && !data.exists() && $key.beginsWith('E') && root.child('users/' + auth.uid + '/status').val() == 'approved' && auth.token.email_verified == true && auth.token.email != null && auth.token.email.endsWith('@mmm.com') && ${OWNS_EMPID("newData.child('employeeId')")} && $key == 'E' + newData.child('employeeId').val() && root.child('users/' + auth.uid + '/migratedFrom').val() == $key && newData.child('migratedTo').val() == auth.uid && newData.child('email').val() == auth.token.email && newData.child('role').val() == 'member' && newData.child('status').val() == 'approved' && !newData.child('isAdmin').exists() && !newData.child('legacyVerified').exists() && !newData.child('migratedFrom').exists())`;
 // v1.7.189 이전에 가입한 신규 회원(계정 기록에 migratedFrom 없음)이 다음 로그인 때 사번 기록과 연결
 const EMP_LINK_EXISTING = `(auth != null && auth.uid == $key && !data.exists() && auth.token.email_verified == true && root.child('users/' + $key + '/status').val() == 'approved' && !root.child('users/' + $key + '/legacyVerified').exists() && ${OWNS_EMPID("root.child('users/' + $key + '/employeeId')")} && newData.val() == 'E' + root.child('users/' + $key + '/employeeId').val())`;
@@ -63,8 +64,7 @@ const rules = {
     employeeIndex: {
       $empId: {
         // 삭제는 .validate 가 검사하지 않으므로 소유 조건을 .write 에도 둔다 (남의 사번 기록 삭제·덮어쓰기 금지, 관리자는 루트 규칙으로 정리 가능)
-        // 관리자가 삭제한 회원(계정 기록 status = removed)은 사번을 다시 점유할 수 없다 (v1.7.192)
-        '.write': `${V} && auth.token.email_verified == true && root.child('users/' + auth.uid + '/status').val() != 'removed' && newData.exists() && (!data.exists() || data.child('uid').val() == auth.uid)`,
+        '.write': `${V} && auth.token.email_verified == true && newData.exists() && (!data.exists() || data.child('uid').val() == auth.uid)`,
         '.validate': `newData.hasChildren(['uid', 'name']) && newData.child('uid').val() == auth.uid && (!data.exists() || data.child('uid').val() == auth.uid)`
       }
     },

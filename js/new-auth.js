@@ -279,9 +279,9 @@
                 await firebaseAuth.signOut();
                 return;
             }
-            // 관리자가 삭제한 회원 (v1.7.192): 회원 기록을 다시 만들지 않고 접속을 막는다
+            // 관리자가 삭제한 회원 (v1.7.192~193): 로그인만으로는 회원 기록을 다시 만들지 않고, [신규 가입]으로 다시 가입하게 한다
             if (u && u.status === 'removed') {
-                alert('관리자가 삭제한 계정입니다. 다시 이용하려면 관리자에게 문의해 주세요.');
+                alert('관리자가 삭제한 계정입니다. 다시 이용하려면 [신규 가입]에서 같은 회사 메일과 비밀번호로 다시 가입해 주세요.');
                 await firebaseAuth.signOut();
                 return;
             }
@@ -533,11 +533,31 @@
             try {
                 // 계정 생성 후 회사 메일로 인증 메일 발송. 인증이 끝나야 자동 승인된다.
                 await firebaseAuth.setPersistence(firebase.auth.Auth.Persistence.NONE);
-                const cred = await firebaseAuth.createUserWithEmailAndPassword(email, pw.value);
-                pending = { user: cred.user, name, email, employeeId: empId };
-                await cred.user.sendEmailVerification();
+                let user;
+                try {
+                    user = (await firebaseAuth.createUserWithEmailAndPassword(email, pw.value)).user;
+                } catch (ce) {
+                    if (!ce || ce.code !== 'auth/email-already-in-use') throw ce;
+                    // 이미 만들어진 메일 계정 (v1.7.193): 관리자가 삭제한 회원의 재가입, 또는 가입 도중 끊긴 경우 → 같은 비밀번호로 이어서 진행
+                    try {
+                        user = (await firebaseAuth.signInWithEmailAndPassword(email, pw.value)).user;
+                    } catch (_) {
+                        showError(err, '이미 가입된 회사 메일입니다. 예전에 정한 비밀번호를 입력하거나, 로그인 화면의 [비밀번호 찾기]로 재설정한 뒤 다시 가입해 주세요.');
+                        return;
+                    }
+                    const existing = (await firebaseDb.ref(`users/${user.uid}`).once('value')).val();
+                    if (existing && existing.status !== 'removed') {
+                        await firebaseAuth.signOut();
+                        showError(err, '이미 가입이 끝난 계정입니다. 로그인 화면에서 로그인해 주세요.');
+                        return;
+                    }
+                }
+                pending = { user, name, email, employeeId: empId };
+                if (!user.emailVerified) await user.sendEmailVerification();
                 showError(err, '');
-                $('na-verify-desc').textContent = `${maskEmail(email)} 로 인증 메일을 보냈습니다. 가입하고 인증 완료 전에는 이메일 인증 후 접근이 가능합니다.`;
+                $('na-verify-desc').textContent = user.emailVerified
+                    ? `${maskEmail(email)} 은 이미 메일 인증이 끝난 계정입니다. 아래 [인증 완료 확인]을 누르면 가입이 완료됩니다.`
+                    : `${maskEmail(email)} 로 인증 메일을 보냈습니다. 가입하고 인증 완료 전에는 이메일 인증 후 접근이 가능합니다.`;
                 showModalView('verify');
             } catch (e) {
                 showError(err, '가입에 실패했습니다: ' + (e && e.message ? e.message : e));
@@ -594,7 +614,8 @@
                 const memberKey = 'E' + pending.employeeId;
                 // 앞선 시도에서 계정 기록까지 만들고 끊긴 경우에는 계정 기록을 다시 쓰지 않고 연결만 이어서 한다
                 let profile = (await firebaseDb.ref(`users/${pending.user.uid}`).once('value')).val();
-                if (!profile) {
+                // 관리자가 삭제한 계정(status removed)의 재가입은 새 계정 기록·새 동의로 덮어쓴다 (v1.7.193, 규칙도 removed 일 때만 덮어쓰기 허용)
+                if (!profile || profile.status === 'removed') {
                     profile = {
                         name: pending.name,
                         email: pending.email,
