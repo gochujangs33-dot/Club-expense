@@ -124,7 +124,17 @@ window.__installEmailReport = function (targetAppState) {
         },
 
         // prepared: prepareReportAttachments() 결과. 주면 현재 화면 대신 미리 만든 첨부를 사용한다.
+        // 받는 주소가 모두 회사 메일(@mmm.com)인지 확인 (쉼표·세미콜론으로 여러 명 가능) — v1.7.185
+        isCompanyRecipient(value) {
+            const list = String(value || '').split(/[,;]/).map(s => s.trim()).filter(Boolean);
+            return list.length > 0 && list.every(addr => /^[A-Za-z0-9._%+-]+@mmm\.com$/i.test(addr));
+        },
+
         async sendReportEmail(recipient, sender = 'Gochujangs33@gmail.com', subject, body, prepared = null) {
+            // 회사 메일 외 주소로는 어떤 경로(Apps Script·EmailJS·공유)로도 보내지 않는다 (v1.7.185)
+            if (!this.isCompanyRecipient(recipient)) {
+                throw new Error('회사 메일(@mmm.com) 주소로만 보낼 수 있습니다.');
+            }
             const EMAILJS_SERVICE_ID = 'service_yjm2gpq';
             const EMAILJS_TEMPLATE_ID = 'template_t862eth';
             const EMAILJS_PUBLIC_KEY = 'hx7DFf4XX6BP68qm7';

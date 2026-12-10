@@ -45,8 +45,23 @@ window.__initSettlementActions = function () {
 
             // 회사 이메일 주소 확인
             let recipientEmail = (AppState.reportEmail || '').trim();
+            // 저장된 수신 주소가 회사 메일이 아니면 저장·발송 전에 멈추고 설정에서 고치게 한다 (v1.7.185)
+            if (recipientEmail && !AppState.isCompanyRecipient(recipientEmail)) {
+                alert(`수신 메일은 회사 메일(@mmm.com)만 사용할 수 있습니다.\n현재 설정: ${recipientEmail}\n\n설정 ⚙️에서 회사 메일로 바꾼 뒤 다시 진행해 주세요.`);
+                const panel = document.getElementById('settings-panel');
+                if (panel) {
+                    panel.classList.remove('hidden');
+                    const emailEl = document.getElementById('setting-report-email');
+                    if (emailEl) { emailEl.value = recipientEmail; emailEl.focus(); }
+                }
+                return;
+            }
             if (!recipientEmail) {
                 const prompted = prompt('정산 보고서를 수신할 본인 회사 이메일 주소를 입력해주세요:\n(설정 ⚙️ 버튼에서도 언제든 변경하실 수 있습니다)', '');
+                if (prompted && prompted.trim() && !AppState.isCompanyRecipient(prompted.trim())) {
+                    alert('수신 메일은 회사 메일(@mmm.com)만 사용할 수 있습니다. 다시 진행해 주세요.');
+                    return;
+                }
                 if (prompted && prompted.trim()) {
                     recipientEmail = prompted.trim();
                     AppState.reportEmail = recipientEmail;

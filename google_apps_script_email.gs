@@ -9,6 +9,10 @@
  *    - 액세스 권한이 있는 사용자: 모든 사용자
  * 4. [배포] 후 생성된 웹 앱 URL(https://script.google.com/macros/s/.../exec)을 복사하여
  *    정산기 관리자 페이지의 [정산서 엑셀 자동 첨부 메일 설정]에 붙여넣고 저장
+ *
+ * [코드 수정 후 반영] 이미 배포한 경우: [배포] > [배포 관리] > 연필(수정) > 버전: [새 버전] > [배포]
+ *    (같은 배포를 새 버전으로 올리면 웹 앱 URL이 바뀌지 않아 관리자 설정을 다시 저장할 필요 없음)
+ * 받는 주소는 회사 메일(@mmm.com)만 허용한다 (v1.7.185).
  */
 
 function doPost(e) {
@@ -36,6 +40,19 @@ function doPost(e) {
         .createTextOutput(JSON.stringify({ success: false, error: 'Missing recipient email (to)' }))
         .setMimeType(ContentService.MimeType.JSON);
     }
+
+    // 회사 메일(@mmm.com)로만 발송 — 웹앱 주소를 아는 사람이 외부 주소로 메일을 보내지 못하게 막는다.
+    // 쉼표·세미콜론으로 여러 명을 적어도 모든 주소가 회사 메일이어야 한다.
+    var recipients = to.split(/[,;]/).map(function (s) { return s.trim(); }).filter(function (s) { return s; });
+    var companyRe = /^[A-Za-z0-9._%+-]+@mmm\.com$/i;
+    for (var r = 0; r < recipients.length; r++) {
+      if (!companyRe.test(recipients[r])) {
+        return ContentService
+          .createTextOutput(JSON.stringify({ success: false, error: 'Only @mmm.com recipients are allowed' }))
+          .setMimeType(ContentService.MimeType.JSON);
+      }
+    }
+    to = recipients.join(',');
 
     var blobs = [];
     if (Array.isArray(data.attachments)) {
