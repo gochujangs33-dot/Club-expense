@@ -28,7 +28,7 @@
     },
     "employeeIndex": {
       "$empId": {
-        ".write": "(auth != null && auth.token.email != null && auth.token.email.endsWith('@mmm.com') && (auth.token.email_verified == true || root.child('users/' + auth.uid + '/legacyVerified').val() == true)) && auth.token.email_verified == true",
+        ".write": "(auth != null && auth.token.email != null && auth.token.email.endsWith('@mmm.com') && (auth.token.email_verified == true || root.child('users/' + auth.uid + '/legacyVerified').val() == true)) && auth.token.email_verified == true && newData.exists() && (!data.exists() || data.child('uid').val() == auth.uid)",
         ".validate": "newData.hasChildren(['uid', 'name']) && newData.child('uid').val() == auth.uid && (!data.exists() || data.child('uid').val() == auth.uid)"
       }
     },
@@ -107,7 +107,7 @@
         "directory": {
           ".write": "((auth != null && auth.token.email != null && auth.token.email.endsWith('@mmm.com') && (auth.token.email_verified == true || root.child('users/' + auth.uid + '/legacyVerified').val() == true)) && root.child('users/' + auth.uid + '/migratedFrom').isString() && root.child('users/' + root.child('users/' + auth.uid + '/migratedFrom').val() + '/migratedTo').val() == auth.uid) && $pin != '000000'",
           "$name": {
-            ".write": "((auth != null && auth.token.email != null && auth.token.email.endsWith('@mmm.com') && (auth.token.email_verified == true || root.child('users/' + auth.uid + '/legacyVerified').val() == true)) && root.child('users/' + auth.uid + '/migratedFrom').isString() && root.child('users/' + root.child('users/' + auth.uid + '/migratedFrom').val() + '/migratedTo').val() == auth.uid) && $pin == '000000' && newData.exists()",
+            ".write": "((auth != null && auth.token.email != null && auth.token.email.endsWith('@mmm.com') && (auth.token.email_verified == true || root.child('users/' + auth.uid + '/legacyVerified').val() == true)) && root.child('users/' + auth.uid + '/migratedFrom').isString() && root.child('users/' + root.child('users/' + auth.uid + '/migratedFrom').val() + '/migratedTo').val() == auth.uid) && $pin == '000000'",
             "id": {
               ".read": "auth != null && $pin == '000000'"
             },

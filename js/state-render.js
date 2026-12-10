@@ -619,7 +619,8 @@ Object.assign(AppState, {
                 // 최다 참석 횟수 (1회 이상 참석자 중에서 1위 판정, 공동 1등 포함)
                 const maxAttendanceCount = (dirRows.length > 0 && dirRows[0].count > 0) ? dirRows[0].count : 0;
 
-                const canDeleteDir = Boolean(this.hasAdminAccess);
+                // v1.7.184: 명부 이름 수정·삭제는 회원에게도 허용 (변경 내용은 감사 로그에 기록)
+                const canDeleteDir = true;
                 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
                 const nowTime = Date.now();
 

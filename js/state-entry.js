@@ -416,10 +416,7 @@ Object.assign(AppState, {
     // 덮어쓰는 방식이라 v1.7.110에서 제거.
 
     startEditDirectory(name, id) {
-        if (!this.hasAdminAccess) {
-            alert(t('alert.edit_restricted_admin_only'));
-            return;
-        }
+        // v1.7.184: 회원도 명부 이름·사번 수정 가능 (저장 시 감사 로그 기록)
         const data = this.directory[name];
         if (data !== undefined) {
             this.editingDirName = name;

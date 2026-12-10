@@ -514,22 +514,8 @@
                 markPendingMutation(cleanName, 'upsert', this.directory[cleanName]);
                 this.cancelEditDirectory();
 
-                let syncPromise = Promise.resolve(true);
-                if (this.firebaseDb) {
-                    const updates = {};
-                    updates[`settlements/000000/directory/${cleanName}`] = this.directory[cleanName];
-                    if (isEditing && previousName && previousName !== cleanName && !INVALID_FB_KEY_RE.test(previousName)) {
-                        updates[`settlements/000000/directory/${previousName}`] = null;
-                    }
-                    syncPromise = this.firebaseDb.ref().update(updates).then(() => true).catch(e => {
-                        console.error('공유 명부 등록 동기화 실패:', e);
-                        alert('전사원 명부 서버 저장에 실패했습니다. 네트워크 상태를 확인 후 다시 시도해 주세요.');
-                        return false;
-                    });
-                }
-
-                const savePromise = syncPromise.then(() => this.save());
-                this.writeAuditAfterSave(savePromise, {
+                // 감사 로그는 명부 변경과 같은 update 로 저장 → 저장된 변경만 정확히 기록된다 (v1.7.184)
+                const auditEvent = {
                     action: isEditing ? 'UPDATE' : 'CREATE',
                     targetType: isEditing ? '전사원 명부 변경' : '전사원 명부 등록',
                     targetId: eid,
@@ -538,18 +524,30 @@
                         ? `전사원 명부 수정: '${previousName} (${previousId || '-'})' → '${cleanName} (${eid})'`
                         : `전사원 명부 등록: '${cleanName} (${eid})'`,
                     details: { 이전이름: previousName, 이전사번: previousId, 변경이름: cleanName, 변경사번: eid }
-                });
+                };
+                let syncPromise = Promise.resolve(true);
+                if (this.firebaseDb) {
+                    const updates = {};
+                    updates[`settlements/000000/directory/${cleanName}`] = this.directory[cleanName];
+                    if (isEditing && previousName && previousName !== cleanName && !INVALID_FB_KEY_RE.test(previousName)) {
+                        updates[`settlements/000000/directory/${previousName}`] = null;
+                    }
+                    this.appendAuditUpdate(updates, auditEvent);
+                    syncPromise = this.firebaseDb.ref().update(updates).then(() => true).catch(e => {
+                        console.error('공유 명부 등록 동기화 실패:', e);
+                        alert('전사원 명부 서버 저장에 실패했습니다. 네트워크 상태를 확인 후 다시 시도해 주세요.');
+                        return false;
+                    });
+                }
+
+                syncPromise.then(() => this.save());
                 this.render();
                 this.updateDatalist();
                 return true;
             };
 
-            // 사원 삭제: 관리자 전용, 해당 사원 키만 원자적 update()
+            // 사원 삭제: 회원도 가능 (v1.7.184), 해당 사원 키만 원자적 update() + 같은 update 로 감사 로그 기록
             AppState.deleteFromDirectory = function (name, id) {
-                if (!this.hasAdminAccess) {
-                    alert(t('alert.directory_delete_restricted'));
-                    return;
-                }
                 try {
                     const entry = this.directory[name];
                     const deletedId = id || (typeof entry === 'object' ? entry?.id : entry);
@@ -573,20 +571,22 @@
                     if (this.firebaseDb && !INVALID_FB_KEY_RE.test(name)) {
                         const updates = {};
                         updates[`settlements/000000/directory/${name}`] = remainingEntry;
+                        // 삭제와 감사 로그를 한 번에 저장 (v1.7.184)
+                        this.appendAuditUpdate(updates, {
+                            action: 'DELETE',
+                            targetType: '전사원 명부',
+                            targetId: deletedId || '',
+                            targetLabel: `${name} (${deletedId || '-'})`,
+                            summary: `전사원 명부에서 '${name} (${deletedId || '-'})' 삭제`,
+                            details: { 이름: name, 사번: deletedId || '' }
+                        });
                         syncPromise = this.firebaseDb.ref().update(updates).then(() => true).catch(e => {
                             console.error('공유 명부 삭제 동기화 실패:', e);
+                            alert('전사원 명부 삭제를 서버에 저장하지 못했습니다. 네트워크 상태를 확인 후 다시 시도해 주세요.');
                             return false;
                         });
                     }
-                    const savePromise = syncPromise.then(() => this.save());
-                    this.writeAuditAfterSave(savePromise, {
-                        action: 'DELETE',
-                        targetType: '전사원 명부',
-                        targetId: deletedId || '',
-                        targetLabel: `${name} (${deletedId || '-'})`,
-                        summary: `전사원 명부에서 '${name} (${deletedId || '-'})' 삭제`,
-                        details: { 이름: name, 사번: deletedId || '' }
-                    });
+                    syncPromise.then(() => this.save());
                     this.render();
                     this.updateDatalist();
                 } catch (error) {

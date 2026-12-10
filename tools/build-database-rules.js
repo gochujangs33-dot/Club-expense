@@ -49,7 +49,8 @@ const rules = {
     },
     employeeIndex: {
       $empId: {
-        '.write': `${V} && auth.token.email_verified == true`,
+        // 삭제는 .validate 가 검사하지 않으므로 소유 조건을 .write 에도 둔다 (남의 사번 기록 삭제·덮어쓰기 금지, 관리자는 루트 규칙으로 정리 가능)
+        '.write': `${V} && auth.token.email_verified == true && newData.exists() && (!data.exists() || data.child('uid').val() == auth.uid)`,
         '.validate': `newData.hasChildren(['uid', 'name']) && newData.child('uid').val() == auth.uid && (!data.exists() || data.child('uid').val() == auth.uid)`
       }
     },
@@ -66,7 +67,8 @@ const rules = {
         directory: {
           '.write': `${M} && $pin != '000000'`,
           $name: {
-            '.write': `${M} && $pin == '000000' && newData.exists()`,
+            // 회원도 인원 추가·이름 수정·삭제 가능 (v1.7.184, 변경은 같은 저장에 감사 로그로 남는다). 명부 전체 덮어쓰기는 관리자만.
+            '.write': `${M} && $pin == '000000'`,
             id: { '.read': `auth != null && $pin == '000000'` },
             ids: { '.read': `auth != null && $pin == '000000'` }
           }
