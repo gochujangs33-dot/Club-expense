@@ -16,10 +16,10 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="정산기">
 
-    <!-- v1.7.187: 서버를 Firebase Hosting 으로 이전 — 옛 GitHub Pages 주소로 들어오면 새 주소로 즉시 이동 -->
+    <!-- v1.7.187~188: 서버를 Firebase Hosting(3m-club-expense.web.app)으로 이전 — 옛 GitHub Pages 주소·오타·임시 주소(club-expence·club-expense.web.app)로 들어오면 정식 주소로 즉시 이동 -->
     <script>
-        if (/\.github\.io$/i.test(location.hostname)) {
-            location.replace('https://club-expence.web.app/' + location.search + location.hash);
+        if (/\.github\.io$/i.test(location.hostname) || /^club-expen[cs]e\.(web\.app|firebaseapp\.com)$/i.test(location.hostname)) {
+            location.replace('https://3m-club-expense.web.app/' + location.search + location.hash);
         }
     </script>
 

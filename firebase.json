@@ -2,26 +2,44 @@
   "database": {
     "rules": "database.rules.json"
   },
-  "hosting": {
-    "public": "hosting-public",
-    "predeploy": ["node tools/build-hosting.js"],
-    "cleanUrls": false,
-    "headers": [
-      {
-        "source": "**/*.@(html|js|css|json|gs)",
-        "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
-      },
-      {
-        "source": "sw.js",
-        "headers": [{ "key": "Cache-Control", "value": "no-store" }]
-      },
-      {
-        "source": "**",
-        "headers": [
-          { "key": "X-Content-Type-Options", "value": "nosniff" },
-          { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" }
-        ]
-      }
-    ]
-  }
+  "hosting": [
+    {
+      "site": "3m-club-expense",
+      "public": "hosting-public",
+      "predeploy": ["node tools/build-hosting.js"],
+      "cleanUrls": false,
+      "headers": [
+        {
+          "source": "**/*.@(html|js|css|json|gs)",
+          "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
+        },
+        {
+          "source": "sw.js",
+          "headers": [{ "key": "Cache-Control", "value": "no-store" }]
+        },
+        {
+          "source": "**",
+          "headers": [
+            { "key": "X-Content-Type-Options", "value": "nosniff" },
+            { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" }
+          ]
+        }
+      ]
+    },
+    {
+      "site": "club-expence",
+      "public": "hosting-redirect",
+      "predeploy": ["node tools/build-hosting.js"],
+      "redirects": [
+        { "source": "**", "destination": "https://3m-club-expense.web.app/", "type": 301 }
+      ]
+    },
+    {
+      "site": "club-expense",
+      "public": "hosting-redirect",
+      "redirects": [
+        { "source": "**", "destination": "https://3m-club-expense.web.app/", "type": 301 }
+      ]
+    }
+  ]
 }

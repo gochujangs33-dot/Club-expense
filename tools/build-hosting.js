@@ -64,3 +64,13 @@ const missing = listed.filter(p => !fs.existsSync(path.join(OUT, p)));
 if (missing.length) throw new Error('sw.js ASSETS 중 배포 폴더에 없는 파일: ' + missing.join(', '));
 
 console.log(`hosting-public/ 준비 완료: 파일 ${count}개`);
+
+// 오타·임시 주소(club-expence / club-expense.web.app) 사이트용 — firebase.json redirects 가 정식 주소로 301 이동시키고,
+// 혹시 남은 서비스워커 캐시용으로 이동 스크립트만 든 index.html 하나만 둔다.
+const REDIRECT_OUT = path.join(ROOT, 'hosting-redirect');
+fs.rmSync(REDIRECT_OUT, { recursive: true, force: true });
+fs.mkdirSync(REDIRECT_OUT, { recursive: true });
+fs.writeFileSync(path.join(REDIRECT_OUT, 'index.html'),
+  '<!DOCTYPE html><meta charset="utf-8"><title>주소 변경</title>' +
+  '<script>location.replace("https://3m-club-expense.web.app/")</script>' +
+  '<p>주소가 <a href="https://3m-club-expense.web.app/">https://3m-club-expense.web.app</a> 로 바뀌었습니다.</p>');

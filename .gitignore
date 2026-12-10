@@ -10,6 +10,7 @@ scratch/
 
 # Firebase Hosting 배포 폴더 (tools/build-hosting.js 가 매번 새로 만듦)
 hosting-public/
+hosting-redirect/
 .firebase/
 
 # 안드로이드 빌드 결과물·서명 정보 (웹 전용 배포 — 저장소에 올리지 않음, v1.7.109 정리)

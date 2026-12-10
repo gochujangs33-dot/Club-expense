@@ -47,8 +47,10 @@
    - 템플릿 셀 좌표가 바뀌는 경우에도 계산식 자체는 그대로 두고 `setCellValue` 의 ref만 수정.
 3. **웹 전용 배포 — APK 자산 동기화 금지**
    - `app/src/main/assets/` 디렉터리에 변경 파일을 복사/동기화하지 않음 (과거에는 했었지만 현재는 웹앱만 운영).
-   - **서버: Firebase Hosting `https://club-expence.web.app` (v1.7.187부터)**. GitHub 저장소는 코드 백업·버전 기록용(비공개 전환 예정)이며 회원 접속과 무관.
-     옛 GitHub Pages 주소(`*.github.io`)로 들어오면 `index.html` 맨 위 스크립트가 새 주소로 이동시킴.
+   - **서버: Firebase Hosting `https://3m-club-expense.web.app` (사이트 ID `3m-club-expense`, v1.7.188부터)**. GitHub 저장소는 코드 백업·버전 기록용(비공개 전환 예정)이며 회원 접속과 무관.
+     Firebase 프로젝트 ID는 `club-expence`(오타, 변경 불가) — 그 기본 사이트 `club-expence.web.app`과 임시로 만든 `club-expense.web.app`은 정식 주소로 301 이동만 함(`hosting-redirect/`).
+     옛 GitHub Pages 주소(`*.github.io`)·오타 주소로 들어오면 `index.html` 맨 위 스크립트도 정식 주소로 이동시킴.
+     비밀번호 재설정 메일 링크가 현재 주소를 쓰므로 정식 주소는 Firebase Authentication → 승인된 도메인에 등록되어 있어야 함.
    - 배포 폴더는 `tools/build-hosting.js`가 **허용 목록**으로 만든 `hosting-public/`만 올라감 (문서·스크린샷·서명키·명부 파일 업로드 금지).
      앱에 새 파일(JS/CSS/이미지 등)을 추가하면 `index.html`·`sw.js` ASSETS와 함께 이 허용 목록도 확인할 것 (sw.js ASSETS 누락은 빌드가 오류로 막음).
 4. **권한 모델 변경 시 [`PERMISSIONS.md`](PERMISSIONS.md) 갱신**
@@ -124,7 +126,7 @@
      버전 동안 안 올라간 사고가 있었음, v1.6.224에서 재동기화)
 4. `js/changelog-data.js`의 `window.APP_CHANGELOG` 배열 맨 위에 새 버전 항목 1줄 추가 (v1.7.112부터 app.js에서 분리 — 업데이트 내역 모달 데이터)
 5. git add -A && git commit -q -m "..." && git push -q   ← 코드 백업 (회원 화면에는 반영 안 됨)
-6. firebase deploy --only hosting   ← 이걸 해야 회원 화면(club-expence.web.app)에 반영됨
+6. firebase deploy --only hosting   ← 이걸 해야 회원 화면(3m-club-expense.web.app)에 반영됨
    (계정 gochujangs33 으로 이 폴더에 지정됨. DB 규칙은 별도 — database.rules.json 은 Firebase 콘솔에서 게시)
 ```
 
@@ -263,7 +265,7 @@
 - [`CODE_REVIEW.md`](CODE_REVIEW.md) — **매 작업 시작 전 필독**: v1.6.201 검증 결과, 재수정 금지 항목 상세, 승인된 백로그(사용자 명시 요청 시에만 착수)
 - [`ADMIN_DASHBOARD_UX_NOTES.md`](ADMIN_DASHBOARD_UX_NOTES.md) — 관리자 첫 화면 UX 진단과 적용한 개선 기록
 
-현재 버전: **v1.7.187** (`sw.js` `APP_VERSION`)
+현재 버전: **v1.7.188** (`sw.js` `APP_VERSION`)
 
 ---
 
