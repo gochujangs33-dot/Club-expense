@@ -279,6 +279,12 @@
                 await firebaseAuth.signOut();
                 return;
             }
+            // 관리자가 삭제한 회원 (v1.7.192): 회원 기록을 다시 만들지 않고 접속을 막는다
+            if (u && u.status === 'removed') {
+                alert('관리자가 삭제한 계정입니다. 다시 이용하려면 관리자에게 문의해 주세요.');
+                await firebaseAuth.signOut();
+                return;
+            }
             let pin = u && u.migratedFrom;
             // 신규 회원(PIN 전환 아님): 사번 회원 번호 연결이 안 끝났으면 여기서 마무리 (v1.7.190)
             if (u && !u.legacyVerified && u.status === 'approved' && (!pin || window.isEmployeeMemberKey(pin))) {

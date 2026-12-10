@@ -617,6 +617,14 @@ window.__installAdminUsersAudit = function (B) {
                         [`users/${pin}`]: null,
                         [`settlements/${pin}`]: null
                     };
+                    // v1.7.192: 신규 회원(사번 번호)은 로그인 계정 기록을 '삭제됨'으로 표시해 다음 로그인 때 자동으로 다시 만들어지지 않게 하고,
+                    // 사번 점유를 풀어 본인이 다시 가입할 수 있게 한다. 계정 기록(동의 기록 포함)은 증명 자료로 남긴다.
+                    const linkedUid = targetUser && targetUser.migratedTo;
+                    if (isEmployeeMemberKey(pin) && linkedUid) {
+                        updates[`users/${linkedUid}/status`] = 'removed';
+                        updates[`users/${linkedUid}/removedAt`] = Date.now();
+                        updates[`employeeIndex/${String(pin).slice(1)}`] = null;
+                    }
                     AppState.appendAuditUpdate(updates, {
                         action: 'DELETE',
                         targetType: '회원 삭제',
