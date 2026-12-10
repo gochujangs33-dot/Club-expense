@@ -48,8 +48,8 @@
 3. **웹 전용 배포 — APK 자산 동기화 금지**
    - `app/src/main/assets/` 디렉터리에 변경 파일을 복사/동기화하지 않음 (과거에는 했었지만 현재는 웹앱만 운영).
    - **서버: Firebase Hosting `https://3m-club-expense.web.app` (사이트 ID `3m-club-expense`, v1.7.188부터)**. GitHub 저장소는 코드 백업·버전 기록용(비공개 전환 예정)이며 회원 접속과 무관.
-     Firebase 프로젝트 ID는 `club-expence`(오타, 변경 불가) — 그 기본 사이트 `club-expence.web.app`과 임시로 만든 `club-expense.web.app`은 정식 주소로 301 이동만 함(`hosting-redirect/`).
-     옛 GitHub Pages 주소(`*.github.io`)·오타 주소로 들어오면 `index.html` 맨 위 스크립트도 정식 주소로 이동시킴.
+     Firebase 프로젝트 ID는 `club-expence`(오타, 변경 불가) — 그 기본 사이트 `club-expence.web.app`은 지울 수 없어 **비활성화**(`firebase hosting:disable`, 404)함 — 이 사이트에 배포하면 다시 켜지므로 `firebase.json`에 넣지 말 것. 임시로 만든 `club-expense` 사이트는 삭제함.
+     옛 GitHub Pages 주소(`*.github.io`)로 들어오면 `index.html` 맨 위 스크립트도 정식 주소로 이동시킴.
      비밀번호 재설정 메일 링크가 현재 주소를 쓰므로 정식 주소는 Firebase Authentication → 승인된 도메인에 등록되어 있어야 함.
    - 배포 폴더는 `tools/build-hosting.js`가 **허용 목록**으로 만든 `hosting-public/`만 올라감 (문서·스크린샷·서명키·명부 파일 업로드 금지).
      앱에 새 파일(JS/CSS/이미지 등)을 추가하면 `index.html`·`sw.js` ASSETS와 함께 이 허용 목록도 확인할 것 (sw.js ASSETS 누락은 빌드가 오류로 막음).
