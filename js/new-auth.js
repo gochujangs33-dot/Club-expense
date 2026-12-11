@@ -83,25 +83,21 @@
         }
     }
 
-    // 비밀번호 규칙: 8자 이상, 영문 소문자 1자 이상 (필수), 숫자·특수문자는 선택, 공백 불가
+    // 비밀번호 규칙 (v1.7.195): 6자 이상, 공백 불가 — 숫자만·문자만·섞어서 모두 가능 (Firebase 최소 길이도 6자)
     function checkPassword(pw) {
         return {
-            length: pw.length >= 8,
-            letter: /[a-z]/.test(pw),
-            digit: /\d/.test(pw),
-            special: /[^A-Za-z0-9\s]/.test(pw),
+            length: pw.length >= 6,
             noSpace: !/\s/.test(pw)
         };
     }
     function isPasswordValid(pw) {
         const c = checkPassword(pw);
-        return c.length && c.letter && c.noSpace;
+        return c.length && c.noSpace;
     }
     function renderRules(pwEl, listEl) {
         const c = checkPassword(pwEl.value);
         const items = [
-            [c.length, '8자 이상'], [c.letter, '영문 소문자 포함'],
-            [c.digit, '숫자 (선택)'], [c.special, '특수문자 (선택)'], [c.noSpace, '공백 없음']
+            [c.length, '6자 이상 (숫자·영문·특수문자 자유)'], [c.noSpace, '공백 없음']
         ];
         listEl.innerHTML = items.map(([ok, label]) => `<li class="${ok ? 'ok' : ''}">${ok ? '✔' : '•'} ${label}</li>`).join('');
     }
