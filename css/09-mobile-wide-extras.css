@@ -870,9 +870,9 @@
 
     .admin-dashboard-layout {
         display: grid;
-        /* 노트북(≥1200px)부터 좌측 정산 구간 설정 + 우측 클럽 관리 2열 배치 복원 (v1.7.196) */
-        grid-template-columns: minmax(0, 0.72fr) minmax(0, 1.58fr);
-        gap: 1.05rem;
+        /* 1440px 미만: 클럽 관리 표(최소 945px)가 잘리지 않도록 한 열로 쌓음 */
+        grid-template-columns: minmax(0, 1fr);
+        gap: 1.15rem;
         align-items: start;
     }
     .admin-col-left {
@@ -959,25 +959,17 @@
     }
 }
 
-/* 노트북·와이드 화면(≥1200px, 높이 ≥620px): 차트 탭 전체를 한 화면(뷰포트)에 맞춤 (v1.7.196) */
-@media (min-width: 1200px) and (min-height: 620px) {
+/* 높이가 충분한 와이드 화면: 차트 탭 전체를 한 화면(뷰포트)에 맞춤 */
+@media (min-width: 1600px) and (min-height: 820px) {
     #tab-charts .charts-dashboard-shell {
-        height: calc(100vh - 1.25rem);
+        height: calc(100vh - 1.5rem);
         grid-template-rows: auto auto minmax(0, 1fr);
-        padding: 0.65rem 0.85rem;
     }
-    #tab-charts .charts-dashboard-header { margin-bottom: 0.45rem; }
-    #tab-charts .charts-kpi-row { margin-bottom: 0.45rem; gap: 0.5rem; }
-    #tab-charts .charts-kpi-card { padding: 0.5rem 0.75rem; }
-    #tab-charts .charts-kpi-val { margin-top: 0.2rem; font-size: 1.15rem; }
-    #tab-charts .charts-filter-card { margin-bottom: 0.45rem; padding: 0.35rem 0.7rem; }
     #tab-charts .charts-premium-grid {
         grid-template-rows: repeat(2, minmax(0, 1fr));
-        gap: 0.55rem;
         min-height: 0;
     }
-    #tab-charts .charts-premium-grid > .card { min-height: 0; overflow: hidden; padding: 0.65rem 0.8rem; }
-    #tab-charts .charts-premium-grid > .card .card-header { margin-bottom: 0.35rem; padding-bottom: 0.35rem; }
+    #tab-charts .charts-premium-grid > .card { min-height: 0; overflow: hidden; }
     #tab-charts .chart-canvas-wrap,
     #tab-charts .chart-canvas-wrap.tall,
     #tab-charts .chart-canvas-wrap.chart-canvas-primary {
@@ -987,17 +979,8 @@
     }
     #tab-charts .recent-settlement-card .card-body { overflow: hidden; }
     #tab-charts .usage-ring-grid { min-height: 100%; align-content: center; }
-    #tab-charts .usage-ring-svg-wrap { width: 52px; }
-    #tab-charts .recent-settlement-list { flex: 1 1 0; min-height: 0; }
-}
-@media (min-width: 1600px) and (min-height: 820px) {
-    #tab-charts .charts-dashboard-shell {
-        height: calc(100vh - 1.5rem);
-        padding: 0.9rem 1rem;
-    }
-    #tab-charts .charts-premium-grid { gap: 0.75rem; }
-    #tab-charts .charts-premium-grid > .card { padding: 0.85rem 1rem; }
     #tab-charts .usage-ring-svg-wrap { width: 64px; }
+    #tab-charts .recent-settlement-list { flex: 1 1 0; min-height: 0; }
 }
 
 @media (min-width: 1600px) {
@@ -1462,9 +1445,14 @@ html[data-app-theme="light"] .regular-member-del-btn:hover {
     background: #fee2e2;
 }
 
-/* ── 관리자 대시보드 2열 배치 (v1.7.196): 1200px 이상 노트북부터 좌측 정산 구간 설정 + 우측 클럽 관리 2열 유지 ── */
+/* ── 관리자 대시보드 2열 배치 (v1.7.165): 1440px 이상 PC에서만 정산 구간 설정을 좁게, 클럽 관리를 넓게 ── */
+/* 1200~1439px: 한 열로 쌓되 클럽 관리를 위에 둔다 (표가 잘리지 않도록) */
+@media (min-width: 1200px) and (max-width: 1439px) {
+    .admin-col-right { order: -1; }
+}
 @media (min-width: 1440px) {
     .admin-dashboard-layout {
         grid-template-columns: minmax(0, 0.6fr) minmax(0, 1.7fr);
     }
+    .admin-col-right { order: 0; }
 }
