@@ -284,12 +284,12 @@ html[data-app-theme="light"] .dir-participant-badge {
 }
 
 .club-table-content {
-    min-width: 945px;
+    min-width: 59rem;
 }
 
 .club-list-header {
     display: grid;
-    grid-template-columns: minmax(140px, 1.35fr) minmax(80px, 0.85fr) minmax(80px, 0.85fr) minmax(80px, 0.85fr) 136px 64px 64px 168px;
+    grid-template-columns: minmax(8.75rem, 1.35fr) minmax(5rem, 0.85fr) minmax(5rem, 0.85fr) minmax(5rem, 0.85fr) 8.5rem 4rem 4rem 10.5rem;
     align-items: center;
     gap: 0.38rem;
     padding: 0.45rem 0.65rem;
@@ -544,7 +544,7 @@ html[data-app-theme="light"] .club-excel-check-item:hover {
 
 #club-list-container .expense-row.club-item-row {
     display: grid !important;
-    grid-template-columns: minmax(140px, 1.35fr) minmax(80px, 0.85fr) minmax(80px, 0.85fr) minmax(80px, 0.85fr) 136px 64px 64px 168px !important;
+    grid-template-columns: minmax(8.75rem, 1.35fr) minmax(5rem, 0.85fr) minmax(5rem, 0.85fr) minmax(5rem, 0.85fr) 8.5rem 4rem 4rem 10.5rem !important;
     align-items: center;
     justify-items: stretch;
     gap: 0.38rem;

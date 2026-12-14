@@ -38,7 +38,8 @@
      **사용자의 명시적 서면 요청 없이는 1행도 수정·삭제·재작성 불가**.
    - 보호 대상 함수 목록:
      - (`js/calc-locked.js`) `SettlementValidator._selfPay` — 4구간 자부담 독립 재계산
-     - (`js/calc-locked.js`) `SettlementValidator.validate` — 계산 결과 교차 검증
+     - (`js/calc-locked.js`) `SettlementValidator.validate` — 
+     계산 결과 교차 검증
      - (`js/calc-locked.js`) `SettlementCalculator.calculate` — 핵심 정산 계산
      - (`js/calc-locked.js`) `SettlementCalculator.calculateSelfPayPerPerson` — 인당 자부담 4구간
      - (`js/excel-settlement.js`) `generateExcelFile` 내 `setCellValue` 셀 매핑(K4~K30, L12~L25 등) — v1.7.113부터 `CALCULATION_LOCKED` 마커로 보호

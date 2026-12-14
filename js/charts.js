@@ -909,7 +909,7 @@
                 layout: { padding: { right: 16 } },
                 scales: {
                     x: { ticks: { color: '#94a3b8', callback: (v) => v + '%' }, grid: { color: 'rgba(255,255,255,0.04)' }, beginAtZero: true, max: 125 },
-                    y: { ticks: { color: '#cbd5e1', font: { size: 12, weight: '500' } }, grid: { display: false } }
+                    y: { ticks: { autoSkip: false, color: '#cbd5e1', font: { size: (window.innerWidth >= 1024 && window.innerWidth < 1600) ? Math.max(9, Math.round(12 * window.innerWidth / 1600)) : 12, weight: '500' } }, grid: { display: false } }
                 },
                 onHover: (_event, elements) => { canvas.style.cursor = elements.length ? 'pointer' : 'default'; },
                 onClick: (_event, elements) => {
@@ -965,13 +965,14 @@
                 ctx.save();
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'middle';
-                const amountSize = Math.max(11, Math.min(18, innerRadius * 0.26));
+                const amountSize = Math.max(9, Math.min(18, innerRadius * 0.24));
+                const maxTextW = Math.max(24, innerRadius * 1.72);
                 ctx.fillStyle = colors.secondary;
-                ctx.font = `600 ${Math.max(10, amountSize * 0.62)}px Pretendard, 'Noto Sans KR', sans-serif`;
-                ctx.fillText('총 비용', x, y - amountSize * 0.72);
+                ctx.font = `600 ${Math.max(8.5, amountSize * 0.62)}px Pretendard, 'Noto Sans KR', sans-serif`;
+                ctx.fillText('총 비용', x, y - amountSize * 0.72, maxTextW);
                 ctx.fillStyle = colors.primary;
                 ctx.font = `800 ${amountSize}px Pretendard, 'Noto Sans KR', sans-serif`;
-                ctx.fillText(SettlementCalculator.formatCurrency(total), x, y + amountSize * 0.42);
+                ctx.fillText(SettlementCalculator.formatCurrency(total), x, y + amountSize * 0.42, maxTextW);
                 ctx.restore();
             }
         };
@@ -1217,7 +1218,7 @@
                 scales: {
                     // 끝(tip) 라벨이 잘리지 않도록 최대치에 여유 확보
                     x: { ticks: { color: '#94a3b8', stepSize: 1 }, grid: { color: 'rgba(255,255,255,0.04)' }, beginAtZero: true, suggestedMax: Math.max(...counts, 1) + 1 },
-                    y: { ticks: { color: '#cbd5e1', font: { size: 12, weight: '500' } }, grid: { display: false } }
+                    y: { ticks: { autoSkip: false, color: '#cbd5e1', font: { size: (window.innerWidth >= 1024 && window.innerWidth < 1600) ? Math.max(9, Math.round(12 * window.innerWidth / 1600)) : 12, weight: '500' } }, grid: { display: false } }
                 },
                 onHover: (_event, elements) => { canvas.style.cursor = elements.length ? 'pointer' : 'default'; },
                 onClick: (_event, elements) => {
@@ -1343,7 +1344,7 @@
                 },
                 scales: {
                     x: { ticks: { color: '#94a3b8', stepSize: 1 }, grid: { color: 'rgba(255,255,255,0.04)' }, beginAtZero: true, suggestedMax: Math.max(...counts, 1) + 1 },
-                    y: { ticks: { color: '#cbd5e1', font: { size: 12, weight: '500' } }, grid: { display: false } }
+                    y: { ticks: { autoSkip: false, color: '#cbd5e1', font: { size: (window.innerWidth >= 1024 && window.innerWidth < 1600) ? Math.max(9, Math.round(12 * window.innerWidth / 1600)) : 12, weight: '500' } }, grid: { display: false } }
                 },
                 onHover: (_event, elements) => { canvas.style.cursor = elements.length ? 'pointer' : 'default'; },
                 onClick: (_event, elements) => {

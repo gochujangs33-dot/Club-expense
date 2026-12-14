@@ -651,7 +651,19 @@
    - 클럽별 정산이력: 4열 클럽 카드 그리드 (스크롤 시 다음 4개 클럽)
    1599px 이하(노트북·태블릿·모바일)는 기존 레이아웃 그대로 유지
    ══════════════════════════════════════════════════════════════════════ */
-@media (min-width: 1200px) {
+/* ══════════════════════════════════════════════════════════════════════
+   v1.7.198 PC·노트북 배율 독립 자동 스케일링 (1024px ~ 1599px)
+   - 화면 폭(1vw)에 비례해 rem 기준 크기를 자동 조절 (1280px=80%, 1440px=90%, 1600px+=100%)
+   - Windows 배율(125%/150%)·브라우저 배율(80%/90%/100%/110%)과 무관하게
+     항상 1600x900 기준 비율(차트 한 화면 + 대시보드 2열) 유지, 이중 축소 없음
+   ══════════════════════════════════════════════════════════════════════ */
+@media (min-width: 1024px) and (max-width: 1599px) {
+    html {
+        font-size: clamp(11px, 1vw, 15.99px);
+    }
+}
+
+@media (min-width: 1024px) {
     .app-container:has(#tab-charts:not(.hidden)),
     .app-container:has(#tab-club-history:not(.hidden)),
     .app-container:has(#tab-admin:not(.hidden)),
@@ -707,10 +719,10 @@
     #tab-charts .chart-canvas-wrap,
     #tab-charts .chart-canvas-wrap.tall,
     #tab-charts .chart-canvas-wrap.chart-canvas-primary { height: 300px; }
-    #tab-charts .club-gathering-cartoon { height: 40px; width: 100px; border-radius: 8px; }
-    #tab-charts .usage-ring-grid { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 0.35rem 0.25rem; }
+    #tab-charts .club-gathering-cartoon { height: 2.5rem; width: 6.25rem; border-radius: 0.5rem; }
+    #tab-charts .usage-ring-grid { grid-template-columns: repeat(auto-fill, minmax(4.75rem, 1fr)); gap: 0.35rem 0.25rem; }
     #tab-charts .usage-ring-item { padding: 0.3rem 0.15rem; gap: 0.1rem; }
-    #tab-charts .usage-ring-svg-wrap { width: 58px; }
+    #tab-charts .usage-ring-svg-wrap { width: 3.6rem; }
     #tab-charts .usage-ring-pct { font-size: 0.74rem; }
     #tab-charts .usage-ring-name { font-size: 0.7rem; }
     #tab-charts .usage-ring-sub { font-size: 0.58rem; letter-spacing: -0.03em; }
@@ -870,8 +882,8 @@
 
     .admin-dashboard-layout {
         display: grid;
-        /* 1440px 미만: 클럽 관리 표(최소 945px)가 잘리지 않도록 한 열로 쌓음 */
-        grid-template-columns: minmax(0, 1fr);
+        /* PC·노트북(≥1024px): rem 비례 스케일링으로 좌측 정산 구간 설정 + 우측 클럽 관리 2열 유지 */
+        grid-template-columns: minmax(0, 0.6fr) minmax(0, 1.7fr);
         gap: 1.15rem;
         align-items: start;
     }
@@ -959,8 +971,8 @@
     }
 }
 
-/* 높이가 충분한 와이드 화면: 차트 탭 전체를 한 화면(뷰포트)에 맞춤 */
-@media (min-width: 1600px) and (min-height: 820px) {
+/* PC·노트북(≥1024px, 높이 ≥580px): rem 비례 스케일링과 함께 차트 탭 전체를 한 화면(뷰포트)에 맞춤 */
+@media (min-width: 1024px) and (min-height: 580px) {
     #tab-charts .charts-dashboard-shell {
         height: calc(100vh - 1.5rem);
         grid-template-rows: auto auto minmax(0, 1fr);
@@ -979,7 +991,7 @@
     }
     #tab-charts .recent-settlement-card .card-body { overflow: hidden; }
     #tab-charts .usage-ring-grid { min-height: 100%; align-content: center; }
-    #tab-charts .usage-ring-svg-wrap { width: 64px; }
+    #tab-charts .usage-ring-svg-wrap { width: 4rem; }
     #tab-charts .recent-settlement-list { flex: 1 1 0; min-height: 0; }
 }
 
@@ -1445,14 +1457,4 @@ html[data-app-theme="light"] .regular-member-del-btn:hover {
     background: #fee2e2;
 }
 
-/* ── 관리자 대시보드 2열 배치 (v1.7.165): 1440px 이상 PC에서만 정산 구간 설정을 좁게, 클럽 관리를 넓게 ── */
-/* 1200~1439px: 한 열로 쌓되 클럽 관리를 위에 둔다 (표가 잘리지 않도록) */
-@media (min-width: 1200px) and (max-width: 1439px) {
-    .admin-col-right { order: -1; }
-}
-@media (min-width: 1440px) {
-    .admin-dashboard-layout {
-        grid-template-columns: minmax(0, 0.6fr) minmax(0, 1.7fr);
-    }
-    .admin-col-right { order: 0; }
-}
+/* ── 관리자 대시보드 2열 배치 (v1.7.198): 1024px 이상에서 rem 비례 스케일링과 함께 0.6fr / 1.7fr 2열 유지 ── */
