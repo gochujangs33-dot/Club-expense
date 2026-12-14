@@ -298,7 +298,7 @@ window.__installAdminClubs = function (B) {
         closeClubExcelFilterPopover();
     });
 
-    function renderClubManagement() {
+    function renderClubManagement(version = null) {
         // ⛔ 재진입 방지 가드 (v1.7.39):
         // Firebase 로컬 .on('value') 리스너는 .update() 호출 시 동기적(synchronously)으로 콜백을 즉시 실행한다.
         // 만약 렌더링 도중 재진입 호출이 발생하면 현재 루프가 끝난 뒤 1회만 깨끗하게 다시 그리도록 예약하고 즉시 반환한다.
@@ -399,8 +399,10 @@ window.__installAdminClubs = function (B) {
                 // Firebase 값과 다를 때만 업데이트 (prizeUsed + usedBudget 동시 처리)
                 // historyLoaded 전에는 쓰기 금지 — 이력 로드 전 빈 리스트로 계산된 0원이
                 // 공유 clubRegistry를 덮어써 다른 접속자에게 잔여예산이 잘못 표시되는 사고 방지
-                const needsUpdate = (club.prizeUsed || 0) !== prizeUsed || (club.usedBudget || 0) !== usedBudget;
-                if (needsUpdate && firebaseDb && B.historyLoaded) {
+                const shared = AppState._baseClubRegistry?.[clubId] || club;
+                const needsUpdate = [club, shared].some(c => (c.prizeUsed || 0) !== prizeUsed || (c.usedBudget || 0) !== usedBudget);
+                if (needsUpdate && firebaseDb && B.historyLoaded && Number.isSafeInteger(version)
+                    && targetQueryYearNum === _thisYear && AppState.hasAdminAccess) {
                     club.prizeUsed  = prizeUsed;
                     club.usedBudget = usedBudget;
                     if (AppState.baseClubRegistry && AppState.baseClubRegistry[clubId]) {
@@ -724,7 +726,7 @@ window.__installAdminClubs = function (B) {
             });
 
             if (hasPendingSync && firebaseDb && B.historyLoaded) {
-                firebaseDb.ref().update(pendingSyncUpdates).catch(err => window.reportSaveFailure?.('클럽 예산 사용액 동기화', err));
+                ClubYearLedger.commit(firebaseDb, version, pendingSyncUpdates).catch(err => window.reportSaveFailure?.('클럽 예산 사용액 동기화', err));
             }
         } finally {
             _isRenderingClubManagement = false;

@@ -36,17 +36,20 @@ Object.assign(AppState, {
                 base = this.yearlyClubRegistry[String(latestPrevYear)] || {};
             }
         }
-        if (targetY === realY) {
+        // 연도별 저장을 시작한 뒤 새해 스냅샷이 아직 없으면 작년 사용액과 일회 승인은 승계하지 않는다.
+        // 연도 분리 도입 전 공용 레지스트리는 2026년 자료다.
+        if (targetY === realY && realY <= 2026) {
             return JSON.parse(JSON.stringify(base));
         }
         const cloned = {};
         Object.entries(base).forEach(([cid, c]) => {
             if (!c) return;
+            const usage = this._yearUsage?.[targetY]?.[cid];
             cloned[cid] = {
                 ...c,
                 priorUsed: 0,
-                usedBudget: 0,
-                prizeUsed: 0,
+                usedBudget: usage?.usedBudget || 0,
+                prizeUsed: usage?.prizeUsed || 0,
                 allowOverLimitSupport: false,
                 allowFacilityFullBudget: false
             };
@@ -604,12 +607,15 @@ Object.assign(AppState, {
             return;
         }
         try {
+            const version = await ClubYearLedger.revision(this.firebaseDb);
             const [histSnap, deletedSnap] = await Promise.all([
                 this.firebaseDb.ref('globalHistory').once('value'),
                 this.firebaseDb.ref('deletedHistoryIds').once('value')
             ]);
+            if (this.clubId !== currentClubId || this.clubName !== currentClubName || !this.isLoggedIn) return;
             const delMap = deletedSnap.val() || {};
             const validGlobal = extractValidGlobalHistory(histSnap.val() || {}, delMap, this.firebaseDb);
+            this.rememberYearUsage(validGlobal);
 
             // 개인 로컬 이력에서도 삭제된 항목이 남아 있지 않도록 정리
             if (Array.isArray(this.settlementHistory) && this.settlementHistory.length > 0) {
@@ -622,7 +628,7 @@ Object.assign(AppState, {
             allHistory.sort(compareHistoryEntriesNewestFirst);
             this.clubHistory = allHistory;
 
-            if (!currentClubId && !currentClubName) return;
+            if ((!currentClubId && !currentClubName) || this.getActiveQueryYear() !== new Date().getFullYear()) return;
 
             // 올해 이력 기준 상품비 및 usedBudget 정합성 동기화
             const currentYear = new Date().getFullYear();
@@ -636,9 +642,10 @@ Object.assign(AppState, {
                 : Object.entries(this.clubRegistry || {}).find(([, club]) => club && club.name === currentClubName);
             if (registryPair) {
                 const [registryClubId, registryClub] = registryPair;
-                const registryPrizeUsed = Math.max(0, parseAmount(registryClub.prizeUsed));
+                const shared = this._baseClubRegistry?.[registryClubId] || registryClub;
+                const registryPrizeUsed = Math.max(0, parseAmount(shared.prizeUsed));
                 const syncUpdates = {};
-                if (historyPrizeTotal !== registryPrizeUsed) {
+                if (historyPrizeTotal !== registryPrizeUsed || historyPrizeTotal !== (registryClub.prizeUsed || 0)) {
                     registryClub.prizeUsed = historyPrizeTotal;
                     this.previousPrizeTotal = historyPrizeTotal;
                     syncUpdates[`clubRegistry/${registryClubId}/prizeUsed`] = historyPrizeTotal;
@@ -649,8 +656,8 @@ Object.assign(AppState, {
                 } else {
                     this.previousPrizeTotal = registryPrizeUsed;
                 }
-                const registryUsedBudget = Math.max(0, parseAmount(registryClub.usedBudget));
-                if (historySupportTotal !== registryUsedBudget) {
+                const registryUsedBudget = Math.max(0, parseAmount(shared.usedBudget));
+                if (historySupportTotal !== registryUsedBudget || historySupportTotal !== (registryClub.usedBudget || 0)) {
                     registryClub.usedBudget = historySupportTotal;
                     syncUpdates[`clubRegistry/${registryClubId}/usedBudget`] = historySupportTotal;
                     if (this.yearlyClubRegistry && this.yearlyClubRegistry[currentYear] && this.yearlyClubRegistry[currentYear][registryClubId]) {
@@ -659,13 +666,35 @@ Object.assign(AppState, {
                     }
                 }
                 if (Object.keys(syncUpdates).length > 0) {
-                    this.firebaseDb.ref().update(syncUpdates).catch(err => window.reportSaveFailure?.('클럽 사용 예산 동기화', err, { notify: false }));
+                    ClubYearLedger.commit(this.firebaseDb, version, syncUpdates).catch(err => window.reportSaveFailure?.('클럽 사용 예산 동기화', err, { notify: false }));
                 }
             }
         } catch {
+            if (this.clubId !== currentClubId || this.clubName !== currentClubName || !this.isLoggedIn) return;
             this.clubHistory = (currentClubId || currentClubName)
                 ? (this.settlementHistory || []).filter(e => historyMatchesClub(e, currentClubId, currentClubName))
                 : [...(this.settlementHistory || [])];
+        }
+    },
+
+    rememberYearUsage(entries) {
+        const year = new Date().getFullYear();
+        if (this.yearlyClubRegistry?.[year]) return;
+        const usage = Object.create(null);
+        for (const entry of entries) {
+            if (getHistoryEntryYear(entry) !== year) continue;
+            const id = entry.clubId || Object.keys(this._baseClubRegistry || {}).find(k => this._baseClubRegistry[k].name === entry.clubName);
+            if (!id) continue;
+            const row = usage[id] ||= { usedBudget:0, prizeUsed:0 };
+            row.usedBudget += Number(entry.finalSupportAmount || 0);
+            row.prizeUsed += getHistoryPrizeCost(entry);
+        }
+        this._yearUsage = { [year]:usage };
+        if (year > 2026 && this.getActiveQueryYear() === year) {
+            for (const [id, club] of Object.entries(this.clubRegistry || {})) {
+                club.usedBudget = usage[id]?.usedBudget || 0;
+                club.prizeUsed = usage[id]?.prizeUsed || 0;
+            }
         }
     },
 

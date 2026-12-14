@@ -80,6 +80,11 @@ const rules = {
     yearlyClubTotalBudget: { '.read': M },
     globalSettings: { '.read': M, noteOptions: { '.write': M } },
     globalHistory: { '.read': M, $id: { '.write': M } },
+    // 정산·누적 보정의 낙관적 동시성 검사. 관리자에게도 validate가 적용된다.
+    settlementRevision: {
+      '.read': M, '.write': M,
+      '.validate': 'newData.isNumber() && ((!data.exists() && newData.val() == 1) || newData.val() == data.val() + 1)'
+    },
     deletedHistoryIds: { '.read': M, $id: { '.write': `${M} && newData.val() == true` } },
     directoryImportedIds: { $id: { '.write': `${M} && newData.exists()` } },
     settlements: {

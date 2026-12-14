@@ -48,6 +48,16 @@ async function main() {
     await check(user.token,'users/E'+id,true,{name,email:user.email,employeeId:id,role:'member',status:'approved',migratedTo:user.uid});
     for (const path of ['globalHistory','clubRegistry','settlements/E'+id,'settlements/000000/directory']) await check(user.token,path,true);
     for (const path of ['users','auditLogs','requests','settlements/another','settlements/another/reportEmail']) await check(user.token,path,false);
+    const endpoint = path => db + path + '.json?ns=demo-club-default-rtdb&auth=' + encodeURIComponent(user.token);
+    const revision = await (await fetch(endpoint('settlementRevision'))).json() || 0;
+    const commit = i => fetch(endpoint(''),{
+        method:'PATCH', headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({settlementRevision:revision+1,['requests/'+tag+'-'+i]:{test:true}})
+    });
+    const results = await Promise.all([commit(1),commit(2)]);
+    assert.deepEqual(results.map(r=>r.status).sort(),[200,401]);
+    const read = async i => (await fetch(db+'requests/'+tag+'-'+i+'.json?ns=demo-club-default-rtdb',{headers:{Authorization:'Bearer owner'}})).json();
+    assert.equal((await Promise.all([read(1),read(2)])).filter(Boolean).length,1);
     await check('owner','users/'+user.uid,true,{status:'removed'});
     await check(user.token,'globalHistory',false);
     console.log('회원 가입 및 조회 권한 검증 통과');

@@ -196,10 +196,12 @@ window.__installAdminDashboard = function (B) {
 
         // 2. Fetch Global History (삭제 tombstone 필터링 포함)
         ensureGlobalHistorySync(firebaseDb);
-        Promise.all([
+        ClubYearLedger.revision(firebaseDb).then(version => Promise.all([
             firebaseDb.ref('globalHistory').once('value'),
-            firebaseDb.ref('deletedHistoryIds').once('value')
-        ]).then(([snapshot, deletedSnap]) => {
+            firebaseDb.ref('deletedHistoryIds').once('value'),
+            version
+        ])).then(([snapshot, deletedSnap, version]) => {
+            if (renderRequestId !== adminDashboardRenderRequestId) return;
             const historyData = snapshot.val() || {};
             const deletedIds = deletedSnap.val() || {};
             B.cachedDeletedIds = deletedIds;
@@ -212,9 +214,10 @@ window.__installAdminDashboard = function (B) {
 
             renderAdminHistory(historyList);
             B.lastHistoryList = historyList;
+            AppState.rememberYearUsage(historyList);
             B.historyLoaded = true; // 최초 로드 완료 — 이후 renderClubManagement의 Firebase 동기화 허용
             // globalHistory 로드 후 클럽 관리 재렌더 — clubRegistry보다 늦게 로드되면 잔여예산이 0으로 표시되는 경쟁조건 해결
-            if (typeof renderClubManagement === 'function') renderClubManagement();
+            if (typeof renderClubManagement === 'function') renderClubManagement(version);
             // 차트 예산 통계 타일도 최신 이력 기준으로 갱신 (첫 로드 시 0원 표시 방지)
             if (typeof updateChartsBudgetStats === 'function') updateChartsBudgetStats(historyList);
             // 차트 탭이 활성 상태인 경우 필터 포함 즉시 갱신
@@ -236,7 +239,7 @@ window.__installAdminDashboard = function (B) {
                     renderAllCharts(historyList, { allowEntranceAnimation: animateChartsOnLoad });
                 });
             }
-        });
+        }).catch(err => window.reportSaveFailure?.('정산 이력 조회', err));
 
         // 3. 클럽 관리 UI 갱신 — loadClubRegistry()는 로그인 시 1회만 호출(실시간 리스너 유지)
         //    탭 전환 때마다 재호출하면 리스너가 누적되어 중복 클럽 생성 등 부작용 발생
@@ -329,6 +332,7 @@ window.__installAdminDashboard = function (B) {
                 if (triggerButton) triggerButton.disabled = true;
                 try {
                     const id = entry.id;
+                    const version = await ClubYearLedger.revision(firebaseDb);
                     // 사용자/관리자 어느 화면에서 삭제하든 전체 globalHistory 기준으로 명부 누적 횟수를 정확히 재계산한다.
                     const [historySnapshot, deletedSnapshot] = await Promise.all([
                         firebaseDb.ref('globalHistory').once('value'),
@@ -336,6 +340,11 @@ window.__installAdminDashboard = function (B) {
                     ]);
                     const liveHistoryMap = historySnapshot.val() || {};
                     const liveDeletedMap = deletedSnapshot.val() || {};
+                    const live = liveHistoryMap[id];
+                    if (!live || liveDeletedMap[id] || live.editedAt !== entry.editedAt ||
+                        live.finalSupportAmount !== entry.finalSupportAmount) {
+                        throw new Error('정산이 이미 변경되었거나 삭제되었습니다. 이력을 다시 확인해 주세요.');
+                    }
                     const nextHistoryList = Object.values(liveHistoryMap)
                         .filter(historyEntry => historyEntry && !liveDeletedMap[String(historyEntry.id)] && String(historyEntry.id) !== String(id))
                         .sort(compareHistoryEntriesNewestFirst);
@@ -413,12 +422,13 @@ window.__installAdminDashboard = function (B) {
                             참석인원: entry.memberCount || 0
                         }
                     });
-                    await firebaseDb.ref().update(firebaseUpdates);
+                    await ClubYearLedger.commit(firebaseDb, version, firebaseUpdates);
 
                     const deletedCache = B.cachedDeletedIds || {};
                     deletedCache[String(id)] = true;
                     B.cachedDeletedIds = deletedCache;
                     B.lastHistoryList = nextHistoryList;
+                    AppState.rememberYearUsage(nextHistoryList);
                     if (nextAdminDirectory && Object.keys(nextAdminDirectory).length > 0) AppState.directory = nextAdminDirectory;
                     if (Array.isArray(AppState.clubHistory)) {
                         AppState.clubHistory = AppState.clubHistory.filter(h => h && String(h.id) !== String(id));
@@ -438,7 +448,7 @@ window.__installAdminDashboard = function (B) {
                     if (typeof updateChartsBudgetStats === 'function') updateChartsBudgetStats(nextHistoryList);
                 } catch (err) {
                     console.error('정산 이력 삭제 실패:', err);
-                    alert(t('alert.delete_failed_network'));
+                    alert(err.message || t('alert.delete_failed_network'));
                 } finally {
                     if (triggerButton) triggerButton.disabled = false;
                 }

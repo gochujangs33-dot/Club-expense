@@ -209,7 +209,7 @@ window.__initSettlementActions = function () {
                     } catch (err) {
                         console.error('정산 처리 실패:', err);
                         sendEmailBtn.innerHTML = `<span class='btn-icon'>❌</span> ${t('state.save_failed')}`;
-                        if (excelDownloaded) alert(t('alert.save_error_network'));
+                        if (excelDownloaded) alert('엑셀은 내려받았지만 정산 처리를 마치지 못했습니다. ' + (err.message || t('alert.save_error_network')));
                         else alert('정산 처리 중 오류가 발생했습니다: ' + (err.message || err));
                     } finally {
                         setTimeout(() => {

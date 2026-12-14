@@ -297,6 +297,7 @@ window.__installAuthFirebaseState = function (targetAppState) {
                 this.firebaseDb.ref('clubRegistry').off('value');
                 this.firebaseDb.ref('clubRegistry').on('value', snapshot => {
                     this._baseClubRegistry = snapshot.val() || {};
+                    this._clubSyncActive = true;
                     this.syncActiveClubStateForQueryYear(initialLoad);
                     if (this.hasAdminAccess && this.getActiveQueryYear() === new Date().getFullYear()) {
                         this._autoDeduplicateClubs();
@@ -306,6 +307,7 @@ window.__installAuthFirebaseState = function (targetAppState) {
                     if (wasInitialLoad) resolve();
                 }, err => {
                     console.error("클럽 레지스트리 로딩 실패:", err);
+                    this._clubSyncActive = false;
                     resolve();
                 });
 

@@ -16,6 +16,22 @@
 // ═══════════════════════════════════════════════════════════════════════
 
 window.ClubYearLedger = (function () {
+    // 읽기 전에 버전을 확보하고 같은 루트 update에 다음 버전을 포함한다.
+    async function revision(db) {
+        const version = (await db.ref('settlementRevision').once('value')).val() ?? 0;
+        if (!Number.isSafeInteger(version) || version < 0) throw new Error('정산 버전을 확인할 수 없습니다.');
+        return version;
+    }
+    async function commit(db, version, updates) {
+        try {
+            await db.ref().update({ ...updates, settlementRevision: version + 1 });
+        } catch (error) {
+            if (await revision(db).catch(() => version) !== version) {
+                throw new Error('다른 정산 작업이 먼저 저장되었습니다. 최신 이력과 잔여 예산을 확인한 뒤 다시 시도해 주세요.');
+            }
+            throw error;
+        }
+    }
     function currentYear() {
         return new Date().getFullYear();
     }
@@ -86,6 +102,8 @@ window.ClubYearLedger = (function () {
     // 원격 저장이 성공한 뒤 로컬 캐시에도 같은 차액을 반영한다 (실시간 리스너가 곧 서버값으로 다시 맞춘다)
     function applyLocal(state, deltas) {
         if (!state || !deltas) return;
+        // 온라인에서는 Firebase value 리스너가 이미 반영한 증분을 다시 더하지 않는다.
+        if (state.isLoggedIn && state.firebaseDb && state._clubSyncActive) return;
         const nowY = currentYear();
         const activeY = typeof state.getActiveQueryYear === 'function' ? state.getActiveQueryYear() : nowY;
         const bump = (obj, field, value) => {
@@ -144,6 +162,8 @@ window.ClubYearLedger = (function () {
     }
 
     return {
+        revision,
+        commit,
         isPastYear,
         isPastYearEntry,
         pastYearMessage,

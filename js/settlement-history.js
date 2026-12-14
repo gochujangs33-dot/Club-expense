@@ -404,7 +404,7 @@ window.__installSettlementHistory = function (targetAppState) {
                 : null;
             // 관리자 전체 요약 → 수정 화면 진입 시에는 clubHistory/개인 이력에 없는 항목도 있으므로,
             // 수정 시작 때 보관한 원본을 마지막 조회 기준으로 사용한다.
-            const oldEntry = clubIdx >= 0 ? this.clubHistory[clubIdx] : (personalEntry || editingOriginal);
+            const oldEntry = editingOriginal || (clubIdx >= 0 ? this.clubHistory[clubIdx] : personalEntry);
             if (!oldEntry) throw new Error('수정할 정산 이력을 찾을 수 없습니다.');
             // 지난 연도 이력 수정 및 지난 연도 날짜로 옮기기 금지 (v1.7.160)
             if (ClubYearLedger.isPastYearEntry(oldEntry)) {
@@ -452,13 +452,18 @@ window.__installSettlementHistory = function (targetAppState) {
             try {
                 if (this.firebaseDb) {
                     // 일반 회원·관리자 어느 화면에서 수정하든 전체 공유 이력(globalHistory) 기준으로 공유 명부 누적 횟수를 정확히 재계산한다.
+                    const revision = await ClubYearLedger.revision(this.firebaseDb);
                     const [historySnapshot, deletedSnapshot] = await Promise.all([
                         this.firebaseDb.ref('globalHistory').once('value'),
                         this.firebaseDb.ref('deletedHistoryIds').once('value')
                     ]);
                     const deletedIds = new Set(Object.keys(deletedSnapshot.val() || {}));
-                    if (deletedIds.has(String(id))) {
+                    const live = historySnapshot.child(String(id)).val();
+                    if (!live || deletedIds.has(String(id))) {
                         throw new Error('이미 삭제된 정산 이력은 수정할 수 없습니다.');
+                    }
+                    if (live.editedAt !== oldEntry.editedAt || live.finalSupportAmount !== oldEntry.finalSupportAmount) {
+                        throw new Error('다른 사용자가 수정했습니다. 최신 이력을 열어 다시 확인해 주세요.');
                     }
                     const globalHistory = [];
                     historySnapshot.forEach(child => {
@@ -546,7 +551,8 @@ window.__installSettlementHistory = function (targetAppState) {
                             참석인원: merged.memberCount || 0
                         }
                     });
-                    await this.firebaseDb.ref().update(firebaseUpdates);
+                    await ClubYearLedger.commit(this.firebaseDb, revision, firebaseUpdates);
+                    this.rememberYearUsage(globalHistory);
                 }
 
                 // 원격 저장이 끝난 뒤에만 로컬 캐시를 갱신한다.
@@ -815,7 +821,9 @@ window.__installSettlementHistory = function (targetAppState) {
             }
 
             // ── 관리자 DB 중복 정산 검증 (동일 클럽 + 동일 날짜 차단) ──
-            const duplicate = await this.checkDuplicateSettlement(this.clubId, this.clubName, settlementDate);
+            // 온라인 확정 시에는 아래 명부 집계용 최신 스냅샷에서 검사해 전체 이력 중복 다운로드를 피한다.
+            const duplicate = this.isLoggedIn && this.firebaseDb ? null
+                : await this.checkDuplicateSettlement(this.clubId, this.clubName, settlementDate);
             if (duplicate) {
                 this.showDuplicateSettlementAlert(duplicate);
                 return false;
@@ -891,25 +899,43 @@ window.__installSettlementHistory = function (targetAppState) {
                 // 공유 이력·개인 이력·세션 초기화·클럽 누적액을 한 번에 저장한다.
                 // 쓰기가 실패하면 아래 로컬 초기화 구간에 도달하지 않으므로 입력 내용이 그대로 유지된다.
                 if (this.isLoggedIn && this.firebaseDb) {
-                    try {
-                        const [historySnapshot, deletedSnapshot] = await Promise.all([
-                            this.firebaseDb.ref('globalHistory').once('value'),
-                            this.firebaseDb.ref('deletedHistoryIds').once('value')
-                        ]);
-                        const deletedIds = new Set(Object.keys(deletedSnapshot.val() || {}));
-                        const globalHistoryWithNew = [newHistoryItem];
-                        historySnapshot.forEach(child => {
-                            if (deletedIds.has(String(child.key))) return;
-                            const historyEntry = child.val();
-                            if (!historyEntry || String(historyEntry.id) === String(newHistoryItem.id)) return;
-                            globalHistoryWithNew.push(historyEntry);
-                        });
-                        nextGlobalDirectory = typeof this.prepareGlobalDirectorySync === 'function'
-                            ? await this.prepareGlobalDirectorySync(globalHistoryWithNew, pendingGlobalDirUpdates)
-                            : this.buildDirectoryCountsForHistory(globalHistoryWithNew);
-                    } catch (dirErr) {
-                        console.warn('정산 확정 시 공유 명부 누적 재계산 실패, 개인 명부로 폴백:', dirErr);
+                    const revision = await ClubYearLedger.revision(this.firebaseDb);
+                    const [historySnapshot, deletedSnapshot] = await Promise.all([
+                        this.firebaseDb.ref('globalHistory').once('value'),
+                        this.firebaseDb.ref('deletedHistoryIds').once('value')
+                    ]);
+                    const entries = extractValidGlobalHistory(historySnapshot.val(), deletedSnapshot.val());
+                    const year = newHistoryItem.settlementYear;
+                    const inYear = entries.filter(e => getHistoryEntryYear(e) === year);
+                    const inClub = inYear.filter(e => historyMatchesClub(e, newHistoryItem.clubId, newHistoryItem.clubName));
+                    const existing = entries.find(e => getHistoryEntryYmd(e) === settlementDate &&
+                        (historyMatchesClub(e, newHistoryItem.clubId, newHistoryItem.clubName) ||
+                        String(e.clubName || '').trim().toLowerCase() === newHistoryItem.clubName.trim().toLowerCase()));
+                    if (existing) {
+                        this.showDuplicateSettlementAlert(existing);
+                        return false;
                     }
+                    if (historySnapshot.hasChild(String(newHistoryItem.id)) || deletedSnapshot.hasChild(String(newHistoryItem.id))) {
+                        throw new Error('정산 번호가 겹쳤습니다. 다시 시도해 주세요.');
+                    }
+                    const registry = this.getClubRegistryForYear(year);
+                    const club = registry[newHistoryItem.clubId] || Object.values(registry).find(c => c.name === newHistoryItem.clubName);
+                    if (!club) throw new Error('클럽 정보를 확인할 수 없습니다. 다시 선택해 주세요.');
+                    const support = newHistoryItem.finalSupportAmount;
+                    const totalBudget = this.getClubTotalBudgetForYear(year);
+                    const spent = list => list.reduce((sum,e) => sum + Number(e.finalSupportAmount || 0), 0);
+                    const prior = Object.values(registry).reduce((sum,c) => sum + Number(c.priorUsed || 0), 0);
+                    if (support > 0 && ((club?.budget > 0 && spent(inClub) + Number(club.priorUsed || 0) + support > club.budget)
+                        || (totalBudget > 0 && spent(inYear) + prior + support > totalBudget))) {
+                        throw new Error('최신 정산 기준 잔여 예산을 초과했습니다. 지원금을 확인해 주세요.');
+                    }
+                    if (prizeThisSession > 0 && inClub.reduce((sum,e) => sum + getHistoryPrizeCost(e), 0) + prizeThisSession > (this.rules.prizeLimit || 500000)) {
+                        throw new Error('최신 정산 기준 상품비 한도를 초과했습니다.');
+                    }
+                    const globalHistoryWithNew = [newHistoryItem, ...entries];
+                    nextGlobalDirectory = typeof this.prepareGlobalDirectorySync === 'function'
+                        ? await this.prepareGlobalDirectorySync(globalHistoryWithNew, pendingGlobalDirUpdates)
+                        : this.buildDirectoryCountsForHistory(globalHistoryWithNew);
 
                     const firebaseUpdates = {
                         [`globalHistory/${newHistoryItem.id}`]: newHistoryItem,
@@ -963,7 +989,8 @@ window.__installSettlementHistory = function (targetAppState) {
                             수동자부담수정: this.selfPayManuallyOverridden
                         }
                     });
-                    await this.firebaseDb.ref().update(firebaseUpdates);
+                    await ClubYearLedger.commit(this.firebaseDb, revision, firebaseUpdates);
+                    this.rememberYearUsage([newHistoryItem, ...entries]);
                 }
 
                 // 원격 저장 성공 후에만 로컬 이력과 누적값을 반영한다.
