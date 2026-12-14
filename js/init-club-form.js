@@ -120,11 +120,7 @@ window.__initClubForm = function (ctx) {
             if (typeof ctx.setAdminRulesFormValues === 'function') ctx.setAdminRulesFormValues(AppState.rules);
         });
 
-        if (AppState.firebaseDb) {
-            AppState.loadClubRegistry().then(() => {
-                renderClubOptions();
-            });
-        }
+        // 이메일 인증 후 loginWithPin에서 클럽 목록을 구독한다.
     }
 
     if (registerNewClubBtn) {
@@ -168,7 +164,7 @@ window.__initClubForm = function (ctx) {
         if (typeof ctx.setAdminRulesFormValues === 'function') ctx.setAdminRulesFormValues(AppState.rules);
         AppState.render();
     };
-    AppState.loadGlobalSettings();
+    // 공통 설정은 loadFromFirebase가 회원 연결을 확인한 뒤 구독한다.
 
     // 수정 완료는 우측 하단 정산 완료 버튼(#send-email-btn)이 수정 모드 시 "수정 완료"로 전환되어 일괄 처리함 (v1.7.56)
 

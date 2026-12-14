@@ -139,6 +139,17 @@ Object.assign(AppState, {
         return latest;
     },
 
+    // 공유 이력 수정·삭제 시 작성자의 임시 입력, 영수증, 수신 메일은 읽지 않는다.
+    async loadCreatorSyncData(key) {
+        if (String(key) === '000000') return {};
+        const ref = this.firebaseDb.ref(`settlements/${key}`);
+        const [history, directory] = await Promise.all([
+            ref.child('settlementHistory').once('value'),
+            ref.child('directory').once('value')
+        ]);
+        return { settlementHistory: history.val(), directory: directory.val() };
+    },
+
     buildPersonalHistoryForSync(historyList = this.settlementHistory) {
         const entries = Array.isArray(historyList) ? historyList : Object.values(historyList || {});
         // v1.6.242부터 확정된 새 이력은 globalHistory에만 첨부 원본을 보관한다.

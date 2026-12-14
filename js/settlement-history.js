@@ -474,8 +474,7 @@ window.__installSettlementHistory = function (targetAppState) {
                     // 다른 회원이 공유 이력을 수정해도 원 작성자의 개인 이력과 참석 누적 횟수는
                     // 함께 갱신한다. 현재 로그인 계정의 명부에 타인의 이력을 섞지 않는다.
                     if (creatorPin && String(creatorPin) !== String(this.currentPin)) {
-                        const creatorSnapshot = await this.firebaseDb.ref(`settlements/${creatorPin}`).once('value');
-                        const creatorData = creatorSnapshot.val() || {};
+                        const creatorData = await this.loadCreatorSyncData(creatorPin);
                         const rawHistory = creatorData.settlementHistory;
                         if (rawHistory) {
                             const historyArray = Array.isArray(rawHistory) ? rawHistory : Object.values(rawHistory);

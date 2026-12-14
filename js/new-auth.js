@@ -253,7 +253,7 @@
     // 신규 회원은 PIN 이 없으므로 'E' + 사번(예: E2531)을 회원 번호로 쓴다. PIN(6자리 숫자)과 겹치지 않도록 E 를 붙이고,
     // 화면에는 E 없이 사번만 보인다 (window.formatMemberKey). 구조는 기존 PIN 전환 회원과 같다:
     //   users/{uid}.migratedFrom = 'E2531'  ↔  users/E2531.migratedTo = uid
-    // 순서(규칙이 단계마다 검사): ① employeeIndex/{사번} 점유 → ② users/{uid}.migratedFrom → ③ users/E{사번} 생성
+    // 신규 가입은 인덱스와 계정을 함께 저장한다. 구버전에서 연결이 중단된 계정은 아래에서 복구한다.
     // 가입 도중 끊겼거나 v1.7.189 이전에 가입한 회원은 다음 로그인 때 이 함수가 이어서 마무리한다.
     async function linkEmployeeRecord(user, profile) {
         const empId = String((profile && profile.employeeId) || '').trim();
@@ -261,9 +261,13 @@
         const key = 'E' + empId;
         const name = String((profile && profile.name) || '');
         const idxRef = firebaseDb.ref(`employeeIndex/${empId}`);
+        if (profile.migratedFrom === key) {
+            const linked = (await firebaseDb.ref(`users/${key}/migratedTo`).once('value')).val();
+            if (linked === user.uid) return key;
+        }
         const idx = (await idxRef.once('value')).val();
         if (idx && idx.uid !== user.uid) throw new Error('이 사번은 다른 계정에 이미 등록되어 있습니다. 관리자에게 문의해 주세요.');
-        if (!idx) await idxRef.set({ uid: user.uid, name });
+        if (!idx) await idxRef.set(await verifiedDirectoryClaim(name, empId, user.uid));
         if (profile.migratedFrom !== key) await firebaseDb.ref(`users/${user.uid}/migratedFrom`).set(key);
         const rec = (await firebaseDb.ref(`users/${key}`).once('value')).val();
         if (!rec) {
@@ -445,7 +449,7 @@
     // ── 신규 회원: 이름으로 전사원 명부에서 사번 찾기 (v1.7.183) ──
     const EMPID_RE = /^[A-Za-z0-9-]{1,20}$/;
     // 기준 명부는 DB(settlements/000000/directory)다. 로그인 전에도 '정확한 이름' 한 명의 사번(id·ids)만 읽을 수 있다
-    // (database.rules.json — 목록 조회·누적 횟수 읽기는 불가). v1.7.186: 공개 명부 파일 보조 조회 제거 — 못 찾으면 직접 입력.
+    // (database.rules.json — 목록 조회·누적 횟수 읽기는 불가). v1.7.186: 공개 명부 파일 보조 조회 제거.
     const INVALID_KEY_RE = /[.#$\[\]\/]/;
     async function findEmployeeIds(name) {
         if (!name) return [];
@@ -456,16 +460,22 @@
                     firebaseDb.ref(`${base}/id`).once('value'),
                     firebaseDb.ref(`${base}/ids`).once('value')
                 ]);
-                const ids = [];
-                const idsVal = idsSnap.val();
-                if (Array.isArray(idsVal)) idsVal.forEach(v => { if (v) ids.push(String(v).trim()); });
-                else if (idsVal && typeof idsVal === 'object') Object.values(idsVal).forEach(v => { if (v) ids.push(String(v).trim()); });
-                if (idSnap.val()) ids.push(String(idSnap.val()).trim());
-                const unique = [...new Set(ids.filter(Boolean))];
-                if (unique.length) return unique.map(id => ({ name, id }));
-            } catch (_) { /* 읽기 실패 → 찾지 못함으로 안내 (사번 직접 입력) */ }
+                const matches = new Map();
+                idsSnap.forEach(child => {
+                    const id = String(child.val() ?? '').trim();
+                    if (EMPID_RE.test(id)) matches.set(id, { name, id, slot: child.key });
+                });
+                const id = String(idSnap.val() ?? '').trim();
+                if (EMPID_RE.test(id) && !matches.has(id)) matches.set(id, { name, id });
+                return [...matches.values()];
+            } catch (_) { throw new Error('명부 조회에 실패했습니다. 다시 시도해 주세요.'); }
         }
         return [];
+    }
+    async function verifiedDirectoryClaim(name, id, uid) {
+        const match = (await findEmployeeIds(name)).find(item => item.id === id);
+        if (!match) throw new Error('명부에서 이름과 사번을 다시 확인해 주세요.');
+        return match.slot ? { uid, name, slot: match.slot } : { uid, name };
     }
     function renderEmpIdHint(name, matches) {
         const hint = $('na-new-empid-hint');
@@ -474,7 +484,7 @@
         hint.className = 'nat-empid-hint';
         if (!name) return;
         if (matches.length === 0) {
-            hint.textContent = '전사원 명부에 없는 이름입니다. 사번을 직접 입력해 주세요.';
+            hint.textContent = '명부에 없는 이름입니다. 관리자에게 등록을 요청해 주세요.';
             hint.classList.add('is-warn');
             return;
         }
@@ -493,7 +503,6 @@
             b.textContent = m.id;
             b.addEventListener('click', () => {
                 empInput.value = m.id;
-                empInput.dataset.auto = '1'; // 명부에서 고른 값 → 이름이 바뀌면 다시 비움
                 hint.querySelectorAll('.nat-empid-choice').forEach(x => x.classList.toggle('is-selected', x === b));
             });
             hint.appendChild(b);
@@ -501,22 +510,22 @@
     }
     function initEmpIdLookup() {
         const nameInput = $('na-new-name');
-        let timer = null;
-        const lookup = () => {
+        let timer;
+        nameInput.addEventListener('input', () => {
+            clearTimeout(timer);
+            $('na-new-empid').value = '';
+            renderEmpIdHint('', []);
             const name = nameInput.value.trim();
-            findEmployeeIds(name).then(matches => {
-                if (nameInput.value.trim() !== name) return; // 입력이 바뀌었으면 무시
-                // 이름이 바뀌어 기존 자동 입력 사번이 맞지 않으면 비운다
-                const empInput = $('na-new-empid');
-                if (empInput.dataset.auto === '1' && !matches.some(m => m.id === empInput.value)) { empInput.value = ''; }
-                renderEmpIdHint(name, matches);
-                // 명부에서 채워지거나 고른 사번이면 '자동' 표시 → 이름이 바뀌면 다시 비운다. 직접 입력한 값은 유지.
-                empInput.dataset.auto = (empInput.value && matches.some(m => m.id === empInput.value)) ? '1' : '';
-            });
-        };
-        nameInput.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(lookup, 250); });
-        nameInput.addEventListener('blur', lookup);
-        $('na-new-empid').addEventListener('input', e => { e.target.dataset.auto = ''; });
+            if (!name) return;
+            timer = setTimeout(async () => {
+                try {
+                    const matches = await findEmployeeIds(name);
+                    if (nameInput.value.trim() === name) renderEmpIdHint(name, matches);
+                } catch (error) {
+                    if (nameInput.value.trim() === name) $('na-new-empid-hint').textContent = error.message;
+                }
+            }, 250);
+        });
     }
 
     function initNew() {
@@ -534,7 +543,7 @@
             const empId = $('na-new-empid').value.trim();
             const email = toFullEmail($('na-new-email').value);
             if (!name || !email || !pw.value) { showError(err, '이름, 이메일, 비밀번호를 모두 입력해 주세요.'); return; }
-            if (!empId) { showError(err, '사번을 입력하거나 명부에서 선택해 주세요.'); return; }
+            if (!empId) { showError(err, '명부에서 본인 사번을 선택해 주세요.'); return; }
             if (!EMPID_RE.test(empId)) { showError(err, '사번은 영문·숫자로만 입력해 주세요.'); return; }
             if (!isCompanyEmail(email)) { showError(err, `회사 이메일(${EMAIL_DOMAIN})만 가입할 수 있습니다.`); return; }
             if (!isPasswordValid(pw.value)) { showError(err, '비밀번호 규칙을 모두 만족해 주세요.'); return; }
@@ -578,6 +587,7 @@
     // ── 신규 회원: 메일 인증 확인 후 자동 승인 ───────────────
     let pending = null;
     function initVerify() {
+        $('na-verify-back').addEventListener('click', () => window.location.reload());
         $('na-verify-resend').addEventListener('click', async () => {
             const err = $('na-verify-error');
             try {
@@ -590,6 +600,7 @@
         $('na-verify-confirm').addEventListener('click', async () => {
             const err = $('na-verify-error');
             if (!pending) { showModalView('new'); return; }
+            $('na-verify-confirm').disabled = true;
             try {
                 await pending.user.reload();
                 if (!pending.user.emailVerified) {
@@ -609,15 +620,11 @@
                 }
                 // v1.7.184: 같은 사번으로 이미 가입된 계정이 있으면 새 가입을 막는다.
                 // employeeIndex/{사번} = {uid, name} 은 최초 가입 때 한 번만 기록되고 (규칙 .validate), 다른 계정이 덮어쓸 수 없다.
-                const idxRef = firebaseDb.ref(`employeeIndex/${pending.employeeId}`);
-                const idx = (await idxRef.once('value')).val();
-                if (idx && idx.uid !== pending.user.uid) {
-                    showError(err, '이미 가입된 사번입니다. 같은 사람이 이미 가입되어 있다면 새로 가입하지 말고, 관리자에게 문의해 주세요.');
-                    await firebaseAuth.signOut();
-                    showModalView('login');
-                    return;
-                }
-                if (!idx) await idxRef.set({ uid: pending.user.uid, name: pending.name });
+                const claim = await verifiedDirectoryClaim(pending.name, pending.employeeId, pending.user.uid);
+                const indexPath = `employeeIndex/${pending.employeeId}`;
+                // 다른 회원의 인덱스는 읽을 수 없으며, 이미 등록된 사번은 덮어쓰지 않는다.
+                const idx = (await firebaseDb.ref(indexPath).once('value')).val();
+                if (idx && idx.uid !== pending.user.uid) throw new Error('이미 등록된 사번입니다.');
                 // 인증 완료 → 승인됨 · 일반 회원으로 등록 (규칙: 인증된 회사 메일 + 일반 회원 + 권한 항목 없음)
                 // v1.7.190: 회원 번호 = 'E' + 사번 — 계정 기록에 연결 번호를 함께 넣고, 사번 회원 기록(users/E{사번})을 만든다
                 const registeredAt = Date.now();
@@ -637,7 +644,9 @@
                         // 동의 기록: 버전·문구 지문·서버 시각 (v1.7.191). 가입 화면에서 동의서를 보고 체크해야만 여기까지 온다.
                         consent: await buildConsentRecord()
                     };
-                    await firebaseDb.ref(`users/${pending.user.uid}`).set(profile);
+                    const updates = { [`users/${pending.user.uid}`]: profile };
+                    if (!idx) updates[indexPath] = claim;
+                    await firebaseDb.ref().update(updates);
                     await logConsent({ name: pending.name, employeeId: pending.employeeId, email: pending.email, memberKey, kind: '신규 가입' });
                 }
                 await linkEmployeeRecord(pending.user, profile);
@@ -647,7 +656,11 @@
                 alert('가입이 완료되었습니다. 이제 로그인해서 이용할 수 있습니다.');
                 showModalView('login');
             } catch (e) {
-                showError(err, '가입 처리에 실패했습니다: ' + (e && e.message ? e.message : e));
+                showError(err, /permission_denied/i.test(String(e))
+                    ? '이미 등록된 사번이거나 명부와 일치하지 않습니다. 관리자에게 문의해 주세요.'
+                    : '가입 처리에 실패했습니다: ' + (e?.message || e));
+            } finally {
+                $('na-verify-confirm').disabled = false;
             }
         });
     }

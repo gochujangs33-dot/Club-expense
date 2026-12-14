@@ -10,6 +10,8 @@
 
     <!-- PWA -->
     <link rel="manifest" href="./manifest.json">
+    <link rel="icon" href="./icons/icon-192.png">
+    <link rel="apple-touch-icon" href="./icons/icon-192.png">
     <meta name="theme-color" content="#8b5cf6">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1944,7 +1946,7 @@
                     <input type="text" id="na-new-name" class="nat-input" placeholder="예: 홍길동" autocomplete="off">
                     <!-- v1.7.183: 이름을 입력하면 전사원 명부(DB settlements/000000/directory)에서 사번을 찾아 표시 -->
                     <label class="nat-label" for="na-new-empid">사번</label>
-                    <input type="text" id="na-new-empid" class="nat-input" placeholder="이름을 입력하면 명부에서 찾아 드려요" autocomplete="off" autocapitalize="off" spellcheck="false">
+                    <input type="text" id="na-new-empid" class="nat-input" placeholder="이름을 입력하면 명부에서 찾습니다" autocomplete="off" aria-describedby="na-new-empid-hint" readonly>
                     <div id="na-new-empid-hint" class="nat-empid-hint" aria-live="polite"></div>
                     <label class="nat-label" for="na-new-email">회사 이메일</label>
                     <div class="nat-email"><input type="text" id="na-new-email" class="nat-email-input" autocomplete="off" placeholder="아이디 (예: hong)" autocapitalize="off" spellcheck="false"><span class="nat-email-suffix">@mmm.com</span></div>
@@ -1970,6 +1972,7 @@
                     <div id="na-verify-error" class="nat-error auth-error"></div>
                     <button type="button" id="na-verify-confirm" class="nat-btn-primary">인증 완료 확인</button>
                     <button type="button" id="na-verify-resend" class="nat-btn-secondary">인증 메일 다시 보내기</button>
+                    <div class="nat-center"><button type="button" id="na-verify-back" class="nat-link">로그인으로 돌아가기</button></div>
                 </div>
 
                 <!-- 새 비밀번호 설정 (재설정 메일 링크로 들어온 경우) -->
@@ -2459,12 +2462,10 @@
             // 버전 정보 저장·표시 (SW_UPDATED / SW_VERSION 공용)
             function applyVersionInfo(version) {
                 if (!version) return;
-                const today = new Date().toLocaleDateString('ko-KR', { year: 'numeric', month: '2-digit', day: '2-digit' })
-                    .replace(/\. /g, '.').replace(/\.$/, '');
-                const isNew = localStorage.getItem('app_current_version') !== version;
+                const date = window.APP_CHANGELOG?.find(entry => entry.ver === version)?.date || '';
                 localStorage.setItem('app_current_version', version);
-                if (isNew) localStorage.setItem('app_current_version_date', today);
-                updateVersionDisplay(version, localStorage.getItem('app_current_version_date'));
+                localStorage.setItem('app_current_version_date', date);
+                updateVersionDisplay(version, date);
             }
 
             // 서비스 워커에서 메시지 수신

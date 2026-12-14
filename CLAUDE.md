@@ -54,7 +54,7 @@
    - 배포 폴더는 `tools/build-hosting.js`가 **허용 목록**으로 만든 `hosting-public/`만 올라감 (문서·스크린샷·서명키·명부 파일 업로드 금지).
      앱에 새 파일(JS/CSS/이미지 등)을 추가하면 `index.html`·`sw.js` ASSETS와 함께 이 허용 목록도 확인할 것 (sw.js ASSETS 누락은 빌드가 오류로 막음).
 4. **권한 모델 변경 시 [`PERMISSIONS.md`](PERMISSIONS.md) 갱신**
-   - 관리자 전용 비밀번호(`000000`) 로그인은 폐지됨(v1.7.1). 모든 회원은 본인 PIN으로 로그인 시 사용자 페이지로 먼저 진입하며, 관리자 권한 보유자(`role: 'president'` 회장 이현준 `003645`, `role: 'developer'` 개발자 김종필 `002531`, `role: 'admin'` 추가 관리자)에게만 상단 `[👑 관리자 페이지]` 전환 버튼이 노출됨. (단, 전사원 명부 공유 경로 `settlements/000000/directory`는 유지)
+   - 관리자 전용 비밀번호(`000000`) 로그인은 폐지됨(v1.7.1). 모든 회원은 회사 이메일과 비밀번호로 로그인 시 사용자 페이지로 먼저 진입하며, 관리자 권한 보유자(`role: 'president'` 회장 이현준 `003645`, `role: 'developer'` 개발자 김종필 `002531`, `role: 'admin'` 추가 관리자)에게만 상단 `[👑 관리자 페이지]` 전환 버튼이 노출됨. (단, 전사원 명부 공유 경로 `settlements/000000/directory`는 유지)
 5. **데이터 동기화 기능은 신중하게**
    - 계정(PIN)별 `directory`(전사원 명부 누적 카운트)는 **계정 독립 저장**이며, 계정 간 공유/병합 시도(v1.6.69~73)는
      카운트 초기화 사고를 일으켜 **전면 롤백(v1.6.74)** 됨. 유사한 "공유/병합" 기능은 다시 시도하기 전
@@ -242,7 +242,7 @@
     - `js/new-auth.js`: 로그인 화면 전체 — 이메일·비밀번호 로그인(`Persistence.NONE`, 자동 로그인 없음), 기존 PIN 계정 전환(메일 인증 필수), 신규 가입(사번 중복 차단), 메일 인증, 비밀번호 재설정
     - `js/auth-firebase.js`: 로그인 성공 후 PIN 기록으로 데이터 불러오기(`loadFromFirebase`)·화면 전환·관리자 모드(`setAdminMode`, `syncHeaderAdminButton`)·로그아웃, Firebase 공유 데이터 실시간 연결(`loadClubRegistry`, `loadGlobalSettings`)
     - `js/legacy-cleanup.js`: 계정 전환 기한(`LEGACY_DEADLINE`) 판정 · 기한 지난 미전환 PIN 계정 정리(관리자 버튼)
-    - **회원 번호(v1.7.190)**: 기존 회원 = PIN(6자리), 신규 가입 회원 = `'E' + 사번`(`users/E2531`, `settlements/E2531`) — PIN과 겹치지 않게 `E`를 붙이고 **화면·로그에는 `E` 없이 사번만**(`formatMemberKey`, js/ui-modals.js). 연결은 `new-auth.js linkEmployeeRecord`(① employeeIndex 점유 → ② `users/{uid}.migratedFrom` → ③ `users/E{사번}` 생성, 단계 순서 바꾸지 말 것 — 규칙이 앞 단계 결과를 확인함). 예전에 가입만 해 둔 회원은 다음 로그인 때 `bridgeToPin`이 이어서 연결. "6자리 숫자 = PIN 회원" 판정(`legacy-cleanup.js isPinKey`, 회원 목록 전환 배지 등)은 E 번호를 자동 제외하므로 E 접두어를 없애지 말 것
+    - **회원 번호(v1.7.190)**: 기존 회원 = PIN(6자리), 신규 가입 회원 = `'E' + 사번`(`users/E2531`, `settlements/E2531`) — PIN과 겹치지 않게 `E`를 붙이고 **화면·로그에는 `E` 없이 사번만**(`formatMemberKey`, js/ui-modals.js). 연결은 `new-auth.js linkEmployeeRecord`(① 명부 이름·사번 검증 후 employeeIndex와 계정 기록 동시 저장 → ② 사번 회원 기록 생성, 순서 바꾸지 말 것 — 규칙이 앞 단계 결과를 확인함). 예전에 가입만 해 둔 회원은 다음 로그인 때 `bridgeToPin`이 이어서 연결. "6자리 숫자 = PIN 회원" 판정(`legacy-cleanup.js isPinKey`, 회원 목록 전환 배지 등)은 E 번호를 자동 제외하므로 E 접두어를 없애지 말 것
     - 회원 삭제(v1.7.192~193, `deleteAdminUser`): 이메일 계정과 연결된 회원은 회원 기록·개인 저장 삭제 + 로그인 계정 기록 `status: removed`(+ 사번 회원은 `employeeIndex` 해제)를 한 번에 저장. removed 표시를 빼면 다음 로그인 때 `linkEmployeeRecord`가 회원 기록을 다시 만들어 삭제가 무효가 됨. 재가입은 [신규 가입]으로만 (같은 메일이면 기존 메일 계정에 로그인해 이어서 진행, 규칙은 removed 계정 기록만 덮어쓰기 허용)
     - 가입 회원 관리 [수정]의 PIN 변경은 아직 전환하지 않은 PIN 회원만 (전환 완료 회원은 로그인 연결이 끊김, v1.7.190)
     - **개인정보 동의서(v1.7.191, v2)**: 문구는 `new-auth.js` `CONSENT` 한 곳에서 관리해 전환·가입 두 화면(`[data-consent-box]`)에 똑같이 채운다 — HTML에 문구를 따로 적지 말 것. 동의 기록은 `users/{uid}/consent`(버전·문구 지문·서버 시각, 규칙이 필수 검사) + 작업 로그 "개인정보 수집 동의". 문구를 바꾸면 `CONSENT.version`을 올리고 `node tools/consent-hash.js`로 `개인정보_동의서_{버전}.md` 원문을 남길 것 (예전 동의 증명용, 기존 파일 삭제 금지)
@@ -275,7 +275,7 @@
 - [`CODE_REVIEW.md`](CODE_REVIEW.md) — **매 작업 시작 전 필독**: v1.6.201 검증 결과, 재수정 금지 항목 상세, 승인된 백로그(사용자 명시 요청 시에만 착수)
 - [`ADMIN_DASHBOARD_UX_NOTES.md`](ADMIN_DASHBOARD_UX_NOTES.md) — 관리자 첫 화면 UX 진단과 적용한 개선 기록
 
-현재 버전: **v1.7.195** (`sw.js` `APP_VERSION`)
+현재 버전: **v1.7.199** (`sw.js` `APP_VERSION`)
 
 ---
 

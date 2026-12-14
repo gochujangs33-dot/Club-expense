@@ -15,6 +15,8 @@ const FILES = [
   'app.js',
   'sw.js',
   'manifest.json',
+  'icons/icon-192.png',
+  'icons/icon-512.png',
   'google_apps_script_email.gs', // 설정 화면의 "Apps Script 코드 보기"에서 사용
   'assets/people_gathering_teamwork.jpg',
   'assets/login-bg.jpg', // 로그인 화면 배경 (v1.7.194)
@@ -25,7 +27,6 @@ const DIRS = [
   { dir: 'css', ext: ['.css'] },
   { dir: 'js', ext: ['.js'] },
   { dir: 'lib', ext: ['.js', '.xlsx'] },
-  { dir: 'icons', ext: ['.png'], optional: true },
 ];
 
 fs.rmSync(OUT, { recursive: true, force: true });

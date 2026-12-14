@@ -348,8 +348,7 @@ window.__installAdminDashboard = function (B) {
 
                     // 작성자 개인 이력과 개인 명부 누적값도 함께 맞춘다.
                     if (entry.creatorPin) {
-                        const creatorSnapshot = await firebaseDb.ref(`settlements/${entry.creatorPin}`).once('value');
-                        const creatorData = creatorSnapshot.val() || {};
+                        const creatorData = await AppState.loadCreatorSyncData(entry.creatorPin);
                         const rawHistory = creatorData.settlementHistory;
                         if (rawHistory) {
                             const historyArr = Array.isArray(rawHistory) ? rawHistory : Object.values(rawHistory);

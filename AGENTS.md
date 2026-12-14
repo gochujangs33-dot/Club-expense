@@ -47,9 +47,9 @@
      **커밋 전에 반드시 원인을 찾아 수정**해야 하며, 경고를 무시하고 배포하지 않음.
    - 템플릿 셀 좌표가 바뀌는 경우에도 계산식 자체는 그대로 두고 `setCellValue` 의 ref만 수정.
 3. **웹 전용 배포 — APK 자산 동기화 금지**
-   - `app/src/main/assets/` 디렉터리에 변경 파일을 복사/동기화하지 않음 (과거에는 했었지만 현재는 GitHub Pages 웹앱만 운영).
+   - `app/src/main/assets/` 디렉터리에 변경 파일을 복사/동기화하지 않음 (과거에는 했었지만 현재는 Firebase Hosting 웹앱만 운영).
 4. **권한 모델 변경 시 [`PERMISSIONS.md`](PERMISSIONS.md) 갱신**
-   - 관리자 전용 비밀번호(`000000`) 로그인은 폐지됨(v1.7.1). 모든 회원은 본인 PIN으로 로그인 시 사용자 페이지로 먼저 진입하며, 관리자 권한 보유자(`role: 'president'` 회장 이현준 `003645`, `role: 'developer'` 개발자 김종필 `002531`, `role: 'admin'` 추가 관리자)에게만 상단 `[👑 관리자 페이지]` 전환 버튼이 노출됨. (단, 전사원 명부 공유 경로 `settlements/000000/directory`는 유지)
+   - 관리자 전용 비밀번호(`000000`) 로그인은 폐지됨(v1.7.1). 모든 회원은 회사 이메일과 비밀번호로 로그인 시 사용자 페이지로 먼저 진입하며, 관리자 권한 보유자(`role: 'president'` 회장 이현준 `003645`, `role: 'developer'` 개발자 김종필 `002531`, `role: 'admin'` 추가 관리자)에게만 상단 `[👑 관리자 페이지]` 전환 버튼이 노출됨. (단, 전사원 명부 공유 경로 `settlements/000000/directory`는 유지)
 5. **데이터 동기화 기능은 신중하게**
    - 계정(PIN)별 `directory`(전사원 명부 누적 카운트)는 **계정 독립 저장**이며, 계정 간 공유/병합 시도(v1.6.69~73)는
      카운트 초기화 사고를 일으켜 **전면 롤백(v1.6.74)** 됨. 유사한 "공유/병합" 기능은 다시 시도하기 전
@@ -84,8 +84,7 @@
    | 관리자 이력 정렬 / 연간 예산 차트 | 이력은 `settlementDate` 최신순(`id`는 동률 보조), 연간 예산 사용액은 `priorUsed + 올해 finalSupportAmount`만 사용 | v1.6.241 | 늦게 등록한 과거 정산이 위로 노출 / 전년도 지출이 현재 연간 예산에 중복 합산 |
    | 개인 이력 동기화 (`_bindPersonalHistoryListener` / `save`) | `settlements/{PIN}/settlementHistory`는 로그인 중 실시간 리스너로 갱신하고, `save()`는 `.update()`로 세션 필드만 쓰며 `settlementHistory`를 포함하지 않는다. `.set()` 복귀·이력 포함 금지 | v1.7.108 | 다른 회원·관리자가 수정·삭제한 이력이 작성자의 다음 저장/정산 확정 때 되살아남 |
    | 공유 명부 저장 (`settlements/000000/directory`) | 정산 확정·이력 수정·삭제 시 사원별 `count`/`counts` 패치로만 저장. 패치가 비었을 때 명부 전체를 계산 결과로 덮어쓰는 폴백 금지 | v1.7.109 | 명부를 못 읽은 순간 빈 명부로 덮어써 전 직원이 사라짐 |
-   | `bulkImportDirectory` (js/directory.js) | 기본 명부 파일 → 공유 명부는 **추가 전용**. 공유 명부 수신(`_directorySharedLoaded`) 후에만 쓰고, `directoryImportedIds`에 기록된 사번은 다시 추가하지 않으며, 삭제·이름 변경은 하지 않음 | v1.7.109 | 관리자가 삭제한 퇴사자가 매 로그인마다 되살아나거나 직접 등록한 직원이 지워짐 |
-   | 로그인 상태 배지 (`statusBadge`) | 사용자 이름이 들어가는 배지는 `textContent`로만 쓰고 PIN은 뒤 2자리만 표시. `innerHTML` 복귀 금지 | v1.7.110 | 이름에 넣은 스크립트가 실행됨 / PIN 화면 노출 |
+   | 로그인 상태 배지 (`statusBadge`) | 사용자 이름이 들어가는 배지는 `textContent`로만 쓰고 PIN은 표시하지 않음. `innerHTML` 복귀 금지 | v1.7.110 | 이름에 넣은 스크립트가 실행됨 / PIN 화면 노출 |
    | 명부 사본 미저장 (`save`, js/directory.js) | 전사원 명부는 `settlements/000000/directory`만 기준 — `localStorage club_expense_directory`·`save()`의 `directory` 필드·개인 경로 미러 쓰기 재추가 금지 (작성자 `directory` 원자 저장 행은 별도 유지) | v1.7.110 | 공용 PC에 직원 명단 잔류, 저장마다 명부 전체 업로드 |
    | 저장 실패 처리 (`reportSaveFailure`, js/ui-modals.js) | Firebase·localStorage 쓰기 실패를 `.catch(() => {})`로 버리지 말고 `window.reportSaveFailure?.(...)`로 기록 (사용자 데이터는 안내, 내부 정리는 `notify:false`) | v1.7.110 | 저장 실패를 사용자가 모름 |
    | 관리자 이력 실시간 동기화 (`ensureGlobalHistorySync`) | `renderAdminDashboard` 2단계 직전 `globalHistory`·`deletedHistoryIds` 실시간 연결 유지(특정 콜백만 `off`), 로그아웃 시 `__releaseGlobalHistorySync`. 기존 `.once().then()` 처리 흐름은 그대로. 차트 탭이 열려 있을 때 `.then()`의 최종 `renderAllCharts`(진입 애니메이션)는 `requestAnimationFrame`으로 미뤄 탭 진입 rAF 렌더 **뒤에** 실행 | v1.7.110~111 | 탭 전환마다 전체 이력 재다운로드 / 캐시 즉시 응답으로 진입 애니메이션이 덮어써져 사라짐 |
@@ -99,7 +98,7 @@
    - **커밋·푸시 전 필수 검증 게이트 (예외 없음)**:
      1. `node --check app.js` 및 `node --check sw.js` 단독 실행 시 종료 코드 `0` 확인.
      2. Playwright 실제 브라우저 검수에서 **`pageerror === 0`**, **`console.error === 0`** 확인.
-     3. 로그인 화면에서 **PIN 키패드 버튼(`.pin-key`) 마우스 클릭**과 **키보드 숫자 입력**이 모두 정상 작동하여 로그인까지 완료되는지 매 배포 전 반드시 직접 확인. 하나라도 실패하면 절대 커밋·푸시 금지.
+     3. Playwright로 회사 이메일·비밀번호를 마우스와 키보드로 입력하고 테스트 계정의 로그인 완료까지 확인한다. 신규 가입·기존 PIN 전환 버튼도 확인한다. PIN은 이전 정보 조회 및 계정 전환 전용이다. 실패 시 커밋·푸시 금지.
 
 ---
 
@@ -115,9 +114,10 @@
      버전 동안 안 올라간 사고가 있었음, v1.6.224에서 재동기화)
 4. `js/changelog-data.js`의 `window.APP_CHANGELOG` 배열 맨 위에 새 버전 항목 1줄 추가 (v1.7.112부터 app.js에서 분리 — 업데이트 내역 모달 데이터)
 5. git add -A && git commit -q -m "..." && git push -q
+6. Firebase Hosting(3m-club-expense) 배포. DB 규칙은 tools/build-database-rules.js에서 생성하고 에뮬레이터 검증 후 앱 다음에 게시.
 ```
 
-- `sw.js`는 네트워크 우선 캐시 전략 + 업데이트 배너 트리거용 — 변경 시 버전 bump 누락하면 사용자에게 변경사항이 반영 안 됨.
+- `sw.js`는 네트워크 우선 캐시 전략 + 버전 동기화용 — 변경 시 버전 bump 누락하면 사용자에게 변경사항이 반영 안 됨.
 - `app.js`의 `APP_VERSION`/`APP_VERSION_DATE`는 로그인 화면 버전 라벨이 서버 재확인 전 "즉시" 표시하는
   값이고, 업데이트 내역 모달 데이터는 `js/changelog-data.js` — `sw.js`만 올리고 이걸 빠뜨리면 인앱 "업데이트 내역"에
   새 버전이 누락된다.
@@ -162,7 +162,7 @@
 
 | 구분 | 비용 항목 CRUD | 정산 확정/이력 조회 | 이력 삭제 | 전사원 명부 등록 | 명부 삭제 | 명부 카운트 수정 | 정산 구간/비율 설정 | 클럽/회원 권한 관리 |
 |---|---|---|---|---|---|---|---|---|
-| 일반 회원 (`member`) | O | O (선택 클럽 공유) | O (로그 자동 기록) | O (등록만) | X | X | X | X |
+| 일반 회원 (`member`) | O | O (선택 클럽 공유) | O (로그 자동 기록) | O (등록·수정) | O | X | X | X |
 | 회장(`president`, 003645) / 개발자(`developer`, 002531) / 추가 관리자(`admin`) | O | O (전체) | O | O | O | **O (전용)** | O | O (상단 `👑 관리자 페이지` 버튼 전환) |
 
 - 모든 사용자는 로그인 시 **사용자 페이지**로 먼저 접속되며, 관리자 권한 보유자에게만 상단 **`[👑 관리자 페이지]`** ↔ **`[👤 사용자 페이지]`** 전환 버튼이 표시됨 (v1.7.1).
@@ -199,8 +199,8 @@
 - **일반 사용자 정산 이력(v1.6.265)**: 클럽별 사용 요약·총 상품비·행사별 비용 표를 바로 표시한다. 로그인한 회원은 선택한 클럽의 행사 날짜를 눌러 작성자와 관계없이 수정할 수 있으며, 원 작성자의 개인 이력·참석 누적도 함께 동기화한다. 참석 인원은 이름·사번 명단 확인·복사, `엑셀` 버튼은 본인 이력 재다운로드를 제공한다.
 - **정산 결과 화면**: "클럽 잔여 예산" 표시 (연간 예산 - 사용액, 음수면 경고색)
 - **정산 이력** (일반 회원): 선택한 클럽의 공유 이력을 조회·수정·삭제 가능 (삭제 시 감사 로그 자동 기록)
-- **관리자 시작 안내(v1.6.247)**: 대시보드 상단의 3개 바로가기(클럽·예산 / 정산 기준 / 현황)를 유지. 클럽·예산과 정산 기준은 클릭 시 해당 카드를 열고, 다시 누르면 접는다. 클럽 상태를 함께 표시.
-- **PWA 업데이트 배너**: `reg.waiting` 직접 확인 후 500ms 내 강제 reload
+- **인증**: js/new-auth.js에서 회사 메일 인증 후 명부 이름·사번과 일치하는 일반 회원을 등록한다. 공유 데이터는 연결 후 구독한다.
+- **PWA**: 새 서비스워커 교체 시 재로딩하며 최초 방문에는 자동 재로딩하지 않는다.
 - **전 화면 모바일 레이아웃(v1.6.264)**: 헤더·탭·입력 폼·클럽 관리·모달·차트까지 모바일 폭에서 가로 넘침이 생기지 않도록 공통 반응형 규칙을 적용한다. 정산 요약 표는 인라인 화면과 팝업 모두 항목명이 보이는 세로 정보 카드로 표시하며, 날짜 수정·참석자 명단·엑셀 다시 받기 동작은 유지한다.
 - **관리자 이력 렌더링(v1.6.268)**: 클럽별 사용 요약이 유일한 현재 렌더링 경로이며, 구형 월별 카드 렌더러를 다시 추가하거나 이중 렌더링하지 않는다.
 
@@ -218,21 +218,21 @@
   - `js/admin-dashboard.js`: `renderAdminDashboard`·사용 요약·연도 전환(`selectQueryYear`)·이력 조회(`renderAdminHistory`)·`window.__ChartBridge` (`window.__installAdminDashboard`)
   - `js/admin-users-audit.js`: 감사 로그 조회·필터링, 가입 회원 권한/정보 수정·삭제, 요청사항 렌더링 (`window.__installAdminUsersAudit`)
   - `js/ui-modals.js`: 공통 모달(`showConfirmModal`, `showAlertModal`, `showEditModal`, `showPrizeModal`), 규정 안내 모달, 전역 툴팁, 이미지 압축 유틸리티
-  - `js/auth-firebase.js`: PIN 로그인·권한 전환(`setAdminMode`, `syncHeaderAdminButton`), 오프라인 전환, Firebase 부트스트랩(`loadFromFirebase`, `loadClubRegistry`, `loadGlobalSettings`)
+  - `js/auth-firebase.js`: 이메일 인증 후 회원 연결·권한 전환(`setAdminMode`, `syncHeaderAdminButton`), 오프라인 전환, Firebase 부트스트랩(`loadFromFirebase`, `loadClubRegistry`, `loadGlobalSettings`)
   - `js/rules-manager.js`: 연도별 정산 구간·비율·한도 설정(`getRulesForYear`, `saveGlobalRules`, `updateRules`, `resetRules`, 직전 연도 자동 승계)
   - `js/state-*.js` (v1.7.115): `app.js`의 `AppState` 메서드를 성격별로 분리해 `Object.assign(AppState, {...})`로 붙인다 — 메서드 본문은 그대로.
     `state-audit`(권한·감사 로그) / `state-storage`(load·save·첨부 용량) / `state-clubs`(클럽·예산·`getClubUsedBudget`·`loadClubHistory`) /
     `state-entry`(비용 항목·참석자·`addAttendee`·`clearClubData`) / `state-render`(`render`·`updateClubBudgetProgress`·`escapeHtml`).
     상태값(속성)은 `app.js`의 `AppState` 정의에 남는다. **반드시 `app.js` 바로 뒤, `js/directory.js` 앞에 로드** — 명부 모듈이 덮어쓰는 순서 유지.
   - `js/changelog-data.js`: 업데이트 내역 모달 데이터(`window.APP_CHANGELOG`) — `app.js`보다 먼저 로드 (v1.7.112)
-  - `js/init-core.js` / `js/init-settings.js` (v1.7.119): `app.js` DOMContentLoaded 시작 블록 중 초기화·PIN 키패드 위임(`window.__initCore(getPinKeyHandler)`)과 설정 패널·Google 웹훅(`window.__initSettings()`)을 분리. 실행 순서·본문 동일, `index.html` `app.js` 바로 앞에 로드
+  - `js/init-core.js` / `js/init-settings.js` (v1.7.119): `app.js` DOMContentLoaded 시작 블록 중 초기화과 설정 패널·Google 웹훅(`window.__initSettings()`)을 분리. 실행 순서·본문 동일, `index.html` `app.js` 바로 앞에 로드
   - `js/init-settlement-actions.js` (v1.7.121): `app.js` DOMContentLoaded 중 정산 확정·엑셀·이메일 보고서 액션 구역 분리 (`window.__initSettlementActions()`). 공유 변수 0개 구역, 본문 동일, `index.html` 에서 init-settings 다음에 로드
   - `js/init-attendees.js` (v1.7.126): `app.js` DOMContentLoaded 중 참석자 입력·자동완성·전사원 명부 검색·종전 참석자 불러오기 구역 분리 (`window.__initAttendees()`). 바깥 공유 변수 없음, `index.html` 에서 init-settlement-actions 다음에 로드
   - `js/init-expense-form.js` (v1.7.128): `app.js` DOMContentLoaded 중 비용 항목 입력 폼(추가·수정·카드 분담·영수증·자동 계산) 구역 분리 (`window.__initExpenseForm({ syncPrizeTotalFromItems })`). 바깥 함수는 인자로 전달, `index.html` 에서 init-attendees 다음에 로드
   - `js/init-club-extras.js` (v1.7.132): `app.js` DOMContentLoaded 중 입력 폼 부가 기능(비고 드롭다운, 금액 콤마, 설정 패널 초기값, datalist) 분리 (`window.__initClubExtras()`, `setSettingsFormValues` 반환). 바깥 공유 변수 없음, `index.html` 에서 init-expense-form 다음에 로드
   - `js/init-club-form.js` (v1.7.133): `app.js` DOMContentLoaded 중 클럽 선택 드롭다운·새 클럽 등록·클럽 레지스트리 콜백·입력 폼 초기값 분리 (`window.__initClubForm(ctx)`). 바깥 변수(`lastHistoryList`, `setSettingsFormValues`, `setAdminRulesFormValues`)는 getter 로 전달, `index.html` 에서 init-club-extras 다음에 로드
   - `js/init-photo-feedback.js` (v1.7.142): `app.js` DOMContentLoaded 중 행사 사진·영수증 업로드, 요청사항 모달·알림 팝업, 관리자 카드 접기 구역 분리 (`window.__initPhotoFeedback(ctx)`). 바깥 함수는 getter 로 전달, `seenFeedbackKeys`·`feedbackPopupQueue`·`showNextFeedbackPopup` 은 반환. `index.html` 에서 init-club-form 다음에 로드
-  - `js/init-admin-rest.js` (v1.7.143): `app.js` DOMContentLoaded 의 마지막 구역(로그인 화면 바인딩·관리자 이력 보기·클럽 관리/대시보드 연결·예산 추가 팝업 등) 분리 (`window.__initAdminRest(ctx)`). 관리자 이력 상태 변수(`lastHistoryList` 등)는 app.js 에 남기고 getter/setter 로 전달. 반환: `handlePinKeyPress`, `renderAdminDashboard`, `renderClubFilters`, `syncHeaderAdminButton`. `index.html` 에서 init-photo-feedback 다음에 로드
+  - `js/init-admin-rest.js` (v1.7.143): `app.js` DOMContentLoaded 의 마지막 구역(로그인 화면 바인딩·관리자 이력 보기·클럽 관리/대시보드 연결·예산 추가 팝업 등) 분리 (`window.__initAdminRest(ctx)`). 관리자 이력 상태 변수(`lastHistoryList` 등)는 app.js 에 남기고 getter/setter 로 전달. 반환: `renderAdminDashboard`, `renderClubFilters`, `syncHeaderAdminButton`. `index.html` 에서 init-photo-feedback 다음에 로드
   - `js/selfpay-splitter.js`: 자부담 정산기(인원별 분담·대납·룰렛) 전용 모듈 (v1.7.88~)
   - **화면 스타일(v1.7.116)**: 예전 `style.css`를 `css/01-…` ~ `css/09-…` 9개 파일로 순서 그대로 분할 — 순서대로 이어 붙이면 예전 파일과 동일.
     CSS는 뒤에 오는 규칙이 이기므로 **`index.html`의 01→09 로드 순서를 절대 바꾸지 말 것**. 새 규칙은 해당 화면 파일 끝에 추가.
@@ -248,7 +248,7 @@
 - [`CODE_REVIEW.md`](CODE_REVIEW.md) — **매 작업 시작 전 필독**: v1.6.201 검증 결과, 재수정 금지 항목 상세, 승인된 백로그(사용자 명시 요청 시에만 착수)
 - [`ADMIN_DASHBOARD_UX_NOTES.md`](ADMIN_DASHBOARD_UX_NOTES.md) — 관리자 첫 화면 UX 진단과 적용한 개선 기록
 
-현재 버전: **v1.7.149** (`sw.js` `APP_VERSION`)
+현재 버전: **v1.7.199** (`sw.js` `APP_VERSION`)
 
 ---
 
