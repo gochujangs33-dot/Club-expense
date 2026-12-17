@@ -4,7 +4,8 @@
 const fs = require('fs');
 const release = require('../js/region-release');
 const publicRegions = Object.keys(release.areas);
-if (!publicRegions.includes('dongtan') || publicRegions.some(k=>!['dongtan','naju','yeouido'].includes(k))) throw Error('지역 설정 오류');
+const reviewRegions = Object.keys({...release.developerAreas, ...release.areas});
+if (!publicRegions.includes('dongtan') || reviewRegions.some(k=>!['dongtan','naju','yeouido'].includes(k))) throw Error('지역 설정 오류');
 
 // 인증된 회사 계정 (메일 인증 또는 기존 전환 계정)
 const V = `(auth != null && auth.token.email != null && auth.token.email.endsWith('@mmm.com') && (auth.token.email_verified == true || root.child('users/' + auth.uid + '/legacyVerified').val() == true))`;
@@ -52,8 +53,10 @@ const clubNode = () => ({
 const open = release.national ? "root.child('nationalControl/enabled').val() == true" : "false";
 const national = `(${M} && ${open} && auth.uid == root.child('nationalControl/uid').val())`;
 const dev = `(${M} && (${R} == 'developer' || (${P} == '002531' && !root.child('users/002531/roleUpdatedAt').exists())))`;
+const nationalViewer = `(${national} || ${dev})`;
 const D = "'dongtan'";
-const areaOK = r => '('+publicRegions.map(id=>r+" == '"+id+"'").join(' || ')+')';
+const areaOK = (r, regions=publicRegions) => '('+regions.map(id=>r+" == '"+id+"'").join(' || ')+')';
+const reviewArea = `(${areaOK('$region', reviewRegions)} && ${dev})`;
 const belongs = (uid, r) => {
   const field = `root.child('users').child(${uid}).child('homeRegion')`;
   return `(${field}.val() == ${r} || (!${field}.exists() && ${r} == 'dongtan'))`;
@@ -74,7 +77,7 @@ const keyValid = key => {
   return `(root.child('users').child(${key}).child('migratedTo').isString() && root.child('users').child(${key}).child('migratedTo').val() == ${uid} && root.child('users').child(${uid}).child('migratedFrom').val() == ${key} && root.child('users').child(${uid}).child('status').val() == 'approved' && ${belongs(uid,'$region')})`;
 };
 const regionOffice={
-  '.read': `${M} && ${areaOK('$region')}`,
+  '.read': `(${M} && ${areaOK('$region')}) || ${reviewArea}`,
   chair:{
     '.write': `${areaOK('$region')} && (${chair('$region')} || (!data.exists() && $region!='dongtan' && ${dev})) && newData.isString() && ${keyValid('newData.val()')}`,
     '.validate':"newData.isString()"
@@ -108,8 +111,8 @@ function section(r) {
       '.validate': 'newData.isNumber() && ((!data.exists() && newData.val() == 1) || newData.val() == data.val() + 1)'
     },
     deletedHistoryIds:{'.read':M,$id:{'.write':`${M} && newData.val()==true`}},
-    auditLogs:{'.read':manage,'.write':dev,$id:{'.write':`${V} && !data.exists() && newData.exists()`}},
-    requests:{'.read':manage,$id:{'.write':`${manage} || (${M} && !data.exists() && newData.exists())`}}
+    auditLogs:{'.read':`${manage} || ${dev}`,'.write':dev,$id:{'.write':`${V} && !data.exists() && newData.exists()`}},
+    requests:{'.read':`${manage} || ${dev}`,$id:{'.write':`${manage} || (${M} && !data.exists() && newData.exists())`}}
   };
 }
 function sessions(dongtan) {
@@ -134,27 +137,27 @@ const rules = {
     '.read':false,'.write':false,
     nationalControl:{
       enabled:{'.read':M,'.write':false},
-      uid:{'.read':national,'.write':`${national} && newData.isString() && root.child('users').child(newData.val()).child('status').val() == 'approved'`}
+      uid:{'.read':nationalViewer,'.write':`${national} && newData.isString() && root.child('users').child(newData.val()).child('status').val() == 'approved'`}
     },
-    national:{'.read':national,'.write':national,
+    national:{'.read':nationalViewer,'.write':national,
       years:{$year:{revision:{'.validate':'newData.isNumber() && newData.val() == (data.exists() ? data.val()+1 : 1)'},
         total:{'.validate':'newData.isNumber() && newData.val() >= 0'}}}
     },
     regionOffices:{$region:regionOffice},
     regionMembers:{$region:{
-      '.read':`${areaOK('$region')} && (${admin('$region')} || ${national} || ${dev})`,
+      '.read':`(${areaOK('$region')} && (${admin('$region')} || ${national})) || ${reviewArea}`,
       $key:{
         '.read':`${M} && ${areaOK('$region')} && $key == ${P}`,
-        '.write':`(${M} && $key == ${P} && ${areaOK('$region')} && ${belongs('auth.uid','$region')} && newData.exists()) || (${dev} && !newData.exists())`,
+        '.write':`${areaOK('$region')} && ((${M} && $key == ${P} && ${belongs('auth.uid','$region')} && newData.exists()) || (${dev} && !newData.exists()))`,
         '.validate':`newData.child('uid').val() == auth.uid && newData.child('name').val() == root.child('users').child(${P}).child('name').val() && (newData.child('employeeId').val()=='' || newData.child('employeeId').val()==root.child('users').child(auth.uid).child('employeeId').val() || newData.child('employeeId').val()==root.child('users').child(${P}).child('employeeId').val()) && (newData.child('legacyRole').val() == 'member' || newData.child('legacyRole').val() == ${R})`
       }
     }},
     budgetRequests:{$region:{
-      '.read':`${national} || ${chair('$region')}`,
+      '.read':`${national} || ${chair('$region')} || ${reviewArea}`,
       $id:{result:{'.validate':'!data.exists() && newData.child(\'amount\').isNumber()'},'.write':`${national} || (${open} && ${chair('$region')} && !data.exists() && newData.child('by').val()==${P} && newData.child('amount').isNumber() && newData.child('amount').val()>0)`}
     }},
     yearlyArchives:{$region:{
-      '.read':`${areaOK('$region')} && (${admin('$region')} || ${national} || ${dev})`,
+      '.read':`(${areaOK('$region')} && (${admin('$region')} || ${national})) || ${reviewArea}`,
       $year:{$version:{'.write':`${areaOK('$region')} && (${chair('$region')} || ${dev}) && !data.exists() && newData.exists()`}}
     }},
     ...section(D),settlements:sessions(true),
@@ -194,7 +197,13 @@ const rules = {
 };
 
 rules.rules.archiveIndex=rules.rules.yearlyArchives;
-if (publicRegions.length===1)delete rules.rules.regionalData;
+// 미공개 지역은 운영 자료만 조회한다. 개인 초안과 쓰기 규칙을 포함하는 section()은 사용하지 않는다.
+for (const id of reviewRegions.filter(id=>!publicRegions.includes(id))) {
+  const keys=['clubRegistry','yearlyClubRegistry','clubTotalBudget','yearlyClubTotalBudget',
+    'globalHistory','deletedHistoryIds','settlementRevision','auditLogs','requests','attendance'];
+  rules.rules.regionalData[id]=Object.fromEntries(keys.map(key=>[key,{'.read':dev}]));
+}
+if (!Object.keys(rules.rules.regionalData).length)delete rules.rules.regionalData;
 const out = process.argv[2];
 fs.writeFileSync(out, JSON.stringify(rules, null, 2) + '\n');
 console.log('written', out);

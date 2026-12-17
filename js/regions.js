@@ -1,9 +1,10 @@
 // 같은 RTDB 연결에서 각 지역의 이력, 정산 중 상태, 예산과 리스너를 분리한다.
 // 동탄은 기존 키를 계속 사용한다. 전사원 명부와 계정, 공통 규정은 전사 공용이다.
 window.ClubRegions = (() => {
-    const names = Object.freeze(ClubRelease.areas);
-    const valid = id => Object.hasOwn(names, id);
-    const ids = Object.keys(names);
+    const names = Object.freeze({...ClubRelease.developerAreas, ...ClubRelease.areas});
+    const valid = id => Object.hasOwn(ClubRelease.areas, id);
+    const ids = Object.freeze(Object.keys(ClubRelease.areas));
+    const reviewIds = Object.freeze([...ids, ...Object.keys(names).filter(id=>!valid(id))]);
     const rootKeys = new Set(['globalHistory', 'deletedHistoryIds', 'clubRegistry', 'yearlyClubRegistry',
         'clubTotalBudget', 'yearlyClubTotalBudget', 'settlementRevision', 'auditLogs', 'requests', 'settlements', 'budgetRequests']);
     const byId = id => document.getElementById(id);
@@ -14,7 +15,7 @@ window.ClubRegions = (() => {
         try { host = window.parent.ClubRegions?.context(window); } catch (_) { /* 다른 출처는 인증을 공유하지 않음 */ }
     }
     const path = (area, key) => {
-        if (!valid(area)) throw Error('지역 정보가 올바르지 않습니다.');
+        if (!valid(area) && !(developer() && reviewIds.includes(area))) throw Error('지역 정보가 올바르지 않습니다.');
         if (area === 'dongtan' || !rootKeys.has(key.split('/')[0]) || key.startsWith('settlements/000000/')) return key;
         return 'regionalData/' + area + '/' + key;
     };
@@ -137,6 +138,9 @@ window.ClubRegions = (() => {
     }
     const chair = () => AppState.userRole === 'president';
     const developer = () => AppState.userRole === 'developer';
+    // 조회 범위는 가입·정산 지역과 분리한다. 실제 총회장 여부는 쓰기 권한에만 사용한다.
+    const consoleMode = () => !host && AppState.isLoggedIn && member
+        ? (national && enabled ? 'national' : developer() ? 'review' : '') : '';
     const canBudget = () => chair() || (developer() && !enabled && active === 'dongtan');
     const canSetTotal = () => !enabled && (chair() || developer());
     const canSetRules = () => !enabled && active === 'dongtan' && (chair() || developer());
@@ -338,6 +342,15 @@ window.ClubRegions = (() => {
         showAlertModal('추가 예산 요청을 등록했습니다.');
     }
     function decorate(){
+        const mode=consoleMode(), nationalBtn=byId('national-open'), frame=byId('national-console');
+        if(nationalBtn){
+            nationalBtn.hidden=!mode;
+            nationalBtn.textContent=mode==='review'?'총회장 · 전체 지역 조회':'총회장 페이지';
+        }
+        if(frame && frame.dataset.mode!==mode){
+            document.querySelectorAll('.region-dialog[data-console]').forEach(panel=>panel.close());
+            frame.remove();
+        }
         if(!member||!AppState.isLoggedIn)return;
         const root=document.documentElement,admin=AppState.isAdminMode;
         const title=document.querySelector('.logo-area h1');
@@ -364,9 +377,6 @@ window.ClubRegions = (() => {
         byId('club-list-container').querySelectorAll('.btn-add-club-budget,.btn-move-club-budget,.btn-edit-club,.btn-delete-club').forEach(b=>b.disabled=!canBudget());
         const archiveLink=byId('regional-office');
         if(!AppState.hasAdminAccess){archiveLink.replaceChildren();archiveLink.hidden=true}
-        const nationalBtn=byId('national-open');
-        if(nationalBtn)nationalBtn.hidden=!(national&&enabled);
-        if(!(national&&enabled)) byId('national-console')?.remove();
     }
     function enforce(){
         const selection=byId('na-new-region');
@@ -396,16 +406,17 @@ window.ClubRegions = (() => {
         new MutationObserver(()=>{
             for(const el of list.querySelectorAll(selector+','+financial))el.disabled=!allowed(el);
         }).observe(list,{childList:true});
-        if(!ClubRelease.national)return;
         const btn=button('총회장 페이지',async()=>{
-            if(!national||!enabled)return;
+            const mode=consoleMode();
+            if(!mode||byId('national-console'))return;
             const frame=document.createElement('iframe');
             frame.id='national-console';frame.title='전사 클럽 관리';
+            frame.dataset.mode=mode;
             frame.src='./national/index.html';
             document.body.append(frame);
         });
         btn.id='national-open';btn.hidden=true;
-        byId('login-status-wrapper').append(btn);
+        byId('header-admin-mode-btn').after(btn);
     }
     document.addEventListener('DOMContentLoaded',enforce);
     function canAllocate(id,amount){
@@ -422,6 +433,7 @@ window.ClubRegions = (() => {
     return {names,ids,valid,path,ref,host,context,bind,ready,role,refreshRole,adminMembers,decorate,regionStorage,canAllocate,defaults:()=>({...DefaultRules}),
         addOtherClubs,canBudget,canSetTotal,canSetRules,chair,developer,
         get active(){return active},get home(){return home},get raw(){return db},
+        get consoleMode(){return consoleMode()},get viewIds(){return consoleMode()==='review'?reviewIds:ids},
         get isNational(){return national&&enabled},get enabled(){return enabled}
     };
 })();

@@ -30,5 +30,25 @@ th{font-size:13px;background:#f6f8fc}
 td:first-child,th:first-child{text-align:left}
 td button{padding:5px 10px;margin:0 2px}
 small{color:#51637c}
+header small{display:inline-block;margin-left:12px;font-size:14px;font-weight:600;color:#4338b2}
+section p{overflow-wrap:anywhere}
+button:focus-visible,select:focus-visible{outline:3px solid #594edf;outline-offset:2px}
+.region-choices{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.region-choices h2,.region-choices .tools{margin:0}
 @media(max-width:830px){.graphs{grid-template-columns:1fr}.metrics{grid-template-columns:1fr 1fr}
 section{padding:15px}nav button{padding:10px 7px}h1{font-size:19px}.tools{gap:6px}td,th{padding:9px}}
+@media(max-width:760px){
+  header small{display:block;margin-left:0}
+  nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:0 0 12px}
+  nav button{padding:10px 2px}
+  .stack,.stack tbody,.stack tr{display:block;white-space:normal}
+  .stack:not(.sortable) thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  .stack.sortable thead,.stack.sortable thead tr{display:flex;flex-wrap:wrap}
+  .stack.sortable th{padding:2px;border:none;background:transparent}
+  .stack.sortable th button{padding:5px 8px;font-size:13px}
+  .stack tbody tr{padding:6px 0}
+  .stack tbody tr+tr{border-top:1px solid #dce2ed}
+  .stack td{display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:right;padding:4px 0;border:0;overflow-wrap:anywhere}
+  .stack td::before{content:attr(data-label);color:#51637c;font-size:13px;flex:none}
+  .stack td:first-child{font-weight:700}
+}

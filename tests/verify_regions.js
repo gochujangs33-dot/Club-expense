@@ -5,7 +5,7 @@ async function main(){
  const {chair,member,admin,naju,other,dev}=await seed();
  const local=await call('owner','clubRegistry');
  for(const p of [chair,member,admin,naju,other,dev]){
-   await call(p.token,'national',null,401);
+   await call(p.token,'national',null,p===dev?200:401);
    await call(p.token,'',{'national/marker':'변경'},401);
    await call(p.token,'nationalControl',{enabled:true},401);
    await call(p.token,'nationalControl',{uid:p.uid},401);
@@ -36,6 +36,12 @@ async function main(){
  await call('owner','nationalControl',{enabled:true});
  try{
   await call(member.token,'national');
+  await call(dev.token,'national');
+  await call(dev.token,'national',{test:true},401);
+  await call(dev.token,'nationalControl',{uid:dev.uid},401);
+  await call(dev.token,'regionalData/naju/auditLogs');
+  await call(dev.token,'regionalData/naju/requests');
+  await call(dev.token,'regionalData/naju',{clubTotalBudget:10000},401);
   await call(chair.token,'national',null,401);
   await call(chair.token,'globalSettings',{rules:{limit1:1}},401);
   await call(member.token,'national',{test:true});

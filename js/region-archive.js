@@ -70,6 +70,9 @@ window.RegionArchive = (() => {
             rules:rules.val()||AppState.getRulesForYear(year,[...groups.values()].flatMap(g=>g.entries)),
             changes:Object.values(logs||{}).filter(x=>new Date(x.timestamp).getFullYear()===year&&/예산|배정|이동|승인|권한|관리자/.test(x.targetType||x.summary))};
         bundle.summary=summary(bundle);
+        // 통합 화면은 같은 스냅샷으로 전년도 자료까지 확인한다. 첨부가 포함된 전체 이력의 재조회 방지.
+        if(overview) bundle.previous=extractValidGlobalHistory(hist,deleted)
+            .filter(e=>getHistoryEntryYear(e)===year-1).map(stripHistoryMedia);
         return bundle;
     }
     async function encode(bundle,pass){
@@ -123,22 +126,25 @@ window.RegionArchive = (() => {
             '<label>저장한 백업 파일 검증<input type="file" accept=".clubbackup"></label>'+
             '<button class="btn-secondary" id="archive-list">선택한 연도 보관 자료 조회</button>'+
             '<div class="archived-groups"></div><pre aria-live="polite"></pre><button class="btn-secondary" id="archive-close">닫기</button>';
-        const q=sel=>panel.querySelector(sel);
+        const q=sel=>panel.querySelector(sel), saveButton=q('#archive-save');
         q('#archive-year').value=selectedYear;
         if(readOnly) {
-            q('#archive-save').hidden=true;
-            q('p').textContent=ClubRegions.names[area]+' 결산 자료 조회 및 백업 검증';
+            panel.dataset.console='true';
+            saveButton.remove();
+            q('h2').textContent=ClubRegions.names[area]+' 결산 자료 조회';
+            q('p').textContent='보관 자료는 연도만 선택해 조회할 수 있습니다. 백업 파일을 검증할 때만 암호를 입력하세요.';
+            q('small').remove();
         }
         const show=stats=>{q('pre').textContent=['정산 '+stats.count+'건','지원금 '+formatAmount(stats.support)+'원',
             '자부담 '+formatAmount(stats.self)+'원','상품비 '+formatAmount(stats.prize)+'원','참석자 '+Object.keys(stats.people||{}).length+'명'].join('\n')};
         const run=fn=>async()=>{
             const year=Number(q('#archive-year').value);
             if(!Number.isInteger(year)||year<2000||year>new Date().getFullYear()){q('pre').textContent='연도를 확인해 주세요.';return}
-            q('pre').textContent='확인 중…';q('#archive-save').disabled=true;
+            q('pre').textContent='확인 중…';saveButton.disabled=true;
             try{await fn(year,q('#archive-pass').value)}catch(e){q('pre').textContent='처리 실패 · '+(e.message||'파일과 암호를 확인하세요.');window.reportSaveFailure?.('연도별 보관 검증',e,{notify:false})}
-            finally{q('#archive-save').disabled=false}
+            finally{saveButton.disabled=false}
         };
-        q('#archive-save').onclick=run(async(y,p)=>{show(await save(area,y,p));q('pre').textContent+='\n원본 대조 완료 · 파일 다운로드 요청됨'});
+        if(!readOnly)saveButton.onclick=run(async(y,p)=>{show(await save(area,y,p));q('pre').textContent+='\n원본 대조 완료 · 파일 다운로드 요청됨'});
         q('[type=file]').onchange=run(async(y,p)=>{
             const b=await verify(await q('[type=file]').files[0].arrayBuffer(),p);
             if(b.area!==area||b.year!==y)throw Error('선택한 지역·연도와 다릅니다.');

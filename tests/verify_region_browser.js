@@ -27,7 +27,7 @@ async function main(){
   await p.locator('#new-auth-modal').waitFor({state:'hidden'});
   await p.waitForFunction(()=>window.AppState?.isLoggedIn && Object.keys(AppState.clubRegistry).length);
   console.log(await p.locator('h1').first().innerText(),await p.locator('#login-status-badge').textContent());
-  assert.equal(await p.locator('#national-open').isVisible(),false)
+  assert.equal(await p.locator('#national-open').isVisible(),user===people.dev)
  };
  try{
   const email='join'+Date.now()+'@mmm.com', employee='X'+Date.now(),sample='가입검증'+Date.now();
@@ -117,8 +117,10 @@ async function main(){
   }else{
     assert.equal(await p.locator('[data-other-region]').count(),0);
     assert.equal(await p.locator('#na-new-region').inputValue(),'dongtan');
-    assert.equal((await fetch(url+'national/index.html')).status,404);
     assert.equal(await p.locator('#national-open').isVisible(),false);
+    await p.goto(url+'national/index.html');
+    await p.getByText('이 화면을 볼 권한이 없습니다.').waitFor();
+    assert.equal(await p.locator('main').isVisible(),false);
   }
   await login(people.admin);
   await click('#header-admin-mode-btn');await click('#admin-tab-btn');
@@ -234,8 +236,61 @@ async function main(){
     await p.locator('#national-open').waitFor({state:'hidden'});
    }
   }
+  const year=new Date().getFullYear();
+  if(!expanded){
+    await call('owner','regionalData/naju',{
+     'globalHistory/test':{id:'test',clubId:'same',clubName:'골프클럽',settlementDate:year+'-02-01',
+       creatorName:people.naju.name,totalCost:80000,finalSupportAmount:60000,totalSelfPay:20000,
+       expenseItems:[{category:'EVENT',amount:80000}],attendees:[{employeeId:'87653',name:people.naju.name}]},
+     'requests/test':{userName:people.naju.name,message:'나주 요청 확인',createdAt:Date.now(),read:false},
+     auditLogs:Object.fromEntries(Array.from({length:31},(_,i)=>['log'+(i+10),{
+       actorName:people.naju.name,summary:'나주 기록 확인 '+i,timestamp:Date.now()+i}]))
+    });
+  }
+  await call('owner','budgetRequests/naju',{test:{year,amount:100000,reason:'검토 요청'}});
+  const before=await call('owner','regionalData');
+  await login(people.dev,true);
+  await click('#national-open');
+  const view=p.frameLocator('#national-console');
+  const tab=label=>view.getByRole('button',{name:label,exact:true}).click();
+  await view.locator('main').waitFor({state:'visible'});
+  assert.match(await view.locator('h1').innerText(),/개발자.*조회 전용/);
+  assert.deepEqual(await view.locator('#scope option').allTextContents(),['전국','동탄','나주','여의도']);
+  for(const [label,forbidden] of [['지역·권한 관리',/총회장 권한 이관/],['예산 관리',/추가 배정|예산 이동|총예산 설정/],
+    ['정산 규정',/기본값 복원|구간과 비율 설정/],['예산 요청',/배정 검토|반려/]]){
+    await tab(label);
+    assert.equal(await view.getByRole('button',{name:forbidden}).count(),0);
+  }
+  await view.getByText('검토 대기').first().waitFor();
+  await view.locator('#scope').selectOption('naju');
+  await tab('지역 상세');
+  const details=view.locator('#output');
+  assert.match(await details.innerText(),/나주테스트/);
+  assert.deepEqual(await details.locator('td[data-label="총비용"], td[data-label="회사 지원금"], td[data-label="자부담"]').allTextContents(),
+    expanded?['150,000원','85,000원','65,000원']:['80,000원','60,000원','20,000원']);
+  assert.equal(await details.evaluate(el=>[...el.querySelectorAll('section')].some(s=>s.scrollWidth>s.clientWidth)),false);
+  if(!expanded){
+    await tab('요청사항 보기');await view.getByText('나주 요청 확인',{exact:false}).waitFor();
+    await tab('작업 로그 보기');await view.getByText('나주 기록 확인 30',{exact:false}).waitFor();
+    await tab('이전 내역 더 보기');await view.getByText('나주 기록 확인 0',{exact:false}).waitFor();
+  }
+  await view.locator('#report').click();
+  assert.match(await view.locator('dialog').innerText(),expanded?/지원금 85,000원/:/지원금 60,000원/);
+  await tab('취소');
+  await tab('여의도');
+  assert.match(await details.innerText(),/등록된 클럽이 없습니다/);
+  assert.doesNotMatch(await details.innerText(),/나주테스트/);
+  assert.deepEqual(await call('owner','regionalData'),before);
+  await tab('연간 결산');await tab('여의도 보관 자료 조회');
+  assert.equal(await p.locator('#archive-save').count(),0);
+  await click('#archive-list');
+  await p.getByText('보관한 자료가 없습니다.').waitFor();
+  await call('owner','users/'+people.dev.key,{role:'member',isAdmin:false,roleUpdatedAt:Date.now()});
+  await p.locator('#national-console').waitFor({state:'detached'});
+  await p.locator('.region-dialog').waitFor({state:'detached'});
+  await p.locator('#national-open').waitFor({state:'hidden'});
   assert.deepEqual(errors,[]);
-  console.log('브라우저 검증 통과');
+  console.log('개발자 전국 조회·변경 버튼 차단·권한 회수 통과, pageerror 0, console.error 0');
  }catch(e){
   console.log((await p.locator('body').innerText()).slice(0,250));
   for (const child of p.frames().slice(1)) console.log('하위 화면',await child.evaluate(()=>[document.readyState,location.pathname,window.ClubRelease,window.AppState?.isLoggedIn,window.ClubRegions?.active,window.ClubRegions?.host?.area,document.querySelector('#club-name-select')?.innerText]).catch(()=>[]));

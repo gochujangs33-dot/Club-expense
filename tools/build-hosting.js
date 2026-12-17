@@ -60,7 +60,8 @@ for (const { dir, ext, optional } of DIRS) {
 }
 
 const release = require('../js/region-release');
-if (release.national) {
+// 통합 화면은 개발자도 사용한다. 데이터와 쓰기 권한은 DB 규칙에서 별도로 확인한다.
+if (release.national || release.developerAreas) {
   for (const f of ['index.html','dashboard.js','reports.js','style.css']) copy('national/'+f);
 }
 

@@ -6,14 +6,24 @@ async function main(){
  await call('owner','nationalControl',{enabled:true,uid:member.uid});
  try{
   for(const u of [chair,member,admin,dev,naju]){
-   await call(u.token,'national',null,401);
-   await call(u.token,'nationalControl/uid',null,401);
+   const read=u===dev?200:401;
+   await call(u.token,'national',null,read);
+   await call(u.token,'nationalControl/uid',null,read);
+   await call(u.token,'nationalControl',{uid:dev.uid},401);
    await call(u.token,'nationalControl',{enabled:true},401);
    await call(u.token,'national',{total:10},401);
    for (const area of ['naju','yeouido']){
-    for(const key of ['regionalData/'+area+'/globalHistory','regionOffices/'+area,'regionalData/'+area+'/clubRegistry','yearlyArchives/'+area,'regionMembers/'+area]){
-     await call(u.token,key,null,401);
+    const base='regionalData/'+area+'/';
+    const shared=['globalHistory','deletedHistoryIds','clubRegistry','yearlyClubRegistry','clubTotalBudget','yearlyClubTotalBudget','settlementRevision','requests','auditLogs','attendance'];
+    for(const key of [...shared.map(k=>base+k),'regionOffices/'+area,'yearlyArchives/'+area,'regionMembers/'+area,'archiveIndex/'+area,'budgetRequests/'+area]){
+     await call(u.token,key,null,read);
     }
+    await call(u.token,base+'settlements/'+member.key,null,401);
+    await call(u.token,'regionalData/'+area,null,401);
+    await call(u.token,'budgetRequests/'+area+'/test',{result:{amount:0}},401);
+    await call(u.token,'yearlyArchives/'+area+'/2026',{test:true},401);
+    await call(u.token,'regionMembers/'+area,{[naju.key]:null},401);
+    await call(u.token,base+'requests/test',{read:true},401);
     await call(u.token,'regionalData/'+area+'/clubRegistry/same',{budget:500},401);
     await call(u.token,'regionalData/'+area,{globalHistory:{id:'demo'}},401);
     await call(u.token,'regionOffices/'+area,{chair:u.key},401);
@@ -30,7 +40,12 @@ async function main(){
   await call(chair.token,'regionOffices/dongtan',{chair:chair.key},401);
   await call(member.token,'regionOffices/dongtan',{chair:chair.key});
   assert.equal((await call(member.token,'clubRegistry/same')).budget,6000000);
-  console.log('동탄 전용 공개 · 총회장 강제 잠금 및 미공개 지역 직접 접근 차단 통과');
+  await call(dev.token,'regionMembers/unknown',null,401);
+  await call(dev.token,'regionalData/unknown/globalHistory',null,401);
+  await call('owner','users/'+dev.key,{role:'member',roleUpdatedAt:Date.now()});
+  await call(dev.token,'national',null,401);
+  await call(dev.token,'regionalData/naju/globalHistory',null,401);
+  console.log('동탄 전용 공개 · 개발자 전국 조회, 미공개 지역 쓰기 차단 및 권한 회수 통과');
  }finally{await call('owner','nationalControl',{enabled:false})}
 }
 main().catch(e=>{console.error(e);process.exitCode=1});
