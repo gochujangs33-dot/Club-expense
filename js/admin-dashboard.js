@@ -47,32 +47,11 @@ window.__installAdminDashboard = function (B) {
         if (typeof B.renderFeedbackList === 'function') B.renderFeedbackList();
 
         // 1. Fetch Users
-        firebaseDb.ref('users').once('value').then(snapshot => {
+        if (!ClubRegions.developer()) ClubRegions.adminMembers();
+        else firebaseDb.ref('users').once('value').then(snapshot => {
             const users = snapshot.val() || {};
             const tbody = document.getElementById('admin-users-list');
             tbody.innerHTML = '';
-
-            // 레거시 000000 계정이 남아있다면 자동 정리 및 초기 회장/개발자 DB 필드 보장
-            const dbCleanupUpdates = {};
-            if (users['000000']) {
-                dbCleanupUpdates['users/000000'] = null;
-                delete users['000000'];
-            }
-            Object.keys(users).forEach(pin => {
-                const u = users[pin];
-                if (!u) return;
-                const normRole = AppState.normalizeUserRole(u, pin);
-                const normAdmin = AppState.checkHasAdminAccess(u, pin);
-                if (u.role !== normRole || u.isAdmin !== normAdmin) {
-                    dbCleanupUpdates[`users/${pin}/role`] = normRole;
-                    dbCleanupUpdates[`users/${pin}/isAdmin`] = normAdmin;
-                    u.role = normRole;
-                    u.isAdmin = normAdmin;
-                }
-            });
-            if (Object.keys(dbCleanupUpdates).length > 0) {
-                firebaseDb.ref().update(dbCleanupUpdates).catch(err => window.reportSaveFailure?.('회원 권한 정리', err, { notify: false }));
-            }
 
             // 정렬: 회장 -> 개발자 -> 추가 관리자 -> 일반 회원 순, 그 다음 이름순
             const rolePriority = { president: 1, developer: 2, admin: 3, member: 4 };

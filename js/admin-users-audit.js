@@ -622,6 +622,8 @@ window.__installAdminUsersAudit = function (B) {
                     // 사번 회원은 사번 점유도 풀어 재가입할 수 있게 한다. 계정 기록은 재가입 전까지 남는다.
                     const linkedUid = targetUser && targetUser.migratedTo;
                     if (linkedUid) {
+                        const home=allUsers[linkedUid]?.homeRegion||'dongtan';
+                        if(ClubRegions.valid(home)) updates[`regionMembers/${home}/${pin}`]=null;
                         updates[`users/${linkedUid}/status`] = 'removed';
                         updates[`users/${linkedUid}/removedAt`] = Date.now();
                     }

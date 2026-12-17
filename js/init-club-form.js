@@ -34,12 +34,13 @@ window.__initClubForm = function (ctx) {
         clubs.forEach(club => {
             const opt = document.createElement('option');
             opt.value = club.name;
-            opt.textContent = club.name;
+            opt.textContent = club.name + (club.closed?' (운영 종료 · 조회 전용)':'');
             clubNameInput.appendChild(opt);
         });
         const newOpt = document.createElement('option');
         newOpt.value = '__new__';
         newOpt.textContent = t('header.club_new');
+        ClubRegions.addOtherClubs(clubNameInput);
         clubNameInput.appendChild(newOpt);
         clubNameInput.value = AppState.clubName || '';
     }

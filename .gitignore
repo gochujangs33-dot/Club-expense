@@ -22,3 +22,8 @@ build/
 *.keystore
 keystore.properties
 local.properties
+# Firebase 로컬 에뮬레이터 로그
+firebase-debug.log*
+database-debug.log*
+tmp/region-verification/
+tmp/test-live-report.pptx

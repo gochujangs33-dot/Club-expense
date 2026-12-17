@@ -2,6 +2,9 @@
 // 사용: node tools/build-database-rules.js database.rules.json
 // database.rules.json 은 이 파일로 만든다 — 규칙을 바꿀 때는 이 파일을 고친 뒤 다시 생성할 것 (JSON 직접 수정 금지)
 const fs = require('fs');
+const release = require('../js/region-release');
+const publicRegions = Object.keys(release.areas);
+if (!publicRegions.includes('dongtan') || publicRegions.some(k=>!['dongtan','naju','yeouido'].includes(k))) throw Error('지역 설정 오류');
 
 // 인증된 회사 계정 (메일 인증 또는 기존 전환 계정)
 const V = `(auth != null && auth.token.email != null && auth.token.email.endsWith('@mmm.com') && (auth.token.email_verified == true || root.child('users/' + auth.uid + '/legacyVerified').val() == true))`;
@@ -10,9 +13,6 @@ const P = `root.child('users/' + auth.uid + '/migratedFrom').val()`;
 // 앱을 쓰는 회원: 회원 번호 기록과 서로 연결된 계정
 const M = `(${V} && root.child('users/' + auth.uid + '/status').val() == 'approved' && root.child('users/' + auth.uid + '/migratedFrom').isString() && root.child('users/' + ${P} + '/migratedTo').val() == auth.uid)`;
 const R = `root.child('users/' + ${P} + '/role').val()`;
-// 관리자: PIN 기록의 권한 기준 (앱 normalizeUserRole / checkHasAdminAccess 와 동일)
-const A = `(${M} && (${R} == 'president' || ${R} == 'developer' || ${R} == 'admin' || root.child('users/' + ${P} + '/isAdmin').val() == true || ((${P} == '002531' || ${P} == '003645') && (!root.child('users/' + ${P} + '/role').exists() || (${R} == 'member' && !root.child('users/' + ${P} + '/roleUpdatedAt').exists())))))`;
-
 // 개인정보 수집·이용 동의 기록 필수 (v1.7.191): 동의서 버전 + 문구 지문 + 서버 시각(now) — 브라우저 시계로 시각을 꾸밀 수 없다
 const CONSENT_OK = `(newData.child('consent/version').isString() && newData.child('consent/textHash').isString() && newData.child('consent/agreedAt').val() == now)`;
 // 기존 PIN 계정 전환: 메일 인증 후 PIN 기록 메일과 같은 계정만 1회 생성
@@ -48,15 +48,130 @@ const clubNode = () => ({
   regularMembers: { '.write': M }
 });
 
+// 본부 사용 여부는 앱에서 쓸 수 없는 서버 운영 설정이다. 누락된 상태는 항상 잠금이다.
+const open = release.national ? "root.child('nationalControl/enabled').val() == true" : "false";
+const national = `(${M} && ${open} && auth.uid == root.child('nationalControl/uid').val())`;
+const dev = `(${M} && (${R} == 'developer' || (${P} == '002531' && !root.child('users/002531/roleUpdatedAt').exists())))`;
+const D = "'dongtan'";
+const areaOK = r => '('+publicRegions.map(id=>r+" == '"+id+"'").join(' || ')+')';
+const belongs = (uid, r) => {
+  const field = `root.child('users').child(${uid}).child('homeRegion')`;
+  return `(${field}.val() == ${r} || (!${field}.exists() && ${r} == 'dongtan'))`;
+};
+const chair = r => {
+  const k = `root.child('regionOffices').child(${r}).child('chair')`;
+  return `(${M} && ${areaOK(r)} && ${belongs('auth.uid',r)} && (${k}.val() == ${P} || (!${k}.exists() && ${r} == 'dongtan' && (${R} == 'president' || (${P} == '003645' && !root.child('users/003645/roleUpdatedAt').exists())))))`;
+};
+const admin = r => {
+  const k=`root.child('regionOffices').child(${r}).child('admins').child(${P})`;
+  return `(${chair(r)} || (${M} && ${belongs('auth.uid',r)} && (${k}.val() == true || (${r} == 'dongtan' && (!${k}.exists()) && (${R} == 'admin' || ${R} == 'developer' || ${P} == '002531')))))`;
+};
+const grant = r => `(${chair(r)} || (!(${open}) && ${dev} && ${r} == 'dongtan'))`;
+const total = r => `(${national} || (!(${open}) && (${chair(r)} || ${dev})))`;
+const policy = total(D);
+const keyValid = key => {
+  const uid=`root.child('regionMembers').child($region).child(${key}).child('uid').val()`;
+  return `(root.child('users').child(${key}).child('migratedTo').isString() && root.child('users').child(${key}).child('migratedTo').val() == ${uid} && root.child('users').child(${uid}).child('migratedFrom').val() == ${key} && root.child('users').child(${uid}).child('status').val() == 'approved' && ${belongs(uid,'$region')})`;
+};
+const regionOffice={
+  '.read': `${M} && ${areaOK('$region')}`,
+  chair:{
+    '.write': `${areaOK('$region')} && (${chair('$region')} || (!data.exists() && $region!='dongtan' && ${dev})) && newData.isString() && ${keyValid('newData.val()')}`,
+    '.validate':"newData.isString()"
+  },
+  admins:{$key:{
+    '.write': `${chair('$region')} && newData.isBoolean() && (newData.val() == false || (${keyValid('$key')} && $key != ${P} && newData.parent().parent().child('chair').val() != $key))`
+  }}
+};
+const clubsFor = r => ({
+  '.read':M,
+  $clubId: {
+    ...clubNode(),
+    '.write':`(${grant(r)} || ${NEW_CLUB_BY_MEMBER})`,
+    budget:{'.validate': 'newData.isNumber() && newData.val() >= 0'},
+    allowOverLimitSupport:{'.write':`${M} && newData.val() == false`, '.validate':`newData.isBoolean() && (newData.val()==false || data.val()==true || ${chair(r)})`},
+    allowFacilityFullBudget:{'.write':`${M} && newData.val() == false`, '.validate':`newData.isBoolean() && (newData.val()==false || data.val()==true || ${chair(r)})`}
+  }
+});
+function section(r) {
+  const clubs=clubsFor(r), manage=admin(r);
+  const registry=r===D?"root.child('clubRegistry')":`root.child('regionalData').child(${r}).child('clubRegistry')`;
+  const activeRecord=s=>`(!${s}.child('clubId').isString() || ${s}.child('clubId').val()=='' || ${registry}.child(${s}.child('clubId').val()).child('closed').val()!=true)`;
+  return {
+    clubRegistry: clubs,
+    yearlyClubRegistry:{'.read':M,$year:{'.write':grant(r),$clubId:clubs.$clubId}},
+    clubTotalBudget:{'.read':M,'.write':total(r),'.validate':'newData.isNumber() && newData.val() >= 0'},
+    yearlyClubTotalBudget:{'.read':M, $year:{'.write':total(r),'.validate':'newData.isNumber() && newData.val() >= 0'}},
+    globalHistory:{'.read':M,$id:{'.write':`${M} && ${activeRecord('data')} && ${activeRecord('newData')}`}},
+    settlementRevision:{
+      '.read': M, '.write': M,
+      '.validate': 'newData.isNumber() && ((!data.exists() && newData.val() == 1) || newData.val() == data.val() + 1)'
+    },
+    deletedHistoryIds:{'.read':M,$id:{'.write':`${M} && newData.val()==true`}},
+    auditLogs:{'.read':manage,'.write':dev,$id:{'.write':`${V} && !data.exists() && newData.exists()`}},
+    requests:{'.read':manage,$id:{'.write':`${manage} || (${M} && !data.exists() && newData.exists())`}}
+  };
+}
+function sessions(dongtan) {
+  const node={
+    '.read':`${M} && $pin == ${P}`,
+    '.write':`(${M} && $pin != '000000' && $pin == ${P}) || (${V} && $pin == auth.uid) || (${dev} && $pin != '000000')`,
+    settlementHistory:{'.read':`${M} && $pin != '000000'`,'.write':`${M} && $pin != '000000'`},
+    directory:{'.read':M}
+  };
+  if (dongtan) {
+    node.directory['.write']=`${M} && $pin != '000000'`;
+    node.directory.$name={
+      '.write':`${M} && $pin == '000000'`,
+      id:{'.read':"auth != null && $pin == '000000'"},
+      ids:{'.read':"auth != null && $pin == '000000'"}
+    };
+  }
+  return {$pin:node};
+}
 const rules = {
   rules: {
-    '.read': A,
-    // 관리자는 전체 수정 (회원·권한, 정산 구간·비율, 클럽·예산, 감사 로그 정리 등)
-    '.write': A,
+    '.read':false,'.write':false,
+    nationalControl:{
+      enabled:{'.read':M,'.write':false},
+      uid:{'.read':national,'.write':`${national} && newData.isString() && root.child('users').child(newData.val()).child('status').val() == 'approved'`}
+    },
+    national:{'.read':national,'.write':national,
+      years:{$year:{revision:{'.validate':'newData.isNumber() && newData.val() == (data.exists() ? data.val()+1 : 1)'},
+        total:{'.validate':'newData.isNumber() && newData.val() >= 0'}}}
+    },
+    regionOffices:{$region:regionOffice},
+    regionMembers:{$region:{
+      '.read':`${areaOK('$region')} && (${admin('$region')} || ${national} || ${dev})`,
+      $key:{
+        '.read':`${M} && ${areaOK('$region')} && $key == ${P}`,
+        '.write':`(${M} && $key == ${P} && ${areaOK('$region')} && ${belongs('auth.uid','$region')} && newData.exists()) || (${dev} && !newData.exists())`,
+        '.validate':`newData.child('uid').val() == auth.uid && newData.child('name').val() == root.child('users').child(${P}).child('name').val() && (newData.child('employeeId').val()=='' || newData.child('employeeId').val()==root.child('users').child(auth.uid).child('employeeId').val() || newData.child('employeeId').val()==root.child('users').child(${P}).child('employeeId').val()) && (newData.child('legacyRole').val() == 'member' || newData.child('legacyRole').val() == ${R})`
+      }
+    }},
+    budgetRequests:{$region:{
+      '.read':`${national} || ${chair('$region')}`,
+      $id:{result:{'.validate':'!data.exists() && newData.child(\'amount\').isNumber()'},'.write':`${national} || (${open} && ${chair('$region')} && !data.exists() && newData.child('by').val()==${P} && newData.child('amount').isNumber() && newData.child('amount').val()>0)`}
+    }},
+    yearlyArchives:{$region:{
+      '.read':`${areaOK('$region')} && (${admin('$region')} || ${national} || ${dev})`,
+      $year:{$version:{'.write':`${areaOK('$region')} && (${chair('$region')} || ${dev}) && !data.exists() && newData.exists()`}}
+    }},
+    ...section(D),settlements:sessions(true),
+    regionalData:Object.fromEntries(publicRegions.filter(id=>id!=='dongtan').map(id=>[id,{
+      ...section("'"+id+"'"),settlements:sessions(false),attendance:{'.read':M,'$name':{'.write':M}}
+    }])),
+    globalSettings:{
+      '.read':M,
+      rules:{'.write':policy},yearlyRules:{'.write':policy},noteOptions:{'.write':M},
+      emailWebhookUrl:{'.write':dev}
+    },
+    directoryImportedIds:{$id:{'.write':`${M} && newData.exists()`}},
     users: {
+      '.read':dev,'.write':dev,
       $key: {
         '.read': `(auth != null && auth.token.firebase.sign_in_provider == 'anonymous' && $key.matches(/^[0-9]{6}$/) && !data.child('migratedTo').exists()) || (auth != null && auth.uid == $key) || (${V} && root.child('users/' + auth.uid + '/status').val() == 'approved' && $key == ${P} && (!data.exists() || data.child('migratedTo').val() == auth.uid))`,
-        '.write': `${MIGRATE_CREATE} || ${SIGNUP_CREATE} || ${EMP_RECORD_CREATE}`,
+        '.write': `${MIGRATE_CREATE} || (${SIGNUP_CREATE} && ${areaOK("newData.child('homeRegion').val()")}) || ${EMP_RECORD_CREATE}`,
         migratedFrom: { '.write': EMP_LINK_EXISTING },
         migratedTo: { '.write': `auth != null && auth.token.email_verified == true && !data.exists() && newData.val() == auth.uid && root.child('users/' + auth.uid + '/migratedFrom').val() == $key && root.child('users/' + $key + '/email').val() == auth.token.email` },
         lastLoginAt: { '.write': OWN_PIN },
@@ -67,6 +182,7 @@ const rules = {
       }
     },
     employeeIndex: {
+      '.read':dev,'.write':dev,
       $empId: {
         '.read': `${V} && (!data.exists() || data.child('uid').val() == auth.uid)`,
         // 삭제는 .validate 가 검사하지 않으므로 소유 조건을 .write 에도 둔다 (남의 사번 기록 삭제·덮어쓰기 금지, 관리자는 루트 규칙으로 정리 가능)
@@ -74,41 +190,11 @@ const rules = {
         '.validate': `newData.hasChildren(['uid', 'name']) && newData.child('uid').val() == auth.uid && (!data.exists() || data.child('uid').val() == auth.uid)`
       }
     },
-    clubRegistry: { '.read': M, $clubId: clubNode() },
-    yearlyClubRegistry: { '.read': M, $year: { $clubId: clubNode() } },
-    clubTotalBudget: { '.read': M },
-    yearlyClubTotalBudget: { '.read': M },
-    globalSettings: { '.read': M, noteOptions: { '.write': M } },
-    globalHistory: { '.read': M, $id: { '.write': M } },
-    // 정산·누적 보정의 낙관적 동시성 검사. 관리자에게도 validate가 적용된다.
-    settlementRevision: {
-      '.read': M, '.write': M,
-      '.validate': 'newData.isNumber() && ((!data.exists() && newData.val() == 1) || newData.val() == data.val() + 1)'
-    },
-    deletedHistoryIds: { '.read': M, $id: { '.write': `${M} && newData.val() == true` } },
-    directoryImportedIds: { $id: { '.write': `${M} && newData.exists()` } },
-    settlements: {
-      $pin: {
-        '.read': `${M} && $pin == ${P}`,
-        '.write': `(${M} && $pin != '000000' && $pin == ${P}) || (${V} && $pin == auth.uid)`,
-        settlementHistory: { '.read': `${M} && $pin != '000000'`, '.write': `${M} && $pin != '000000'` },
-        directory: {
-          '.read': M,
-          '.write': `${M} && $pin != '000000'`,
-          $name: {
-            // 회원도 인원 추가·이름 수정·삭제 가능 (v1.7.184, 변경은 같은 저장에 감사 로그로 남는다). 명부 전체 덮어쓰기는 관리자만.
-            '.write': `${M} && $pin == '000000'`,
-            id: { '.read': `auth != null && $pin == '000000'` },
-            ids: { '.read': `auth != null && $pin == '000000'` }
-          }
-        }
-      }
-    },
-    auditLogs: { $id: { '.write': `${V} && !data.exists() && newData.exists()` } },
-    requests: { $id: { '.write': `${M} && !data.exists() && newData.exists()` } }
   }
 };
 
+rules.rules.archiveIndex=rules.rules.yearlyArchives;
+if (publicRegions.length===1)delete rules.rules.regionalData;
 const out = process.argv[2];
 fs.writeFileSync(out, JSON.stringify(rules, null, 2) + '\n');
 console.log('written', out);

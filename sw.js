@@ -6,7 +6,7 @@
  *   예) '1.0.0' → '1.1.0'
  *   그러면 앱에 자동으로 "업데이트 있음" 알림이 표시됩니다.
  */
-const APP_VERSION = '1.7.200';
+const APP_VERSION = '1.7.201';
 const CACHE_NAME = `club-expense-v${APP_VERSION}`;
 
 const ASSETS = [
@@ -35,6 +35,9 @@ const ASSETS = [
   './js/init-club-form.js',
   './js/init-photo-feedback.js',
   './js/init-admin-rest.js',
+  './js/region-release.js',
+  './js/regions.js',
+  './js/region-archive.js',
   './app.js',
   './js/state-audit.js',
   './js/state-storage.js',
@@ -110,7 +113,7 @@ self.addEventListener('fetch', event => {
   // 이전 앱 셸이 최신 SW를 감지한 뒤에도 과거 index.html/app.js를 다시 받는 문제를 방지한다.
   const requestUrl = new URL(event.request.url);
   const isSameOrigin = requestUrl.origin === self.location.origin;
-  if (!isSameOrigin) return;
+  if (!isSameOrigin || requestUrl.pathname.startsWith('/national/')) return;
   const isAppShell = isSameOrigin && (
     event.request.mode === 'navigate' ||
     /\.(?:html|js|css)$/.test(requestUrl.pathname)

@@ -59,6 +59,11 @@ for (const { dir, ext, optional } of DIRS) {
   }
 }
 
+const release = require('../js/region-release');
+if (release.national) {
+  for (const f of ['index.html','dashboard.js','reports.js','style.css']) copy('national/'+f);
+}
+
 // sw.js 캐시 목록의 로컬 파일이 모두 포함됐는지 검사 (누락 시 오프라인·설치 실패)
 const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
 const listed = [...sw.matchAll(/'\.\/([^']+)'/g)].map(m => m[1]);

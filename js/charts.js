@@ -445,10 +445,10 @@
             || stableClubHexColor(clubId || club?.name);
     }
 
-    function getClubColorMap() {
+    function getClubColorMap(registry = AppState.clubRegistry) {
         const map = {};
         const claimedAutomaticColors = new Set();
-        Object.entries(AppState.clubRegistry || {})
+        Object.entries(registry || {})
             .filter(([, club]) => club?.name)
             .sort(([leftId], [rightId]) => String(leftId).localeCompare(String(rightId)))
             .forEach(([clubId, club]) => {

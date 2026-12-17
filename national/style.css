@@ -1,0 +1,34 @@
+*{box-sizing:border-box}
+body{margin:0;background:#f3f5fa;color:#17253e;font:15px/1.55 "Malgun Gothic",sans-serif;letter-spacing:-.035em;font-variant-numeric:tabular-nums}
+header,main,#status{margin:auto;width:min(95%,1360px)}
+header,.tools,nav{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+header{justify-content:space-between}header b{color:#e51d29}
+h1{font-size:23px}h2{font-size:19px;margin:0 0 12px}h3{font-size:16px}
+button,input,select{font:inherit;color:inherit;padding:8px 12px;background:white;border:1px solid #dce2ed;border-radius:9px;min-width:0;max-width:100%}
+button{cursor:pointer;font-weight:600;font-size:14px}button:hover{border-color:#594edf}
+button:disabled{opacity:.52;cursor:default}
+nav{gap:4px;border-bottom:1px solid #dce2ed;margin:10px 0 20px}
+nav button{border:none;background:none;border-radius:0;padding:13px}
+nav button.active{color:#594edf;box-shadow:inset 0 -3px #594edf}
+.primary{background:#594edf;color:white}
+.tools{margin:15px 0}.tools label{font-size:14px}
+#report{margin-left:auto}
+#status,#error{color:#ad343a}
+section,dialog{background:white;border:1px solid #e0e6f1;border-radius:16px;padding:21px;margin:16px 0;overflow:auto}
+dialog{margin:auto;width:min(94%,490px);max-height:92dvh}
+dialog::backdrop{background:#1f2b4a55;backdrop-filter:blur(3px)}
+#fields label{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:8px;margin:9px 0;font-weight:550}
+#fields input[type=number]{text-align:right}
+form .tools{justify-content:end}
+.metrics,.graphs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.metrics{grid-template-columns:repeat(4,minmax(0,1fr));font-size:14px}
+.metrics strong{display:block;color:#4338b2;font-size:clamp(17px,2vw,27px)}
+.graphs section{margin:0;min-width:0}.plot{height:300px;position:relative}
+table{width:100%;border-collapse:collapse;white-space:nowrap}
+th,td{border-bottom:1px solid #e8ecf4;padding:13px 10px;text-align:right}
+th{font-size:13px;background:#f6f8fc}
+td:first-child,th:first-child{text-align:left}
+td button{padding:5px 10px;margin:0 2px}
+small{color:#51637c}
+@media(max-width:830px){.graphs{grid-template-columns:1fr}.metrics{grid-template-columns:1fr 1fr}
+section{padding:15px}nav button{padding:10px 7px}h1{font-size:19px}.tools{gap:6px}td,th{padding:9px}}

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>3M 클럽 통합 관리</title>
+<link rel="stylesheet" href="style.css">
+<script src="../lib/chart.min.js" defer></script>
+<script src="../lib/jszip.min.js" defer></script>
+<script src="../lib/pptxgen.min.js" defer></script>
+<script src="reports.js" defer></script><script src="dashboard.js" defer></script>
+</head>
+<body>
+<header><h1><b>3M</b> 클럽 통합 관리</h1><button id="back">사용자 페이지</button></header>
+<p id="status" role="status">총회장 권한을 확인하고 있습니다.</p>
+<main hidden>
+<nav id="menu"></nav>
+<div class="tools"><label>조회 연도 <select id="year"></select></label>
+<label>지역 <select id="scope"></select></label><button id="reload">새로고침</button>
+<button class="primary" id="report">연간 결산 PPT</button></div>
+<div id="output"></div>
+</main>
+<dialog><form><h2></h2><div id="fields"></div>
+<p id="error" role="alert"></p>
+<div class="tools"><button type="button" id="cancel">취소</button><button type="submit" class="primary">확인</button></div></form></dialog>
+</body></html>

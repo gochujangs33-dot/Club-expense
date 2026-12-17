@@ -12,14 +12,14 @@
     const $ = id => document.getElementById(id);
     const SAVED_EMAIL_KEY = 'club_saved_login_email';
     const EMAIL_DOMAIN = '@mmm.com'; // 회사 이메일 도메인 (확정 필요)
-    // ── 개인정보 수집·이용 동의서 (v1.7.191, v2) ──
+    // ── 개인정보 수집·이용 동의서 (v1.7.201, v3) ──
     // 계정 전환·신규 가입 두 화면이 이 내용 하나로 똑같이 표시된다 ([data-consent-box]).
     // 문구를 바꿀 때는 version 을 올리고, 원문을 저장소의 '개인정보_동의서_{버전}.md' 로 남길 것
     // (회원 기록·작업 로그에는 버전과 문구 지문(SHA-256)만 저장 → 원문 파일과 대조해 어떤 문구에 동의했는지 증명).
     const CONSENT = {
-        version: 'v2',
+        version: 'v3',
         sections: [
-            ['수집 항목', '이름, 사번, 회사 이메일'],
+            ['수집 항목', '이름, 사번, 회사 이메일, 소속 지역'],
             ['수집·이용 목적', '클럽 활동 관리(정산·참석 기록·회원 확인) 및 정산 보고 이메일 발송'],
             ['사용 제한', '위 목적 외에는 사용하지 않습니다. (광고·마케팅·제3자 제공 없음)'],
             ['보유 기간', '회사 규정에 따라 확정 예정 (확정 전까지 회원 탈퇴 또는 업무 종료 시까지)'],
@@ -69,7 +69,7 @@
         const hash = await consentHash();
         const shownKey = window.formatMemberKey ? window.formatMemberKey(memberKey) : memberKey;
         try {
-            await firebaseDb.ref('auditLogs').push({
+            await firebaseDb.ref(ClubRegions.path(pending?.homeRegion || 'dongtan','auditLogs')).push({
                 action: 'CREATE', actorName: name, actorPin: memberKey, actorRole: '회원',
                 clientTimestamp: Date.now(), timestamp: firebase.database.ServerValue.TIMESTAMP,
                 clubId: '', clubName: '',
@@ -310,7 +310,9 @@
             // 이메일 로그인으로 본인 확인이 끝난 PIN 이므로 PIN 로그인 차단에서 제외
             window.__emailBridgePin = String(pin);
             if (typeof window.__loginWithPin !== 'function') throw new Error('로그인 모듈을 불러오지 못했습니다. 새로고침해 주세요.');
+            await ClubRegions.bind(user, u, String(pin));
             await window.__loginWithPin(String(pin));
+            ClubRegions.ready();
         } catch (e) {
             alert('앱 연결에 실패했습니다: ' + (e && e.message ? e.message : e));
         }
@@ -540,6 +542,8 @@
         $('na-new-submit').addEventListener('click', async () => {
             const err = $('na-new-error');
             const name = $('na-new-name').value.trim();
+            const homeRegion = $('na-new-region').value;
+            if (!ClubRegions.valid(homeRegion)) { showError(err, '소속 지역을 선택해 주세요.'); return; }
             const empId = $('na-new-empid').value.trim();
             const email = toFullEmail($('na-new-email').value);
             if (!name || !email || !pw.value) { showError(err, '이름, 이메일, 비밀번호를 모두 입력해 주세요.'); return; }
@@ -571,7 +575,7 @@
                         return;
                     }
                 }
-                pending = { user, name, email, employeeId: empId };
+                pending = { user, name, email, employeeId: empId, homeRegion };
                 if (!user.emailVerified) await user.sendEmailVerification();
                 showError(err, '');
                 $('na-verify-desc').textContent = user.emailVerified
@@ -640,7 +644,7 @@
                         status: 'approved',
                         role: 'member',
                         registeredAt,
-                        migratedFrom: memberKey,
+                        migratedFrom: memberKey, homeRegion: pending.homeRegion,
                         // 동의 기록: 버전·문구 지문·서버 시각 (v1.7.191). 가입 화면에서 동의서를 보고 체크해야만 여기까지 온다.
                         consent: await buildConsentRecord()
                     };
@@ -745,6 +749,10 @@
         document.querySelectorAll('#new-auth-modal [data-goto]').forEach(btn => {
             btn.addEventListener('click', () => showModalView(btn.dataset.goto));
         });
+        if (ClubRegions.host) {
+            bridgeOrShowLogin(firebaseAuth.currentUser).then(() => ClubRegions.host.complete(AppState.isLoggedIn));
+            return;
+        }
         handleResetLink().then(handled => {
             if (handled) return;
             // 첫 화면: '로그인 확인 중' (HTML 에서 처음부터 표시되어 사용자 페이지가 보이지 않음)
@@ -771,6 +779,6 @@
             });
         });
     }
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+    if (document.readyState === 'loading' || ClubRegions.host) document.addEventListener('DOMContentLoaded', init, {once:true});
     else init();
 })();

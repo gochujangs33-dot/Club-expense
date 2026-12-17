@@ -44,7 +44,7 @@ window.__installAuthFirebaseState = function (targetAppState) {
                 this.settlementHistory = Array.isArray(val)
                     ? val.filter(Boolean)
                     : (val && typeof val === 'object' ? Object.values(val).filter(Boolean) : []);
-                try { localStorage.setItem('club_settlement_history', JSON.stringify(this.settlementHistory)); } catch (_) {}
+                try { ClubRegions.regionStorage().setItem('club_settlement_history', JSON.stringify(this.settlementHistory)); } catch (e) {window.reportSaveFailure?.('이력 임시 저장',e,{notify:false})}
             });
         },
 
@@ -84,7 +84,7 @@ window.__installAuthFirebaseState = function (targetAppState) {
 
         // 현재 회원의 마지막 선택 클럽 기록 (실패해도 화면 동작에는 영향 없음)
         _saveLastClubForCurrentUser() {
-            if (!this.isLoggedIn || !this.firebaseDb || !this.currentPin || this.currentPin === '000000') return;
+            if (ClubRegions.host || !this.isLoggedIn || !this.firebaseDb || !this.currentPin || this.currentPin === '000000') return;
             const name = String(this.clubName || '').trim();
             if (!name) return;
             this.firebaseDb.ref(`users/${this.currentPin}/lastClubName`).set(name)
@@ -100,19 +100,9 @@ window.__installAuthFirebaseState = function (targetAppState) {
             ref.on('value', snap => {
                 if (!this.isLoggedIn || String(this.currentPin) !== String(pin)) return;
                 const userData = snap.val();
-                if (!userData) return;
-                const nextRole = this.normalizeUserRole(userData, pin);
-                const nextAdminAccess = this.checkHasAdminAccess(userData, pin);
-                const prevAdminAccess = this.hasAdminAccess;
-                this.userRole = nextRole;
-                this.hasAdminAccess = nextAdminAccess;
+                if (!userData) { window.location.reload(); return; }
                 if (userData.name) this.userName = userData.name;
-                if (typeof window._syncHeaderAdminButton === 'function') {
-                    window._syncHeaderAdminButton();
-                }
-                if (prevAdminAccess && !nextAdminAccess && this.isAdminMode && typeof window._forceUserModeOnRevoke === 'function') {
-                    window._forceUserModeOnRevoke();
-                }
+                ClubRegions.refreshRole(userData);
             });
         },
 
@@ -146,24 +136,16 @@ window.__installAuthFirebaseState = function (targetAppState) {
                             return;
                         }
                         this.userName = userData.name;
-                        this.userRole = this.normalizeUserRole(userData, pin);
-                        this.hasAdminAccess = this.checkHasAdminAccess(userData, pin);
+                        this.userRole = ClubRegions.role(userData, pin);
+                        this.hasAdminAccess = this.userRole !== 'member';
                         this.prevLastLoginAt = userData.lastLoginAt || null;
 
-                        // 현재 접속 시각 및 기본 역할(개발자/회장 초기값) 동기화, 레거시 000000 계정 정리
-                        const userMetaUpdates = {
-                            [`users/${pin}/lastLoginAt`]: Date.now()
-                        };
-                        if (userData.role !== this.userRole || userData.isAdmin !== this.hasAdminAccess) {
-                            userMetaUpdates[`users/${pin}/role`] = this.userRole;
-                            userMetaUpdates[`users/${pin}/isAdmin`] = this.hasAdminAccess;
+                        if (!ClubRegions.host) {
+                            this.firebaseDb.ref('users/'+pin+'/lastLoginAt').set(firebase.database.ServerValue.TIMESTAMP)
+                                .catch(err => window.reportSaveFailure?.('로그인 정보 갱신',err,{notify:false}));
+                            this._scheduleAutoSelectClub(pin,userData.lastClubName);
                         }
-                        if (this.hasAdminAccess) {
-                            userMetaUpdates['users/000000'] = null;
-                        }
-                        this.firebaseDb.ref().update(userMetaUpdates).catch(err => window.reportSaveFailure?.('로그인 정보 갱신', err, { notify: false }));
                         this._bindUserRoleListener(pin);
-                        this._scheduleAutoSelectClub(pin, userData.lastClubName);
 
                         this.firebaseDb.ref(`settlements/${pin}`).once('value')
                             .then(snapshot => {
@@ -203,16 +185,7 @@ window.__installAuthFirebaseState = function (targetAppState) {
                                     // rules → globalSettings/rules 실시간 리스너 기준 (관리자 설정값 우선)
                                     // annualBudget → clubRegistry.budget 기준 (관리자 설정값 우선)
                                     // usedBudget → getClubUsedBudget() 으로 동적 계산
-                                    // previousPrizeTotal → clubRegistry.prizeUsed 기준
-                                    if (data.reportEmail !== undefined && data.reportEmail && data.reportEmail !== 'finance@club.com') {
-                                        this.reportEmail = data.reportEmail;
-                                        if (!userData.email) {
-                                            this.firebaseDb.ref(`users/${pin}/email`).set(data.reportEmail).catch(err => window.reportSaveFailure?.('회원 이메일 보완', err, { notify: false }));
-                                        }
-                                    } else if (userData.email) {
-                                        this.reportEmail = userData.email;
-                                        this.firebaseDb.ref(`settlements/${pin}/reportEmail`).set(userData.email).catch(err => window.reportSaveFailure?.('회원 이메일 보완', err, { notify: false }));
-                                    }
+                                    this.reportEmail = firebaseAuth.currentUser.email;
                                     if (data.saveExcelToDevice !== undefined) this.saveExcelToDevice = data.saveExcelToDevice !== false;
                                     this.settlementHistory = data.settlementHistory || [];
                                     this.save(false);
@@ -232,7 +205,7 @@ window.__installAuthFirebaseState = function (targetAppState) {
                                     this.clubName = '';
                                     this.settlementHistory = [];
                                     this.eventPhotos = [];
-                                    this.reportEmail = userData.email || '';
+                                    this.reportEmail = firebaseAuth.currentUser.email;
                                     this.isLoggedIn = true;
                                     this.currentPin = pin;
                                     this.save();
@@ -247,7 +220,7 @@ window.__installAuthFirebaseState = function (targetAppState) {
                                 this.loadDirectoryShared().finally(() => {
                                     const finishLogin = () => {
                                         this.save();
-                                        if (this.hasAdminAccess) {
+                                        if (ClubRegions.developer()) {
                                             this.cleanupExpiredHistoryMedia().catch(err => window.reportSaveFailure?.('보존 기한 지난 첨부 정리', err, { notify: false }));
                                         }
                                         resolve(true);
@@ -299,7 +272,7 @@ window.__installAuthFirebaseState = function (targetAppState) {
                     this._baseClubRegistry = snapshot.val() || {};
                     this._clubSyncActive = true;
                     this.syncActiveClubStateForQueryYear(initialLoad);
-                    if (this.hasAdminAccess && this.getActiveQueryYear() === new Date().getFullYear()) {
+                    if (ClubRegions.canBudget() && this.getActiveQueryYear() === new Date().getFullYear()) {
                         this._autoDeduplicateClubs();
                     }
                     const wasInitialLoad = initialLoad;
@@ -440,6 +413,7 @@ window.__installAuthFirebaseUI = function (B) {
     const headerAdminModeBtn = document.getElementById('header-admin-mode-btn');
 
     function getRoleBadgeText() {
+        if (AppState.isAdminMode) return '';
         if (AppState.userRole === 'president') return ' 👑회장';
         if (AppState.userRole === 'developer') return ' 💻개발자';
         return AppState.hasAdminAccess ? ' 🛡️관리자' : '';
@@ -475,7 +449,7 @@ window.__installAuthFirebaseUI = function (B) {
             if (B.prizeInput) B.prizeInput.value = AppState.previousPrizeTotal || 0;
             if (typeof B.setSettingsFormValues === 'function') B.setSettingsFormValues(AppState.rules);
             if (typeof B.setAdminRulesFormValues === 'function') B.setAdminRulesFormValues(AppState.rules);
-            AppState.loadClubRegistry().then(() => {
+            return AppState.loadClubRegistry().then(() => {
                 if (typeof B.renderClubOptions === 'function') B.renderClubOptions();
                 // 로그인 시 현재 클럽의 전체 이력을 globalHistory에서 로드 → 잔여 예산·상품비 누적 정확화
                 if (AppState.clubName || AppState.clubId) return AppState.loadClubHistory();
@@ -530,8 +504,7 @@ window.__installAuthFirebaseUI = function (B) {
         AppState.isAdminMode = allowAdmin;
 
         // 관리자 모드: 헤더 문구 변경 및 클럽 선택 영역 숨김
-        const headerTitleEl = document.querySelector('.logo-area h1');
-        if (headerTitleEl) headerTitleEl.textContent = allowAdmin ? '클럽 비용 관리 (동탄)' : '클럽 비용 정산';
+        ClubRegions.decorate();
         const clubNameWrapperEl = document.querySelector('.club-name-wrapper');
         if (clubNameWrapperEl) clubNameWrapperEl.classList.toggle('hidden', allowAdmin);
 
@@ -638,7 +611,7 @@ window.__installAuthFirebaseUI = function (B) {
         AppState.isLoggedIn = false;
         AppState.currentPin = null;
         AppState.userName = null;
-        AppState.load(); // Load local storage
+        // 인증 전에는 사용자의 정산 초안을 읽지 않는다.
         if (typeof B.renderClubOptions === 'function') B.renderClubOptions();
         if (B.memberInput) B.memberInput.value = AppState.memberCount || 0;
         if (B.prizeInput) B.prizeInput.value = AppState.previousPrizeTotal || 0;

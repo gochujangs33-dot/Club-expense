@@ -7,6 +7,7 @@
 Object.assign(AppState, {
     // Load initial state if storage exists (optional local storage helper)
     load() {
+        const localStorage = window.ClubRegions?.regionStorage() || window.localStorage;
         try {
             this.lastSessionUpdated = Number(localStorage.getItem('club_session_last_updated')) || 0;
             this.lastSessionPin = localStorage.getItem('club_session_pin') || '';
@@ -182,6 +183,7 @@ Object.assign(AppState, {
     },
 
     save(syncFirebase = true) {
+        const localStorage = window.ClubRegions?.regionStorage() || window.localStorage;
         // 수정 모드(editingHistoryId) 중에는 기존 임시저장(localStorage / settlements/{pin})을
         // 수정 대상 이력 내용으로 덮어쓰지 않는다 (새로고침 시 과거 이력이 새 정산 화면에 남는 현상 방지)
         if (this.editingHistoryId) {

@@ -25,7 +25,7 @@ const md = [
   '계정 전환 화면과 신규 가입 화면에 똑같이 표시되는 동의서 원문입니다 (출처: `js/new-auth.js` `CONSENT`).',
   '회원이 동의하면 `users/{계정}/consent` 에 버전·문구 지문·서버 시각이 저장되고, 작업 로그에 "개인정보 수집 동의" 항목이 남습니다.',
   '',
-  ...CONSENT.sections.flatMap(([title, body]) => [`**${title}**  `, body, '']),
+  ...CONSENT.sections.flatMap(([title, body]) => [`**${title}**`, '', body, '']),
   `※ ${CONSENT.note}`,
   '',
   '---',

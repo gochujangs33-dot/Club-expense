@@ -376,7 +376,7 @@
                         </div>
                         <small id="event-photo-status" class="input-hint"
                             style="display:block; margin:-0.45rem 1rem 0.6rem; font-size:0.72rem; color:var(--text-muted);">사진은
-                            저용량으로 변환해 서버에 임시 저장됩니다.</small>
+                            저용량으로 변환해 이 기기에 임시 저장됩니다.</small>
                         <div class="card-body">
                             <div style="display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:0.65rem;">
                                 <div class="input-group" style="margin-bottom:0;">
@@ -582,8 +582,8 @@
                             <h3 class="settings-title">⚙️ 정산 및 발송 설정</h3>
                             <div class="settings-grid">
                                 <div class="input-group">
-                                    <label for="setting-report-email">회사 이메일 주소 (받는 사람)</label>
-                                    <input type="email" id="setting-report-email" placeholder="예: user@company.com"
+                                    <label for="setting-report-email">작성자 회사 이메일 (인증 계정)</label>
+                                    <input type="email" id="setting-report-email" readonly placeholder="예: user@company.com"
                                         autocomplete="email">
                                     <small class="input-hint">💡 정산 완료 시 정산 보고서를 수신할 본인 회사 이메일 주소를 입력하세요.</small>
                                 </div>
@@ -1195,6 +1195,7 @@
 
             <div class="admin-dashboard-layout">
                 <div class="admin-col-left">
+                    <section id="regional-office" class="card" hidden></section>
 
                     <div class="card" id="rules-management-card">
                         <div class="card-header">
@@ -1948,6 +1949,11 @@
                     <label class="nat-label" for="na-new-empid">사번</label>
                     <input type="text" id="na-new-empid" class="nat-input" placeholder="이름을 입력하면 명부에서 찾습니다" autocomplete="off" aria-describedby="na-new-empid-hint" readonly>
                     <div id="na-new-empid-hint" class="nat-empid-hint" aria-live="polite"></div>
+                    <label class="nat-label" for="na-new-region">소속 지역</label>
+                    <select class="nat-input" id="na-new-region" required>
+                        <option value="">소속 지역을 선택하세요</option>
+
+                    </select>
                     <label class="nat-label" for="na-new-email">회사 이메일</label>
                     <div class="nat-email"><input type="text" id="na-new-email" class="nat-email-input" autocomplete="off" placeholder="아이디 (예: hong)" autocapitalize="off" spellcheck="false"><span class="nat-email-suffix">@mmm.com</span></div>
                     <label class="nat-label" for="na-new-password">비밀번호</label>
@@ -2397,6 +2403,9 @@
     <script src="js/init-club-form.js" defer></script>
     <script src="js/init-photo-feedback.js" defer></script>
     <script src="js/init-admin-rest.js" defer></script>
+    <script src="js/region-release.js" defer></script>
+    <script src="js/regions.js" defer></script>
+    <script src="js/region-archive.js" defer></script>
     <script src="app.js" defer></script>
     <script src="js/state-audit.js" defer></script>
     <script src="js/state-storage.js" defer></script>

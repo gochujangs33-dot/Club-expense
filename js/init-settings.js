@@ -21,19 +21,7 @@ window.__initSettings = function () {
     document.getElementById('save-settings-btn').addEventListener('click', () => {
         const emailEl = document.getElementById('setting-report-email');
         const checkEl = document.getElementById('setting-save-device-check');
-        if (emailEl) {
-            // 수신 메일은 회사 메일(@mmm.com)만 저장 (v1.7.185)
-            const nextEmail = emailEl.value.trim();
-            if (nextEmail && !AppState.isCompanyRecipient(nextEmail)) {
-                alert('수신 메일은 회사 메일(@mmm.com)만 사용할 수 있습니다.');
-                emailEl.focus();
-                return;
-            }
-            AppState.reportEmail = nextEmail;
-            if (AppState.isLoggedIn && AppState.firebaseDb && AppState.currentPin) {
-                AppState.firebaseDb.ref(`users/${AppState.currentPin}/email`).set(AppState.reportEmail).catch(err => window.reportSaveFailure?.('회원 이메일', err));
-            }
-        }
+        if (emailEl) emailEl.value = AppState.reportEmail;
         if (checkEl) AppState.saveExcelToDevice = checkEl.checked;
         AppState.save();
         AppState.render();

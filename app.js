@@ -1,8 +1,8 @@
 /**
  * Club Expense Settlement App - Main JavaScript Logic
  */
-const APP_VERSION      = '1.7.200';
-const APP_VERSION_DATE = '2026.12.15';
+const APP_VERSION      = '1.7.201';
+const APP_VERSION_DATE = '2026.12.17';
 
 // 전역 조회 연도 상태 (기본값: 현재 연도, 'ALL'이면 전체 연도)
 let _selectedQueryYear = String(new Date().getFullYear());
@@ -88,7 +88,10 @@ const firebaseConfig = {
 let firebaseDb = null;
 let firebaseAuth = null;
 try {
-    if (firebaseConfig.apiKey && firebaseConfig.apiKey !== "YOUR_API_KEY") {
+    if (window.ClubRegions?.host) {
+        firebaseDb = ClubRegions.host.db;
+        firebaseAuth = ClubRegions.host.auth;
+    } else if (firebaseConfig.apiKey && firebaseConfig.apiKey !== "YOUR_API_KEY") {
         firebase.initializeApp(firebaseConfig);
         firebaseDb = firebase.database();
         if (typeof firebase.auth === 'function') {

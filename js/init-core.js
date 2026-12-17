@@ -41,7 +41,6 @@ window.__initCore = function () {
     if (settleDateEl) settleDateEl.value = formatLocalDateYMD();
     if (typeof window._onSettleDateReset === 'function') window._onSettleDateReset();
 
-    // Load state from local storage
-    AppState.load();
+    // 인증과 소속 확인 후 해당 지역의 입력 초안만 불러온다 (ClubRegions.bind).
     // v1.7.186: 공개 명부 파일(lib/employee_directory.json) 제거 — 전사원 명부는 DB(settlements/000000/directory)만 사용
 };

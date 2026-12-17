@@ -29,6 +29,36 @@ window.__initSettlementActions = function () {
     const downloadExcelBtn = document.getElementById('download-excel-btn');
     const triggerMailtoBtn = document.getElementById('trigger-mailto-btn');
 
+    // 정산 직전 생성한 원본 엑셀은 첨부 성공 확인 전까지 이 탭에서만 회수 가능하게 한다.
+    function keepAttachment(file,recipient,report,sender) {
+        const panel=document.createElement('div');
+        panel.className='mail-recovery';
+        const message=document.createElement('p');
+        message.textContent='정산은 저장됐지만 엑셀 첨부 발송이 확인되지 않았습니다. 새로고침하기 전에 파일을 받거나 다시 보내세요.';
+        const link=document.createElement('a');
+        link.download=file.name;link.href=URL.createObjectURL(file);link.textContent='정산서 엑셀 받기';
+        const retry=document.createElement('button');
+        retry.type='button';retry.className='btn-secondary';retry.textContent='첨부 재발송';
+        const clear=()=>{ URL.revokeObjectURL(link.href);panel.remove() };
+        retry.onclick=async()=>{
+            if(recipient!==firebaseAuth.currentUser?.email||retry.disabled)return;
+            retry.disabled=true;
+            try{
+                const sent=await AppState.sendReportEmail(recipient,sender,report.subject,report.body,{excelFile:file,reportFiles:[file]});
+                if(sent?.success&&sent.method==='apps_script'){clear();showAlertModal('첨부 발송이 완료되었습니다.')}
+                else message.textContent='첨부 발송 확인에 실패했습니다. 엑셀을 직접 받아 보관해 주세요.';
+            } catch(e){window.reportSaveFailure?.('첨부 재발송',e)}
+            finally{retry.disabled=false}
+        };
+        const dismiss=document.createElement('button');
+        dismiss.type='button';dismiss.className='btn-secondary';dismiss.textContent='닫기';
+        dismiss.onclick=()=>{if(confirm('파일 보관이 끝났나요? 닫으면 이 탭의 임시 첨부가 삭제됩니다.'))clear()};
+        panel.append(message,link,retry,dismiss);
+        const anchor=AppState.editingHistoryId || document.getElementById('tab-history').classList.contains('hidden')
+            ? sendEmailBtn : document.getElementById('history-container');
+        anchor.before(panel);
+    }
+
     if (sendEmailBtn) {
         sendEmailBtn.addEventListener('click', async () => {
             if (AppState.expenseItems.length === 0) {
@@ -44,44 +74,12 @@ window.__initSettlementActions = function () {
             }
 
             // 회사 이메일 주소 확인
-            let recipientEmail = (AppState.reportEmail || '').trim();
-            // 저장된 수신 주소가 회사 메일이 아니면 저장·발송 전에 멈추고 설정에서 고치게 한다 (v1.7.185)
-            if (recipientEmail && !AppState.isCompanyRecipient(recipientEmail)) {
-                alert(`수신 메일은 회사 메일(@mmm.com)만 사용할 수 있습니다.\n현재 설정: ${recipientEmail}\n\n설정 ⚙️에서 회사 메일로 바꾼 뒤 다시 진행해 주세요.`);
-                const panel = document.getElementById('settings-panel');
-                if (panel) {
-                    panel.classList.remove('hidden');
-                    const emailEl = document.getElementById('setting-report-email');
-                    if (emailEl) { emailEl.value = recipientEmail; emailEl.focus(); }
-                }
+            const recipientEmail = String(firebaseAuth?.currentUser?.email || '').trim();
+            if (!firebaseAuth?.currentUser?.emailVerified || !AppState.isCompanyRecipient(recipientEmail)) {
+                alert('인증된 회사 이메일로 로그인한 뒤 다시 진행해 주세요.');
                 return;
             }
-            if (!recipientEmail) {
-                const prompted = prompt('정산 보고서를 수신할 본인 회사 이메일 주소를 입력해주세요:\n(설정 ⚙️ 버튼에서도 언제든 변경하실 수 있습니다)', '');
-                if (prompted && prompted.trim() && !AppState.isCompanyRecipient(prompted.trim())) {
-                    alert('수신 메일은 회사 메일(@mmm.com)만 사용할 수 있습니다. 다시 진행해 주세요.');
-                    return;
-                }
-                if (prompted && prompted.trim()) {
-                    recipientEmail = prompted.trim();
-                    AppState.reportEmail = recipientEmail;
-                    if (AppState.isLoggedIn && AppState.firebaseDb && AppState.currentPin) {
-                        AppState.firebaseDb.ref(`users/${AppState.currentPin}/email`).set(recipientEmail).catch(err => window.reportSaveFailure?.('회원 이메일', err));
-                    }
-                    AppState.save();
-                    const emailEl = document.getElementById('setting-report-email');
-                    if (emailEl) emailEl.value = recipientEmail;
-                } else {
-                    alert('받는 회사 이메일 주소를 입력하셔야 정산 완료 및 이메일 발송을 진행할 수 있습니다.');
-                    const panel = document.getElementById('settings-panel');
-                    if (panel) {
-                        panel.classList.remove('hidden');
-                        const emailEl = document.getElementById('setting-report-email');
-                        if (emailEl) emailEl.focus();
-                    }
-                    return;
-                }
-            }
+            AppState.reportEmail = recipientEmail;
 
             const senderEmail = 'Gochujangs33@gmail.com';
             const willSaveExcel = AppState.saveExcelToDevice !== false;
@@ -94,6 +92,7 @@ window.__initSettlementActions = function () {
             if (willSaveExcel) actionParts.push('파일 저장');
             if (recipientEmail) actionParts.push('이메일 발송');
             const confirmMsg = `${actionParts.join(' 및 ')} 하겠습니다.\n\n` +
+                `정산 대상　${ClubRegions.names[ClubRegions.active]} · ${AppState.clubName}\n` +
                 `수신 메일 : ${recipientEmail}\n` +
                 `디바이스 저장 : ${willSaveExcel ? '활성화' : '비활성화'}\n\n` +
                 `📷 행사 사진 및 영수증 사진은 엑셀 파일에 첨부되어 이메일로 발송되며, DB 서버에는 저장되지 않습니다.\n\n` +
@@ -177,14 +176,19 @@ window.__initSettlementActions = function () {
                         let emailResult = null;
                         try {
                             emailResult = await AppState.sendReportEmail(recipientEmail, senderEmail, report.subject, report.body, preparedMail);
+                            if (!emailResult?.success || emailResult.method !== 'apps_script') {
+                                keepAttachment(preparedMail.excelFile,recipientEmail,report,senderEmail);
+                                showAlertModal('정산 저장 완료. 사진이 포함된 첨부 메일은 발송 확인이 필요합니다. 화면의 첨부 재발송 안내에서 파일을 확인하세요.');
+                                return;
+                            }
                         } catch (mailErr) {
-                            console.error('정산 저장 후 이메일 발송 실패:', mailErr);
+                            keepAttachment(preparedMail.excelFile,recipientEmail,report,senderEmail);
                             window.reportSaveFailure?.('정산 보고 이메일 발송', mailErr, { notify: false });
                             sendEmailBtn.innerHTML = `<span class='btn-icon'>✓</span> ${t('state.saved')}`;
                             alert(
                                 `✅ ${isEditMode ? '정산 수정 내용' : '정산 내역'}은 정상적으로 저장되었습니다.\n` +
                                 `❌ 다만 이메일 발송에 실패했습니다: ${mailErr.message || mailErr}\n\n` +
-                                `[정산 이력] 탭에서 해당 정산의 엑셀을 다시 받아 메일로 보내 주세요.`
+                                `사진이 포함된 엑셀 파일을 다운로드하거나 다시 발송하세요.`
                             );
                             return;
                         }

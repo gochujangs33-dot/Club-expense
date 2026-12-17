@@ -1458,3 +1458,40 @@ html[data-app-theme="light"] .regular-member-del-btn:hover {
 }
 
 /* ── 관리자 대시보드 2열 배치 (v1.7.198): 1024px 이상에서 rem 비례 스케일링과 함께 0.6fr / 1.7fr 2열 유지 ── */
+/* 지역 권한은 DB 규칙으로도 검증한다. 입력 폼과 정산 결과 레이아웃은 기존 스타일을 유지한다. */
+#national-open[hidden], #regional-office[hidden], .regional-frame[hidden],
+.region-read-total #save-club-total-budget-btn, .region-no-system #admin-email-webhook-card,
+.region-no-system #legacy-cleanup-btn, .region-read-rules #rules-management-card .settings-actions,
+.region-read-clubs #club-form, .region-read-clubs .club-cell-add button,
+.region-read-clubs .club-cell-actions .btn-edit-club, .region-read-clubs .club-cell-actions .btn-delete-club,
+.region-read-clubs .club-color-hint-icon, .region-read-clubs .club-chart-color-input {
+    display: none !important;
+}
+.region-read-rules #rules-management-card input:disabled { color: var(--text-primary); opacity: 1; }
+.region-read-clubs .club-cell-add::after { content: '조회 전용'; color: var(--text-secondary); font-size: .72rem; }
+.region-no-approval .club-cell-btn button:disabled { cursor: default; opacity: .8; }
+.region-tools,.regional-controls { display:flex; gap:.5rem; flex-wrap:wrap; }
+#regional-office p { margin:.65rem 0; font-size:.9rem; }
+.region-tools button, .regional-controls button, #national-open { padding:.45rem .75rem; font-size:.8rem; }
+.regional-frame, #national-console { position:fixed; inset:0; width:100%; height:100dvh; border:0; background:var(--bg-dark); z-index:20000; }
+body.regional-visit { overflow:hidden; }
+#national-console { z-index:20100; }
+#na-new-region { color:var(--text-primary); background:var(--bg-dark); }
+#regional-office [disabled] { opacity:.5; }
+@media(max-width:480px){
+    .logo-area { gap:5px !important }
+    .app-header h1 { font-size:clamp(17px,5.6vw,26px) !important }
+    .logo-area .logo-icon {font-size:1.1rem !important}
+    #feedback-open-btn {margin-left:0 !important;padding:.25rem .45rem !important}
+}
+.region-dialog {
+    margin:auto; padding:1.3rem; width:min(94vw,550px); max-height:90dvh; overflow:auto;
+    background:var(--bg-dark); border:1px solid var(--card-border); color:var(--text-primary); border-radius:16px;
+}
+.region-dialog::backdrop { background:#14233b80; }
+.region-dialog label,.region-dialog p,.region-dialog pre {display:block; margin:.85rem 0; font-size:.9rem; line-height:1.6;}
+.region-dialog pre {white-space:pre-wrap; overflow-wrap:anywhere;}
+.region-dialog button {margin:.4rem .25rem .2rem 0;}
+.mail-recovery {padding:.9rem; border:1px solid var(--warning-border); border-radius:10px; margin:1rem 0; color:var(--text-primary)}
+.mail-recovery button, .mail-recovery a {margin:.5rem .5rem 0 0;display:inline-block; padding:.35rem .65rem}
+.mail-recovery a {color:var(--color-primary-light)}

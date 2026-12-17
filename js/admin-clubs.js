@@ -572,7 +572,7 @@ window.__installAdminClubs = function (B) {
                     <div class="expense-row-right club-cell-actions">
                         <button class="btn-manage-club-regular btn-secondary${regularMemberCount > 0 ? ' is-registered' : ''}" data-id="${AppState.escapeHtml(clubId)}" data-tooltip="${AppState.escapeHtml(AppState.regularMembersTooltipText(clubId))}" style="padding:0.28rem 0.48rem; font-size:0.72rem; white-space:nowrap;">정회원</button>
                         <button class="btn-edit-club btn-secondary" data-id="${AppState.escapeHtml(clubId)}" style="padding:0.3rem 0.45rem; font-size:0.76rem; white-space:nowrap;">${t('btn.edit')}</button>
-                        <button class="btn-delete-club btn-text-danger" data-id="${AppState.escapeHtml(clubId)}" style="padding:0.3rem 0.45rem; font-size:0.76rem; white-space:nowrap;">${t('btn.delete')}</button>
+                        <button class="btn-delete-club btn-text-danger" data-id="${AppState.escapeHtml(clubId)}" style="padding:0.3rem 0.45rem; font-size:0.76rem; white-space:nowrap;">${club.closed?'재개':'운영 종료'}</button>
                     </div>
                 `;
                 rowsFragment.appendChild(row);
@@ -718,8 +718,9 @@ window.__installAdminClubs = function (B) {
                     const clubId = btn.getAttribute('data-id');
                     const club = AppState.clubRegistry[clubId];
                     if (!club) return;
-                    showConfirmModal(`'${club.name}' 클럽을 삭제하시겠습니까?`, () => {
-                        AppState.deleteClub(clubId);
+                    const action=club.closed?'다시 운영':'운영 종료';
+                    showConfirmModal(`'${club.name}' 클럽을 ${action}하시겠습니까? 기존 이력과 배정 내역은 보존됩니다.`, () => {
+                        AppState.setClubClosed(clubId, !club.closed);
                         renderClubManagement();
                     });
                 });
@@ -849,8 +850,7 @@ window.__installAdminClubs = function (B) {
 
     if (clubTotalBudgetInput) {
         clubTotalBudgetInput.addEventListener('change', () => {
-            AppState.saveClubTotalBudget(parseAmount(clubTotalBudgetInput.value));
-            renderClubManagement();
+            clubTotalBudgetInput.value = formatAmount(parseAmount(clubTotalBudgetInput.value));
         });
     }
 
@@ -858,7 +858,8 @@ window.__installAdminClubs = function (B) {
     if (saveClubTotalBudgetBtn) {
         saveClubTotalBudgetBtn.addEventListener('click', () => {
             const value = parseAmount(clubTotalBudgetInput.value);
-            Promise.resolve(AppState.saveClubTotalBudget(value)).then(() => {
+            Promise.resolve(AppState.saveClubTotalBudget(value)).then(saved => {
+                if (saved === false) return;
                 renderClubManagement();
                 const statusEl = document.getElementById('club-total-budget-status');
                 if (statusEl) {
@@ -894,7 +895,7 @@ window.__installAdminClubs = function (B) {
 
             // 이름이 실제로 변경된 경우에만 이력 소급 갱신
             const oldName = (editingClubId && AppState.clubRegistry[editingClubId]) ? AppState.clubRegistry[editingClubId].name : null;
-            AppState.addOrUpdateClub(clubId, name, budget, priorUsed);
+            if (AppState.addOrUpdateClub(clubId, name, budget, priorUsed) === false) return;
             if (oldName && oldName !== name) {
                 AppState.renameClubInHistory(clubId, oldName, name);
             }

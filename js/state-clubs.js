@@ -139,6 +139,10 @@ Object.assign(AppState, {
     // 연도별 정산 구간·비율 설정(getRulesForYear / saveGlobalRules / updateRules / resetRules)은 js/rules-manager.js 로 분리됨 (v1.7.70)
 
     saveClubTotalBudget(value) {
+        if (!Number.isSafeInteger(value) || !ClubRegions.canSetTotal() || value < Object.values(this.clubRegistry).reduce((s,c)=>s+(c.budget||0),0)) {
+            showAlertModal('총예산 변경 권한 또는 이미 배정한 금액을 확인해 주세요.');
+            return Promise.resolve(false);
+        }
         const previousValue = this.clubTotalBudget || 0;
         const targetY = this.getActiveQueryYear();
         this.clubTotalBudget = Math.max(0, value || 0);
@@ -160,7 +164,9 @@ Object.assign(AppState, {
             return this.firebaseDb.ref().update(updates)
                 .then(() => true)
                 .catch(err => {
-                    console.error("총 클럽비용 저장 실패:", err);
+                    this.yearlyClubTotalBudget[String(targetY)] = previousValue;
+                    this.clubTotalBudget = previousValue;
+                    window.reportSaveFailure?.('지역 예산 저장',err);
                     throw err;
                 });
         }
@@ -168,11 +174,13 @@ Object.assign(AppState, {
     },
 
     addOrUpdateClub(clubId, name, budget, priorUsed, prizeUsed) {
+        if (!ClubRegions.canAllocate(clubId,budget)) return false;
         const hadExisting = !!this.clubRegistry[clubId];
         const existing = this.clubRegistry[clubId] || {};
         const previous = { ...existing };
         this.clubRegistry[clubId] = {
             name: name.trim(),
+            ...(existing.closed ? {closed:true} : {}),
             budget: Math.max(0, budget || 0),
             priorUsed: Math.max(0, priorUsed || 0),
             prizeUsed: prizeUsed !== undefined ? Math.max(0, prizeUsed) : (existing.prizeUsed || 0),
@@ -223,7 +231,11 @@ Object.assign(AppState, {
                     변경기존사용액: this.clubRegistry[clubId].priorUsed
                 }
             });
-            this.firebaseDb.ref().update(updates).catch(err => console.error("클럽 저장 실패:", err));
+            this.firebaseDb.ref().update(updates).catch(err => {
+                if(hadExisting)this.clubRegistry[clubId]=previous;
+                else delete this.clubRegistry[clubId];
+                window.reportSaveFailure?.('클럽 저장',err);
+            });
         }
     },
 
@@ -237,6 +249,7 @@ Object.assign(AppState, {
         const priorUsed = Math.max(0, Number(club.priorUsed) || 0);
         const usedBudget = Math.max(0, Number(club.usedBudget) || 0);
         const totalBudget = previousBudget + allocation;
+        if (!ClubRegions.canAllocate(clubId,totalBudget)) return Promise.resolve(false);
         const remainingBudget = totalBudget - priorUsed - usedBudget;
         const clubName = club.name || '이름 없는 클럽';
 
@@ -411,31 +424,18 @@ Object.assign(AppState, {
             });
     },
 
-    deleteClub(clubId) {
-        const deletedClub = this.clubRegistry[clubId] ? { ...this.clubRegistry[clubId] } : null;
-        const targetY = this.getActiveQueryYear();
-        delete this.clubRegistry[clubId];
-        if (this.firebaseDb) {
-            const updates = {};
-            this._buildYearlyClubUpdates(updates, clubId, null, null, targetY);
-            this.appendAuditUpdate(updates, {
-                action: 'DELETE',
-                targetType: '클럽',
-                targetId: clubId,
-                targetLabel: deletedClub?.name || '',
-                summary: `${targetY}년 클럽 '${deletedClub?.name || clubId}' 삭제`,
-                clubId,
-                clubName: deletedClub?.name || '',
-                details: {
-                    적용연도: `${targetY}년`,
-                    배정예산: deletedClub?.budget || 0,
-                    기존사용액: deletedClub?.priorUsed || 0,
-                    사용지원금: deletedClub?.usedBudget || 0,
-                    상품비사용액: deletedClub?.prizeUsed || 0
-                }
-            });
-            this.firebaseDb.ref().update(updates).catch(err => console.error("클럽 삭제 실패:", err));
-        }
+    async setClubClosed(clubId, closed) {
+        const club=this.clubRegistry[clubId],year=this.getActiveQueryYear();
+        if(!club || !ClubRegions.canBudget() || !this.firebaseDb)return;
+        if(year!==new Date().getFullYear())return showAlertModal('올해 클럽만 변경할 수 있습니다.');
+        try{
+            const version=await ClubYearLedger.revision(this.firebaseDb);
+            const updates={[`clubRegistry/${clubId}/closed`]:closed};
+            if(this.yearlyClubRegistry?.[year]?.[clubId])updates[`yearlyClubRegistry/${year}/${clubId}/closed`]=closed;
+            this.appendAuditUpdate(updates,{action:'UPDATE',targetType:'클럽',targetId:clubId,
+                clubId,clubName:club.name,summary:club.name+' '+(closed?'운영 종료':'운영 재개')});
+            await ClubYearLedger.commit(this.firebaseDb,version,updates);
+        }catch(e){window.reportSaveFailure?.('클럽 운영 상태',e)}
     },
 
     _autoDeduplicateClubs() {
@@ -493,20 +493,21 @@ Object.assign(AppState, {
             });
 
             // 각 유저의 개인 settlementHistory 갱신
-            const settleSnap = await this.firebaseDb.ref('settlements').once('value');
-            settleSnap.forEach(pinChild => {
-                const pinData = pinChild.val();
+            const pins = new Set(Object.values(histSnap.val()||{}).map(e=>e?.creatorPin).filter(k=>k&&k!=='000000'));
+            await Promise.all([...pins].map(async key => {
+                const snap = await this.firebaseDb.ref('settlements/'+key+'/settlementHistory').once('value');
+                const pinData = {settlementHistory:snap.val()};
                 if (!pinData || !Array.isArray(pinData.settlementHistory)) return;
                 pinData.settlementHistory.forEach((entry, idx) => {
                     if (!entry) return;
                     const matchById = clubId && entry.clubId === clubId;
                     const matchByName = !entry.clubId && entry.clubName === oldName;
                     if (matchById || matchByName) {
-                        updates[`settlements/${pinChild.key}/settlementHistory/${idx}/clubName`] = newName;
-                        if (clubId && !entry.clubId) updates[`settlements/${pinChild.key}/settlementHistory/${idx}/clubId`] = clubId;
+                        updates[`settlements/${key}/settlementHistory/${idx}/clubName`] = newName;
+                        if (clubId && !entry.clubId) updates[`settlements/${key}/settlementHistory/${idx}/clubId`] = clubId;
                     }
                 });
-            });
+            }));
 
             if (Object.keys(updates).length > 0) {
                 await this.firebaseDb.ref().update(updates);

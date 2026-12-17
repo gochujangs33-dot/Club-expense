@@ -36,7 +36,7 @@ async function main() {
     const apply = (user, n, slot, ok) => check(user.token,'',ok,{
         ['employeeIndex/'+id]:{uid:user.uid,name:n,slot},
         ['users/'+user.uid]:{name:n,email:user.email,employeeId:id,role:'member',status:'approved',
-            migratedFrom:'E'+id,consent:{version:'test',textHash:'test',agreedAt:{'.sv':'timestamp'}}}
+            homeRegion:'dongtan',migratedFrom:'E'+id,consent:{version:'test',textHash:'test',agreedAt:{'.sv':'timestamp'}}}
     });
     await apply(await account('pending',false),name,'1',false);
     const user = await account('member',true);
