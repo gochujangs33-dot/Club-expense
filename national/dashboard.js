@@ -2,18 +2,18 @@
 (async function(){
  'use strict';
  const $=id=>document.getElementById(id), output=$('output'),main=document.querySelector('main');
- const dialog=document.querySelector('dialog'),status=$('status');
+ const dialog=$('editor'),status=$('status');
  const r=parent===window || !window.frameElement ? null : parent.ClubRegions;
  const close=()=>{window.frameElement?.remove();parent.document.getElementById('national-open')?.focus()};
  $('back').onclick=close;
  const mode=r?.consoleMode,review=mode==='review';
- const fail=e=>{status.textContent=e?.message||'이 화면을 볼 권한이 없습니다.'};
+ const fail=e=>{status.className='';status.textContent=e?.message||'이 화면을 볼 권한이 없습니다.'};
  if(!mode || window.frameElement.id!=='national-console'){
    $('back').onclick=()=>location.replace('../');fail();return
  }
  if(review){
    $('back').textContent=parent.AppState.isAdminMode?'관리자 페이지':'사용자 페이지';
-   document.querySelector('h1').append(node('small','개발자 · 조회 전용'));
+   document.querySelector('h1').append(node('small','개발자 · 정산 규정 편집 가능'));
  }
  const db=r.raw,uid=parent.AppState.firebaseAuth.currentUser.uid;
  const get=async path=>(await db.ref(path).once('value')).val();
@@ -41,8 +41,9 @@
   }
   root.append(t)
  }
- function promptFields(title,fields,save,description='',download=false){
-  if(!download&&!r.isNational)return;
+ function promptFields(title,fields,save,description='',action='national'){
+  const allowed=()=>r.consoleMode===mode&&(action==='report'||(action==='rules'?r.canSetRules():r.isNational));
+  if(!allowed())return;
   const form=dialog.querySelector('form'),area=$('fields');
   dialog.querySelector('h2').textContent=title;
   area.replaceChildren(node('p',description));$('error').textContent='';
@@ -58,7 +59,7 @@
     const submit=form.querySelector('[type=submit]');if(submit.disabled)return;
     submit.disabled=true;
     try{
-      if(r.consoleMode!==mode||(!download&&!r.isNational))throw Error('조회 및 변경 권한을 확인하세요.');
+      if(!allowed())throw Error('조회 및 변경 권한을 확인하세요.');
       await save(Object.fromEntries(new FormData(form)));
       dialog.close();
     }catch(e){$('error').textContent=e.message}
@@ -92,7 +93,7 @@
  }
  async function load(){
    const latest=++gen;
-   main.hidden=true;status.textContent='정산 자료를 확인하고 있습니다.';
+   main.hidden=true;status.className='';status.textContent='정산 자료를 확인하고 있습니다.';
    try{
     const chairUid=await get('nationalControl/uid');
     if(r.consoleMode!==mode||(!review&&chairUid!==uid))throw Error('총회장 접근이 잠겨 있습니다.');
@@ -112,8 +113,11 @@
       const ids=new Set(Object.values(area.members).map(m=>m.employeeId).filter(Boolean).map(String));
       area.registered=ids.size;area.active=[...ids].filter(id=>allIds.has(id)).length;
     }
-    const colors=parent.getClubColorMap(Object.fromEntries(areas.flatMap(a=>a.rows.map(c=>[a.id+'-'+c.id,{name:c.label,chartColor:c.chartColor}]))));
-    areas.forEach(a=>a.rows.forEach(c=>c.color=parent.clubColorFor(c.label,colors,1)));
+    const colors={};
+    for(const a of areas){
+      const map=parent.getClubColorMap(Object.fromEntries(a.rows.map(c=>[c.id,{name:c.name,chartColor:c.chartColor}])));
+      for(const c of a.rows)colors[c.label]=c.color=parent.clubColorFor(c.name,map,1);
+    }
     model={areas,assigned,total,account,year,colors,chairUid,chairName};
     status.textContent='';main.hidden=false;render();
    }catch(e){
@@ -155,12 +159,21 @@
     section('총회장').append(node('p',name+' · '+(r.enabled?'운영 중':'기능 잠금')));
   }
   const box=section('지역 운영진 · 조회 전용');
-  table(box,['지역','회장','관리자'],shown().map(a=>{
-    const entries=Object.entries(a.members);
-    const chair=a.office.chair||(a.id==='dongtan'&&entries.find(([,u])=>u.legacyRole==='president')?.[0]);
-    const admins=entries.filter(([k,u])=>k!==chair&&(a.office.admins?.[k]??(a.id==='dongtan'&&u.legacyRole==='admin'))).map(([,u])=>u.name);
-    return [a.name,chair?(a.members[chair]?.name||'지정됨 · 이름 미확인'):'미지정',admins.join(', ')||'미지정']
-  }));
+  const directory=node('div','운영진을 확인하고 있습니다.');box.append(directory);
+  const areas=shown();
+  Promise.all(areas.map(async a=>{
+    const [office,members,legacy]=await Promise.all([get('regionOffices/'+a.id),get('regionMembers/'+a.id),
+      a.id==='dongtan'?r.dongtanOfficers():{}]);
+    const names={...members,...legacy};
+    const chair=office?.chair||Object.keys(legacy).find(k=>legacy[k].legacyRole==='president');
+    const name=k=>names[k]?.name||'지정됨 · 이름 미확인';
+    const keys=new Set([...Object.keys(legacy),...Object.keys(office?.admins||{})]);
+    const admins=[...keys].filter(k=>k!==chair&&(office?.admins?.[k]??(legacy[k]?.legacyRole==='admin'))).map(name);
+    return [a.name,chair?name(chair):'미지정',admins.join(', ')||'미지정']
+  })).then(rows=>{
+    if(!box.isConnected||mode!==r.consoleMode)return;
+    directory.replaceChildren();table(directory,['지역','회장','관리자'],rows)
+  }).catch(()=>{directory.textContent='운영진을 불러오지 못했습니다. 새로고침해 주세요.'});
   if(review)return;
   box.append(btn('총회장 권한 이관',()=>{
    const people=model.areas.flatMap(a=>Object.values(a.members).filter(m=>m.uid!==uid).map(m=>[m.uid,a.name+' '+m.name]));
@@ -239,6 +252,10 @@
  }
  function render(){
    charts.forEach(c=>c.destroy());charts=[];output.replaceChildren();
+   if(status.className==='saved'){status.className='';status.textContent=''}
+   document.body.classList.toggle('chart-view',nav===2);
+   $('expand').hidden=nav!==2;
+   if(nav!==2)setExpanded(false);
    $('scope').value=scope;$('year').value=year;
    $('menu').replaceChildren(...tabs.map((t,i)=>{const b=btn(t,()=>{nav=i;render()});if(i===nav)b.className='active';return b}));
    if(nav===0){
@@ -323,14 +340,27 @@
     const rules=parent.AppState.getRulesForYear(year);
     const labels={limit1:'가 한도',limit2:'나 한도',rate2:'나 자부담 비율',limit3:'다 한도',rate3:'다 초과분 비율',deduction4:'라 공제액',facilityLimit:'시설·장비 한도',prizeLimit:'상품비 한도'};
     const fields=Object.entries(labels).map(([k,label])=>[k,label+(k.startsWith('rate')?' (%)':' (원)'),k.startsWith('rate')?Math.round(rules[k]*100):rules[k]]);
-    fields.forEach(([,label,v])=>box.append(node('p',label+'　'+fmt(v))));
-    if(review||year<thisYear)return;
-    const persist=async next=>{
-      const updates={['globalSettings/yearlyRules/'+year]:next,['national/rulesLog/'+db.ref('national').push().key]:{by:uid,at:Date.now(),year,previous:rules,next}};
-      if(year===thisYear)updates['globalSettings/rules']=next;
-      await db.ref().update(updates);await load()
+    const list=node('dl',null,'policies');
+    for(const [key,label,v] of fields){
+      const item=node('div');item.dataset.rule=key;
+      item.append(node('dt',labels[key]),node('dd',fmt(v)+(key.startsWith('rate')?'%':'원')));list.append(item)
+    }
+    box.append(list);
+    if(!r.canSetRules()||year<thisYear)return;
+    const save=async next=>{
+      const latest=parent.AppState.getRulesForYear(year);
+      if(Object.keys(labels).some(k=>latest[k]!==rules[k]))throw Error('다른 화면에서 규정이 변경됐습니다. 창을 닫고 새 값을 확인하세요.');
+      try{
+        if(next)await parent.AppState.updateRules(next,year);
+        else await parent.AppState.resetRules(year);
+        status.textContent=year+'년 공통 정산 규정을 저장했습니다.';
+        status.className='saved';
+      }catch(error){
+        parent.reportSaveFailure?.('공통 정산 규정 저장',error,{notify:false});
+        throw error
+      }
     };
-    box.append(btn('구간과 비율 설정',()=>promptFields('전사 공통 정산 규정',fields,async values=>{
+    const edit=btn('구간과 비율 설정',()=>promptFields(year+'년 공통 정산 규정',fields,async values=>{
       const next={...rules};
       for(const [k,label] of fields){
        const v=Number(values[k]),percent=k.startsWith('rate');
@@ -338,8 +368,12 @@
        next[k]=percent?v/100:v
       }
       if(next.limit1>=next.limit2||next.limit2>=next.limit3||next.deduction4>next.limit3)throw Error('구간 순서와 공제액을 확인하세요.');
-      await persist(next)
-    },year+'년 전국 모든 클럽에 공통 적용합니다.')),btn('기본값 복원',async()=>{if(confirm(year+'년 기준을 초기화할까요?'))await persist(parent.ClubRegions.defaults())}))
+      await save(next)
+    },year+'년 전국 모든 클럽에 공통 적용합니다.','rules'));
+    edit.className='primary';
+    const actions=node('div',null,'tools');
+    actions.append(edit,btn('기본값 복원',async()=>{if(confirm(year+'년 기준을 초기화할까요?'))await save(null)}));
+    box.append(node('small','저장한 규정은 같은 연도의 관리자 페이지에도 바로 반영됩니다.'),actions)
  }
  function reports(){
    const box=section('연간 결산 자료');
@@ -351,22 +385,137 @@
    const a=currentReport();
    promptFields('연간 결산 PPT',[['detail','보고서 구성',[['full','상세본'],['brief','요약본']]]],async v=>{
     await window.NationalReport.download(a,v.detail==='full',parent.AppState.getRulesForYear(year))
-   },a.title+' · '+a.clubs.length+'개 클럽 · 정산 '+a.count+'건 · 지원금 '+won(a.paid)+' · 개인 명단 제외',true)
+   },a.title+' · '+a.clubs.length+'개 클럽 · 정산 '+a.count+'건 · 지원금 '+won(a.paid)+' · 개인 명단 제외','report')
+ }
+ function setExpanded(on){
+   document.body.classList.toggle('expanded',on);
+   $('expand').textContent=on?'전체 화면 종료':'차트 전체 화면';
+   $('expand').setAttribute('aria-pressed',String(on));
+   if(on)window.scrollTo(0,0)
+ }
+ $('expand').onclick=()=>setExpanded(!document.body.classList.contains('expanded'));
+ window.addEventListener('keydown',e=>{
+   if(e.key==='Escape'&&!document.querySelector('dialog[open]'))setExpanded(false)
+ });
+ const compactWon=n=>Math.abs(n)>=100000000?fmt(Math.round(n/10000000)/10)+'억':
+    Math.abs(n)>=10000?fmt(Math.round(n/1000)/10)+'만':fmt(n);
+ const valueText=(plot,n)=>fmt(n)+plot.unit;
+ function drawPlot(card,plot,large=false){
+   const pie=plot.type==='doughnut', horizontal=!!plot.horizontal, monthly=!!plot.monthly;
+   const area=node('div',null,'plot'),canvas=node('canvas');
+   canvas.setAttribute('role','img');canvas.setAttribute('aria-label',plot.title+' ('+plot.unit+')');
+   area.append(canvas);card.append(area);
+   if(horizontal){area.classList.add('ranking');area.style.setProperty('--count',plot.labels.length)}
+   const values=plot.series[0].values;
+   const total=pie?values.reduce((s,n)=>s+n,0):0;
+   if(pie){
+     const list=node('ul',null,'pie-values');
+     plot.labels.forEach((label,i)=>{
+       const row=node('li'),marker=node('i');
+       marker.style.backgroundColor=plot.series[0].color[i];
+       row.append(marker,node('span',label),node('strong',won(values[i])),node('span',pct(values[i],total)));
+       list.append(row)
+     });
+     card.append(list)
+   }
+   // 가로 막대는 오른쪽에 원 단위 값을 정렬하고, 월별 막대는 동탄 차트와 같이 월 합계를 표시한다.
+   const dataLabels={
+     id:'nationalValues',
+     beforeLayout(chart){
+       if(!horizontal)return;
+       const {ctx,width}=chart;
+       ctx.save();
+       ctx.font=(large?13:11)+'px "Malgun Gothic",sans-serif';
+       const left=Math.max(...plot.labels.map(name=>ctx.measureText(name).width))+10;
+       ctx.font='700 '+(large?14:width<420?11:12)+'px "Malgun Gothic",sans-serif';
+       const right=Math.max(...values.map(n=>ctx.measureText(valueText(plot,n)).width))+10;
+       ctx.restore();
+       chart.options.layout.padding={left:Math.min(left,width*.42),right:Math.min(right,width*.37),top:1,bottom:1}
+     },
+     afterDatasetsDraw(chart){
+       const {ctx,chartArea:box,width}=chart;
+       ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#233455';
+       ctx.font='700 '+(large?14:width<420?11:12)+'px "Malgun Gothic",sans-serif';
+       const meta=chart.getDatasetMeta(0);
+       if(pie){
+         const arc=meta.data[0];
+         if(arc&&arc.innerRadius>=29)ctx.fillText(won(total),arc.x,arc.y,arc.innerRadius*1.9);
+       }else if(horizontal){
+         ctx.textAlign='right';
+         meta.data.forEach((bar,i)=>{
+           ctx.save();
+           ctx.font=(large?13:11)+'px "Malgun Gothic",sans-serif';ctx.fillStyle='#374760';
+           ctx.fillText(plot.labels[i],box.left-7,bar.y,box.left-8);
+           ctx.restore();
+           ctx.fillStyle=plot.pct?parent.getUsageRiskColor(values[i],true):'#233455';
+           ctx.fillText(valueText(plot,values[i]),width-1,bar.y,width-box.right-6)
+         });
+       }else{
+         const slot=box.width/plot.labels.length;
+         meta.data.forEach((bar,i)=>{
+           const bars=plot.series.map((s,j)=>({el:chart.getDatasetMeta(j).data[i],n:s.values[i]}));
+           const top=Math.min(...bars.map(b=>b.el.y));
+           const label=(amount,x,y)=>{
+             let text=valueText(plot,amount);
+             if(plot.unit==='원'&&ctx.measureText(text).width>slot-4)text=compactWon(amount);
+             ctx.fillText(text,x,y,Math.max(1,slot-3))
+           };
+           if(plot.comparison){
+             const x=chart.scales.x.getPixelForTick(i);
+             bars.forEach((b,j)=>{
+               ctx.fillStyle=j?'#4338b2':'#52647d';
+               label(b.n,x,top-10-j*15)
+             })
+           }else label(bars.reduce((s,b)=>s+b.n,0),bar.x,top-10)
+         })
+       }
+       ctx.restore()
+     }
+   };
+   const axis={beginAtZero:true,stacked:monthly,border:{display:false},grid:{color:'#edf0f6'},
+      ticks:{maxTicksLimit:5,precision:plot.pct?1:0,font:{size:11},callback:n=>plot.unit==='원'?compactWon(n):fmt(n)+plot.unit},
+      ...(plot.pct?{suggestedMax:100}:{}),...(horizontal?{display:false}:{})};
+   const categories={stacked:monthly,border:{display:false},grid:{display:false},
+     ticks:{autoSkip:false,maxRotation:0,color:'#374760',font:{size:large?13:11},padding:3}};
+   return new Chart(canvas,{
+     type:pie?'doughnut':'bar',plugins:[dataLabels],
+     data:{labels:plot.labels,datasets:plot.series.map(s=>({label:s.name,data:s.values,backgroundColor:s.color,
+       ...(pie?{borderWidth:2}:{borderRadius:3,maxBarThickness:large?46:36})}))},
+     options:{maintainAspectRatio:false,animation:false,indexAxis:horizontal?'y':'x',cutout:pie?'66%':undefined,
+       layout:{padding:{top:pie||horizontal?0:plot.comparison?36:22}},
+       scales:pie?{}:horizontal?{x:axis,y:{display:false}}:{x:categories,y:axis},
+       plugins:{legend:{display:!pie&&plot.series.length>1,position:'bottom',onClick:()=>{},
+         labels:{boxWidth:12,boxHeight:8,padding:7,font:{size:11},color:'#374760'}},
+         tooltip:{callbacks:{label:c=>c.dataset.label+' '+valueText(plot,c.raw)}}}}
+   })
+ }
+ const detail=$('chart-detail');
+ let enlarged;
+ $('close-chart').onclick=()=>detail.close();
+ detail.onclose=()=>{enlarged?.destroy();$('detail-body').replaceChildren()};
+ function expandPlot(plot){
+   $('chart-detail-title').textContent=year+'년 · '+(r.names[scope]||'전국')+' · '+plot.title;
+   const body=$('detail-body');
+   detail.showModal();
+   enlarged=drawPlot(body,plot,true);
+   table(body,[plot.horizontal?'클럽':plot.monthly||plot.comparison?'월':'항목',...plot.series.map(s=>s.name)],
+    plot.labels.map((name,i)=>[name,...plot.series.map(s=>valueText(plot,s.values[i]))]))
  }
  function chartsView(short){
    const root=node('div',null,'graphs');output.append(root);
-   const result=currentReport(), list=window.NationalReport.series(result);
+   const list=window.NationalReport.series(currentReport());
    for(const plot of (short?list.slice(0,2):list)){
-    const card=section(plot.title,root);
-    if(!plot.labels.length){card.append(node('p','해당 기간의 집계 자료가 없습니다.'));continue}
-    const area=node('div',null,'plot'),c=node('canvas');area.append(c);card.append(area);
-    if(plot.horizontal)area.style.height=Math.max(260,plot.labels.length*34)+'px';
-    charts.push(new Chart(c,{type:plot.type||'bar',data:{labels:plot.labels,datasets:plot.series.map(s=>({label:s.name,data:s.values,backgroundColor:s.color}))},
-      options:{maintainAspectRatio:false,indexAxis:plot.horizontal?'y':'x',
-        scales:plot.type==='doughnut'?{}:{[plot.horizontal?'x':'y']:{beginAtZero:true,...(plot.pct?{suggestedMax:100}:{})}},
-        plugins:{legend:{display:plot.type==='doughnut'||plot.series.length>1},tooltip:{callbacks:{label:c=>c.dataset.label+' '+fmt(c.raw)+plot.unit}}}}
-    }));
-    if(plot.note)card.append(node('small',plot.note));
+     const card=section(null,root),header=node('div',null,'chart-heading');
+     header.append(node('h2',plot.title));card.append(header);
+     card.classList.toggle('monthly',!!plot.monthly);
+     card.classList.toggle('comparison',!!plot.comparison);
+     card.classList.toggle('donut',plot.type==='doughnut');
+     card.classList.toggle('participation',!!plot.pct&&!plot.horizontal);
+     if(!plot.labels.length){card.append(node('p','해당 기간의 집계 자료가 없습니다.'));continue}
+     const more=btn('확대',()=>expandPlot(plot));
+     more.setAttribute('aria-label',plot.title+' 확대');header.append(more);
+     charts.push(drawPlot(card,plot));
+     if(plot.note)card.append(node('small',plot.note));
    }
  }
  for(let y=thisYear+1;y>=Math.min(2026,thisYear);y--)$('year').add(new Option(y+'년',y));
@@ -375,5 +524,8 @@
  $('year').onchange=()=>{year=Number($('year').value);load()};
  $('scope').onchange=()=>{scope=$('scope').value;render()};
  $('report').onclick=exportReport;$('reload').onclick=load;
+ window.addEventListener('club-rules-change',()=>{
+   if(nav===5&&model&&!main.hidden){output.replaceChildren();policies()}
+ });
  await load()
 })();

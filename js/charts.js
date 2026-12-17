@@ -550,8 +550,7 @@
     };
     if (typeof Chart !== 'undefined') Chart.register(dashboardChartThemePlugin);
     // 예산 소진율 위험도 색상 (안전/주의/초과) — 소진율 % 라벨 글씨색에만 사용
-    function getUsageRiskColor(ratio) {
-        const isLight = typeof document !== 'undefined' && document.documentElement.getAttribute('data-app-theme') === 'light';
+    function getUsageRiskColor(ratio, isLight = typeof document !== 'undefined' && document.documentElement.getAttribute('data-app-theme') === 'light') {
         if (isLight) {
             return ratio >= 100 ? 'rgb(220, 38, 38)' : ratio >= 80 ? 'rgb(217, 119, 6)' : 'rgb(5, 150, 105)';
         }
@@ -1563,6 +1562,7 @@
     window.renderAllCharts = renderAllCharts;
     window.updateChartsBudgetStats = updateChartsBudgetStats;
     window.getClubColorMap = getClubColorMap;
+    window.getUsageRiskColor = getUsageRiskColor;
     window.clubColorFor = clubColorFor;
     window.resolveClubBaseColor = resolveClubBaseColor;
     window.requestChartEntranceAnimation = requestChartEntranceAnimation;

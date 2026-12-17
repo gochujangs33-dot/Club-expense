@@ -17,7 +17,7 @@ window.NationalReport = (() => {
         const charts=[];
         function add(title,labels,series,unit,options={}){charts.push({title,labels,series,unit,...options})}
         const one=(name,values,color)=>[{name,values,color}];
-        add('지역별 월간 지원금',labels,areas.map(a=>({name:a.name,values:a.monthly.slice(0,months),color:regionColors[a.id]})),'원');
+        add('지역별 월간 지원금',labels,areas.map(a=>({name:a.name,values:a.monthly.slice(0,months),color:regionColors[a.id]})),'원',{monthly:true});
         const areaLabels=areas.map(a=>a.name),colors=areas.map(a=>regionColors[a.id]);
         add('지역별 예산 배정',areaLabels,one('지역 예산',areas.map(a=>a.limit),colors),'원');
         function rank(title,k,unit){
@@ -42,7 +42,7 @@ window.NationalReport = (() => {
         const prior=areas.filter(a=>a.previous);
         const comparison=y=>labels.map((_,i)=>prior.reduce((n,a)=>n+a[y][i],0));
         add('전년 동기 대비 지원금',prior.length?labels:[],[{name:(report.year-1)+'년',values:comparison('previous'),color:'#9CAEC9'},
-            {name:report.year+'년',values:comparison('monthly'),color:'#6458E7'}],'원',{note:'비교 대상 '+prior.map(a=>a.name).join(', ')});
+            {name:report.year+'년',values:comparison('monthly'),color:'#6458E7'}],'원',{comparison:true,note:'비교 대상 '+prior.map(a=>a.name).join(', ')});
         return charts;
     }
     function hex(s){

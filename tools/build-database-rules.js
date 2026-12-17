@@ -71,7 +71,8 @@ const admin = r => {
 };
 const grant = r => `(${chair(r)} || (!(${open}) && ${dev} && ${r} == 'dongtan'))`;
 const total = r => `(${national} || (!(${open}) && (${chair(r)} || ${dev})))`;
-const policy = total(D);
+// 공통 규정은 총회장 운영 여부와 무관하게 동탄 회장과 개발자도 같은 경로에 저장한다.
+const policy = `(${national} || ${chair(D)} || ${dev})`;
 const keyValid = key => {
   const uid=`root.child('regionMembers').child($region).child(${key}).child('uid').val()`;
   return `(root.child('users').child(${key}).child('migratedTo').isString() && root.child('users').child(${key}).child('migratedTo').val() == ${uid} && root.child('users').child(${uid}).child('migratedFrom').val() == ${key} && root.child('users').child(${uid}).child('status').val() == 'approved' && ${belongs(uid,'$region')})`;
@@ -171,7 +172,9 @@ const rules = {
     },
     directoryImportedIds:{$id:{'.write':`${M} && newData.exists()`}},
     users: {
-      '.read':dev,'.write':dev,
+      // 별도 개방된 총회장은 동탄 기존 직책 조회만 허용하며 전체 회원 목록은 개발자 전용이다.
+      '.indexOn':['role'],
+      '.read':`${dev} || (${national} && query.orderByChild == 'role' && (query.equalTo == 'president' || query.equalTo == 'admin'))`,'.write':dev,
       $key: {
         '.read': `(auth != null && auth.token.firebase.sign_in_provider == 'anonymous' && $key.matches(/^[0-9]{6}$/) && !data.child('migratedTo').exists()) || (auth != null && auth.uid == $key) || (${V} && root.child('users/' + auth.uid + '/status').val() == 'approved' && $key == ${P} && (!data.exists() || data.child('migratedTo').val() == auth.uid))`,
         '.write': `${MIGRATE_CREATE} || (${SIGNUP_CREATE} && ${areaOK("newData.child('homeRegion').val()")}) || ${EMP_RECORD_CREATE}`,

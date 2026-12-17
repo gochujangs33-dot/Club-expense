@@ -41,27 +41,31 @@ window.__installRulesState = function (targetAppState) {
             return { ...DefaultRules, ...(this._baseRules || this.rules || {}) };
         },
 
-        saveGlobalRules(auditEvent = null, targetYear = null) {
-            if (!this.firebaseDb) return Promise.resolve(false);
+        async saveGlobalRules(auditEvent, targetYear, rulesSnapshot, previousRules) {
+            if (!this.firebaseDb || !ClubRegions.canSetRules()) throw Error('정산 규정 변경 권한을 확인하세요.');
             const currentYear = new Date().getFullYear();
             const saveYear = Number(targetYear) || currentYear;
-            const rulesSnapshot = targetYear && this.yearlyRules && this.yearlyRules[String(saveYear)]
-                ? { ...this.yearlyRules[String(saveYear)] }
-                : { ...this.rules };
+            const {limit1,limit2,limit3,rate2,rate3,deduction4,prizeLimit,facilityLimit}=rulesSnapshot;
+            if (![limit1,limit2,limit3,deduction4,prizeLimit,facilityLimit].every(n=>Number.isSafeInteger(n)&&n>=0)
+                || !prizeLimit || !facilityLimit || limit1>=limit2 || limit2>=limit3 || deduction4>limit3
+                || ![rate2,rate3].every(n=>Number.isFinite(n)&&n>=0&&n<=1)) {
+                throw Error('한도와 공제액, 구간 순서 및 자부담 비율(0~100%)을 확인하세요.');
+            }
             const updates = {
                 [`globalSettings/yearlyRules/${saveYear}`]: rulesSnapshot
             };
             if (saveYear === currentYear) {
                 updates['globalSettings/rules'] = rulesSnapshot;
-                this._baseRules = { ...DefaultRules, ...rulesSnapshot };
             }
             if (auditEvent) this.appendAuditUpdate(updates, auditEvent);
-            return this.firebaseDb.ref().update(updates)
-                .then(() => true)
-                .catch(err => {
-                    console.error('globalSettings 저장 실패:', err);
-                    return false;
-                });
+            if (ClubRegions.isNational) {
+                const log=ClubRegions.raw.ref('national/rulesLog').push();
+                updates['national/rulesLog/'+log.key]={by:this.firebaseAuth.currentUser.uid,at:firebase.database.ServerValue.TIMESTAMP,
+                    year:saveYear,previous:previousRules,next:rulesSnapshot};
+            }
+            // 화면 상태는 공유 설정 구독에서만 갱신한다. 쓰기 거부 시에도 서버 기준으로 복구된다.
+            await this.firebaseDb.ref().update(updates);
+            return true;
         },
 
         updateRules(newRules, targetYear = null) {
@@ -69,17 +73,7 @@ window.__installRulesState = function (targetAppState) {
             const saveYear = Number(targetYear) || currentYear;
             const previousRules = this.getRulesForYear(saveYear);
             const mergedRules = { ...DefaultRules, ...newRules };
-            this.yearlyRules = { ...(this.yearlyRules || {}), [String(saveYear)]: mergedRules };
-            if (saveYear === currentYear) {
-                this._baseRules = { ...mergedRules };
-            }
-            // 현재 활성 조회 연도와 일치하거나 올해 수정인 경우 즉시 AppState.rules에 반영
-            const activeYear = typeof this.getActiveQueryYear === 'function' ? this.getActiveQueryYear() : currentYear;
-            if (saveYear === activeYear || saveYear === currentYear) {
-                this.rules = { ...mergedRules };
-                this.save();
-            }
-            this.saveGlobalRules({
+            return this.saveGlobalRules({
                 action: 'UPDATE',
                 targetType: '정산 구간 변경',
                 targetLabel: `${saveYear}년 정산 기준`,
@@ -103,24 +97,14 @@ window.__installRulesState = function (targetAppState) {
                     이전시설비한도: previousRules.facilityLimit,
                     변경시설비한도: mergedRules.facilityLimit
                 }
-            }, saveYear);
-            this.render();
+            }, saveYear, mergedRules, previousRules);
         },
 
         resetRules(targetYear = null) {
             const currentYear = new Date().getFullYear();
             const saveYear = Number(targetYear) || currentYear;
             const previousRules = this.getRulesForYear(saveYear);
-            this.yearlyRules = { ...(this.yearlyRules || {}), [String(saveYear)]: { ...DefaultRules } };
-            if (saveYear === currentYear) {
-                this._baseRules = { ...DefaultRules };
-            }
-            const activeYear = typeof this.getActiveQueryYear === 'function' ? this.getActiveQueryYear() : currentYear;
-            if (saveYear === activeYear || saveYear === currentYear) {
-                this.rules = { ...DefaultRules };
-                this.save();
-            }
-            this.saveGlobalRules({
+            return this.saveGlobalRules({
                 action: 'UPDATE',
                 targetType: '정산 기준',
                 targetLabel: `${saveYear}년 정산 기준`,
@@ -144,8 +128,7 @@ window.__installRulesState = function (targetAppState) {
                     이전시설비한도: previousRules.facilityLimit,
                     기본시설비한도: DefaultRules.facilityLimit
                 }
-            }, saveYear);
-            this.render();
+            }, saveYear, { ...DefaultRules }, previousRules);
         }
     });
 };
@@ -191,6 +174,7 @@ window.__installRulesUI = function (B) {
         const yearRules = AppState.getRulesForYear(targetYear);
         AppState.rules = { ...yearRules };
         setAdminRulesFormValues(yearRules);
+        document.getElementById('national-console')?.contentWindow?.dispatchEvent(new Event('club-rules-change'));
     };
 
     syncActiveRulesForQueryYear();
@@ -199,8 +183,14 @@ window.__installRulesUI = function (B) {
     // Admin: 정산 비율 저장 (연도별 관리)
     const adminSaveRulesBtn = document.getElementById('admin-save-rules-btn');
     if (adminSaveRulesBtn) {
-        adminSaveRulesBtn.addEventListener('click', () => {
+        adminSaveRulesBtn.addEventListener('click', async () => {
+            if (!ClubRegions.canSetRules() || adminSaveRulesBtn.disabled) return;
             const targetYear = getSelectedAdminRulesYear();
+            const inputs = [...document.querySelectorAll('#rules-management-card input[id^="admin-setting-"]')];
+            if (inputs.some(el=>!el.value.trim() || !el.checkValidity() || !/^[\d,]+$/.test(el.value.trim()))) {
+                showAlertModal('정산 한도와 비율을 정수로 입력해 주세요.');
+                return;
+            }
             const limit1 = parseAmount(document.getElementById('admin-setting-limit1').value);
             const limit2 = parseAmount(document.getElementById('admin-setting-limit2').value);
             const rate2 = (parseInt(document.getElementById('admin-setting-rate2').value, 10) || 0) / 100;
@@ -208,11 +198,17 @@ window.__installRulesUI = function (B) {
             const rate3 = (parseInt(document.getElementById('admin-setting-rate3').value, 10) || 0) / 100;
             const deduction4 = parseAmount(document.getElementById('admin-setting-deduction4').value);
             const prizeLimitEl = document.getElementById('admin-setting-prize-limit');
-            const prizeLimit = prizeLimitEl ? (parseAmount(prizeLimitEl.value) || 500000) : 500000;
+            const prizeLimit = parseAmount(prizeLimitEl.value);
             const facilityLimitEl = document.getElementById('admin-setting-facility-limit');
-            const facilityLimit = facilityLimitEl ? (parseAmount(facilityLimitEl.value) || 85000) : 85000;
-            AppState.updateRules({ limit1, limit2, rate2, limit3, rate3, deduction4, prizeLimit, facilityLimit }, targetYear);
-            alert(`${targetYear}년 정산 구간 및 한도 설정이 저장되었습니다.`);
+            const facilityLimit = parseAmount(facilityLimitEl.value);
+            adminSaveRulesBtn.disabled=true;
+            try {
+                await AppState.updateRules({ limit1, limit2, rate2, limit3, rate3, deduction4, prizeLimit, facilityLimit }, targetYear);
+                showAlertModal(`${targetYear}년 공통 정산 규정을 저장했습니다.`);
+            } catch (err) {
+                window.reportSaveFailure?.('공통 정산 규정 저장',err,{notify:false});
+                showAlertModal('정산 규정을 저장하지 못했습니다. '+err.message);
+            } finally { adminSaveRulesBtn.disabled=false; }
         });
     }
 
@@ -220,12 +216,13 @@ window.__installRulesUI = function (B) {
     const adminResetRulesBtn = document.getElementById('admin-reset-rules-btn');
     if (adminResetRulesBtn) {
         adminResetRulesBtn.addEventListener('click', () => {
+            if (!ClubRegions.canSetRules()) return;
             const targetYear = getSelectedAdminRulesYear();
             showConfirmModal(
                 `${targetYear}년 정산 구간 및 한도 설정을 기본값으로 복원하시겠습니까?`,
-                () => {
-                    AppState.resetRules(targetYear);
-                    setAdminRulesFormValues(AppState.getRulesForYear(targetYear));
+                async () => {
+                    try { await AppState.resetRules(targetYear); }
+                    catch(err){ window.reportSaveFailure?.('공통 정산 규정 복원',err); }
                 },
                 '복원',
                 '기본값 복원 확인',

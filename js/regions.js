@@ -143,7 +143,24 @@ window.ClubRegions = (() => {
         ? (national && enabled ? 'national' : developer() ? 'review' : '') : '';
     const canBudget = () => chair() || (developer() && !enabled && active === 'dongtan');
     const canSetTotal = () => !enabled && (chair() || developer());
-    const canSetRules = () => !enabled && active === 'dongtan' && (chair() || developer());
+    const canSetRules = () => !host && (developer() || (active === 'dongtan' && chair()) || (national && enabled));
+    // 동탄의 기존 운영진은 지역 도입 후 아직 로그인하지 않은 경우도 있다.
+    // 이름·직책만 표시용으로 합치고 가입 회원 수, 이관 후보, 실제 권한은 변경하지 않는다.
+    async function dongtanOfficers(){
+        const users=db.ref('users');
+        const records=developer() ? (await users.once('value')).val()||{} :
+            Object.assign({},...await Promise.all(['president','admin'].map(async role=>
+                (await users.orderByChild('role').equalTo(role).once('value')).val())));
+        const result={};
+        for(const [key,u] of Object.entries(records)){
+            if(!u?.name||u.migratedFrom||u.status==='removed'||!/^(?:\d{6}|E[\w-]{1,20})$/.test(key))continue;
+            const account=records[u.migratedTo];
+            if((account?.homeRegion||u.homeRegion||'dongtan')!=='dongtan'||account?.status==='removed')continue;
+            const legacyRole=AppState.normalizeUserRole(u,key);
+            if(legacyRole==='admin'||legacyRole==='president')result[key]={name:u.name,legacyRole};
+        }
+        return result;
+    }
     function refreshRole(data) {
         if (data) profile = data;
         const old = AppState.hasAdminAccess;
@@ -431,7 +448,7 @@ window.ClubRegions = (() => {
         return true;
     }
     return {names,ids,valid,path,ref,host,context,bind,ready,role,refreshRole,adminMembers,decorate,regionStorage,canAllocate,defaults:()=>({...DefaultRules}),
-        addOtherClubs,canBudget,canSetTotal,canSetRules,chair,developer,
+        addOtherClubs,canBudget,canSetTotal,canSetRules,chair,developer,dongtanOfficers,
         get active(){return active},get home(){return home},get raw(){return db},
         get consoleMode(){return consoleMode()},get viewIds(){return consoleMode()==='review'?reviewIds:ids},
         get isNational(){return national&&enabled},get enabled(){return enabled}

@@ -331,17 +331,25 @@ window.__installAuthFirebaseState = function (targetAppState) {
         // 관리자가 저장한 자부담 구간/비율 설정 및 공통 비고 항목을 모든 유저에게 실시간 동기화
         loadGlobalSettings() {
             if (!this.firebaseDb) return;
+            // 올해 규정과 연도별 규정이 같은 저장으로 도착하면 최신 값으로 한 번만 다시 그린다.
+            let pendingRulesRefresh = false;
+            const refreshRules = () => {
+                if (pendingRulesRefresh) return;
+                pendingRulesRefresh = true;
+                queueMicrotask(() => {
+                    pendingRulesRefresh = false;
+                    if (!this.isLoggedIn) return;
+                    if (typeof window._onYearlyRulesUpdate === 'function') window._onYearlyRulesUpdate();
+                    else this.rules = this.getRulesForYear(this.getActiveQueryYear());
+                    window._onGlobalSettingsUpdate?.();
+                });
+            };
             this.firebaseDb.ref('globalSettings/rules').off('value');
             this.firebaseDb.ref('globalSettings/rules').on('value', snapshot => {
                 const rules = snapshot.val();
                 if (rules && typeof rules === 'object') {
                     this._baseRules = { ...DefaultRules, ...rules };
-                    if (typeof window._onYearlyRulesUpdate === 'function') {
-                        window._onYearlyRulesUpdate();
-                    } else {
-                        this.rules = { ...this.rules, ...rules };
-                    }
-                    if (typeof window._onGlobalSettingsUpdate === 'function') window._onGlobalSettingsUpdate();
+                    refreshRules();
                 }
             }, err => console.error('globalSettings 로딩 실패:', err));
 
@@ -358,7 +366,7 @@ window.__installAuthFirebaseState = function (targetAppState) {
             this.firebaseDb.ref('globalSettings/yearlyRules').on('value', snapshot => {
                 const yrMap = snapshot.val();
                 this.yearlyRules = (yrMap && typeof yrMap === 'object') ? yrMap : {};
-                if (typeof window._onYearlyRulesUpdate === 'function') window._onYearlyRulesUpdate();
+                refreshRules();
             }, err => console.error('globalSettings/yearlyRules 로딩 실패:', err));
 
             this.firebaseDb.ref('globalSettings/emailWebhookUrl').off('value');

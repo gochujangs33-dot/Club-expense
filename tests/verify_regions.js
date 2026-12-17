@@ -43,7 +43,12 @@ async function main(){
   await call(dev.token,'regionalData/naju/requests');
   await call(dev.token,'regionalData/naju',{clubTotalBudget:10000},401);
   await call(chair.token,'national',null,401);
-  await call(chair.token,'globalSettings',{rules:{limit1:1}},401);
+  await call(member.token,'users',null,401);
+  for(const u of [chair,dev,member]){
+   await call(u.token,'globalSettings',{rules:{limit1:31000},'yearlyRules/2026':{limit1:31000}});
+  }
+  for(const u of [admin,naju,other])await call(u.token,'globalSettings',{rules:{limit1:1}},401);
+  await call(chair.token,'',{clubTotalBudget:10},401);
   await call(member.token,'national',{test:true});
   await call(member.token,'nationalControl',{enabled:true},401);
  } finally {await call('owner','nationalControl',{enabled:false})}
