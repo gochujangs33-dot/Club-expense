@@ -1,0 +1,49 @@
+'use strict';
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),vm=require('node:vm');
+const context=vm.createContext({console});
+context.window=context;
+for(const file of ['js/calc-locked.js','national/reports.js']){
+    vm.runInContext(fs.readFileSync(__dirname+'/../'+file,'utf8'),context);
+}
+const {NationalReport:report}=context;
+const calculator=vm.runInContext('SettlementCalculator',context);
+const rules=vm.runInContext('DefaultRules',context);
+// CALCULATION_SPEC 예시 A~C 및 계산식_명세서의 80,000원 사례
+for(const [n,category,amount,corporateAmount,personalAmount,expected] of [
+    [6,'EVENT',360000,300000,60000,[12000,72000,300000,60000]],
+    [1,'FACILITY',150000,85000,65000,[0,0,85000,65000]],
+    [10,'EVENT',800000,800000,null,[20000,200000,800000,0]],
+    [1,'EVENT',80000,60000,20000,[20000,20000,60000,20000]]
+]){
+    const result=calculator.calculate(n,[{category,amount,corporateAmount,personalAmount}],0,rules);
+    assert.equal(result._validation.valid,true);
+    assert.deepEqual([result.perPersonSelfPay,result.totalSelfPay,result.itemSupportAmount,result.itemSelfPay],expected);
+}
+const club=(ids,prior,support)=>({people:new Set(ids),count:1,prior,support});
+const dongtan={id:'dongtan',name:'동탄',limit:500000,paid:360000,support:370000,left:130000,monthly:[300000,60000],
+    self:80000,cost:[440000,0,0],registered:4,active:2,count:2,
+    rows:[club(['100','101'],10000,310000),club(['101'],0,60000)]};
+const naju={id:'naju',name:'나주',limit:100000,paid:85000,support:85000,left:15000,monthly:[85000,0],
+    self:65000,cost:[0,150000,0],registered:0,active:0,count:1,rows:[club(['100','102'],0,85000)]};
+for(const a of [dongtan,naju])a.unique=report.participants(a.rows).size;
+const model={year:2026,total:700000};
+const all=report.describe(model,[dongtan,naju],2);
+assert.deepEqual([all.limit,all.support,all.paid,all.count,all.unique],[700000,455000,445000,3,3]);
+assert.equal(report.describe(model,[dongtan],2).limit,700000);
+assert.equal(report.describe(model,[dongtan],2,'dongtan').limit,500000);
+const plots=report.series(all);
+const values=title=>Array.from(plots.find(p=>p.title===title).series[0].values);
+assert.equal(plots.length,12);
+assert.ok(plots.every(p=>!p.title.includes('클럽별')));
+assert.deepEqual(values('전국 월별 누적 사용액'),[395000,455000]);
+assert.deepEqual(values('지역별 실참여 인원'),[2,2]);
+assert.deepEqual(values('지역별 가입 회원 참여율'),[50]);
+assert.deepEqual(values('지역별 인당 평균 지원금'),[180000,42500]);
+assert.deepEqual(values('지역별 예산 소진율'),[74,85]);
+assert.deepEqual(values('회사 지원금과 개인 자부담'),[445000,145000]);
+assert.deepEqual(values('비용 항목별 비중'),[440000,150000,0]);
+assert.ok(report.usage(16899595,16900000)<100);
+assert.equal(report.usage(0,0),null);
+assert.equal(report.usage(1000,1000),100);
+console.log('명세 예시 4건, 지역별 분석 12개, 중복 사번·누적 사용액·미배정액·소진율 경계 확인');

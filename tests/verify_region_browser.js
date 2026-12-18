@@ -203,8 +203,17 @@ async function main(){
     await click('#national-open');
     const portal=p.frameLocator('#national-console');
     await portal.locator('main').waitFor({state:'visible'});
-    await portal.getByRole('button',{name:'차트',exact:true}).click();
-    assert.equal(await portal.locator('.graphs section').count(),11);
+    assert.deepEqual(await portal.locator('#menu button').allTextContents(),['전국 현황','지역별 분석','지역·권한 관리','예산 관리','예산 요청','정산 규정','연간 결산']);
+    assert.equal(await portal.locator('#output canvas').count(),0);
+    assert.equal(await portal.locator('.area-summary tfoot td').last().innerText(),'1명');
+    await portal.getByRole('button',{name:'나주',exact:true}).click();
+    assert.equal(await portal.locator('#scope').inputValue(),'naju');
+    assert.equal(await portal.locator('.graphs section').count(),12);
+    assert.doesNotMatch(await portal.locator('#output').innerText(),/클럽별|골프클럽|테니스/);
+    await portal.getByRole('button',{name:'지역별 인당 평균 지원금 확대'}).click();
+    assert.match(await portal.locator('#detail-body').innerText(),/85,000원/);
+    await portal.locator('#close-chart').click();
+    await portal.locator('#scope').selectOption('');
     await portal.getByRole('button',{name:'지역·권한 관리'}).click();
     await portal.getByRole('cell',{name:people.chair.name}).waitFor();
     await portal.getByRole('cell',{name:people.admin.name}).waitFor();
@@ -234,12 +243,17 @@ async function main(){
     assert.equal(await call('owner','national/years/'+year+'/total'),100000000);
     console.log('전사 총예산, 지역 추가 배정 및 지역 간 이동 검증 통과');
     await portal.locator('#report').click();
+    assert.equal(await portal.locator('#editor option[value=clubs]').count(),0);
     const event=p.waitForEvent('download');
     await portal.locator('form [type=submit]').click();
     const dl=await event;
     console.log('전사 보고서',dl.suggestedFilename());
     assert.equal(await dl.failure(),null);
     await dl.saveAs('tmp/region-verification/test-live-report.pptx');
+    const ppt=await require('../lib/jszip.min.js').loadAsync(require('node:fs').readFileSync('tmp/region-verification/test-live-report.pptx'));
+    const xml=(await Promise.all(ppt.file(/^ppt\/slides\/slide\d+\.xml$/).map(f=>f.async('string')))).join('');
+    assert.match(xml,/지역별 실참여 인원/);
+    assert.doesNotMatch(xml,/클럽별|골프클럽|테니스|undefined|NaN/);
    }finally{
     await call('owner','nationalControl',{enabled:false});
     await p.locator('#national-console').waitFor({state:'detached'});
@@ -258,6 +272,10 @@ async function main(){
     });
   }
   await call('owner','budgetRequests/naju',{test:{year,amount:100000,reason:'검토 요청'}});
+  await call('owner','budgetRequests/dongtan',{
+    now:{year,amount:200000,reason:'동탄 요청'},other:{year:year-1,amount:10000,reason:'지난해 요청'},
+    done:{year,amount:10000,reason:'검토 완료',result:{amount:0}}
+  });
   const before=await call('owner','regionalData');
   await login(people.dev,true);
   await click('#national-open');
@@ -265,7 +283,12 @@ async function main(){
   const tab=label=>view.getByRole('button',{name:label,exact:true}).click();
   await view.locator('main').waitFor({state:'visible'});
   assert.match(await view.locator('h1').innerText(),/개발자.*정산 규정 편집 가능/);
-  assert.deepEqual(await view.locator('#scope option').allTextContents(),['전국','동탄','나주','여의도']);
+  assert.equal(await view.locator('#scope').isVisible(),false);
+  assert.equal(await view.locator('.area-summary .preparing').count(),expanded?0:2);
+  assert.equal(await view.locator('.national-metrics strong').count(),5);
+  assert.equal(await view.locator('.area-summary tfoot td').last().innerText(),expanded?'1명':'0명');
+  await tab('예산 요청 대기 '+(expanded?2:1)+'건');
+  await view.getByText('동탄 요청',{exact:false}).first().waitFor();
   await call('owner','regionMembers/dongtan',{[people.chair.key]:null,[people.admin.key]:null});
   await tab('지역·권한 관리');
   const officeRow=view.locator('#output tbody tr').first();
@@ -276,11 +299,36 @@ async function main(){
   await officeRow.getByText(people.member.name).waitFor();
   assert.deepEqual(await officeRow.locator('td').allTextContents(),['동탄',people.member.name,'미지정']);
   await call('owner','regionOffices',{dongtan:null});
-  await tab('차트');
+  await tab('지역별 분석');
   await tab('차트 전체 화면');
+  assert.equal(await view.locator('.graphs section').count(),12);
+  await tab('전체 화면 종료');
+  await tab('클럽별 현황');
+  assert.deepEqual(await view.locator('#scope option').allTextContents(),['전체 지역','동탄','나주','여의도']);
+  assert.equal(await view.locator('.graphs section').count(),5);
   await tab('클럽별 사용액 확대');
   assert.match(await view.locator('#detail-body').innerText(),expanded?/85,000원/:/60,000원/);
-  await view.locator('#close-chart').click();await tab('전체 화면 종료');
+  await view.locator('#close-chart').click();
+  await view.locator('.club-list input').fill('나주 골프');
+  assert.equal(await view.locator('.club-list tbody tr').count(),1);
+  await tab('나주 골프클럽');
+  assert.equal(await view.locator('#scope').inputValue(),'naju');
+  assert.equal(await view.getByLabel('클럽 선택').inputValue(),'same');
+  assert.match(await view.locator('#output').innerText(),expanded?/85,000원/:/60,000원/);
+  assert.doesNotMatch(await view.locator('#output table').first().innerText(),/테니스/);
+  await view.locator('#report').click();
+  assert.equal(await view.locator('#editor option[value=clubs]').count(),1);
+  await view.locator('#editor select[name=detail]').selectOption('clubs');
+  const clubDownload=p.waitForEvent('download');
+  await view.locator('#editor [type=submit]').click();
+  const file=await clubDownload;
+  assert.equal(await file.failure(),null);
+  const archivePpt=await require('../lib/jszip.min.js').loadAsync(require('node:fs').readFileSync(await file.path()));
+  const slides=(await Promise.all(archivePpt.file(/^ppt\/slides\/slide\d+\.xml$/).map(f=>f.async('string')))).join('');
+  assert.match(slides,/나주 클럽별 집행 내역/);
+  assert.match(slides,/골프클럽/);
+  assert.doesNotMatch(slides,/NaN|undefined/);
+  console.log('지역별 분석 12개, 개발자 전용 클럽 검색·차트·정산 및 클럽별 PPT 통과');
   await tab('정산 규정');
   const local=await browser.newPage({viewport:{width:1440,height:900}});
   local.on('pageerror',e=>errors.push(e.message));

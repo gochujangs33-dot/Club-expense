@@ -364,7 +364,7 @@ window.ClubRegions = (() => {
             nationalBtn.hidden=!mode;
             nationalBtn.textContent=mode==='review'?'총회장 · 전체 지역 조회':'총회장 페이지';
         }
-        if(frame && frame.dataset.mode!==mode){
+        if(frame && (frame.dataset.mode!==mode || frame.dataset.developer!==String(developer()))){
             document.querySelectorAll('.region-dialog[data-console]').forEach(panel=>panel.close());
             frame.remove();
         }
@@ -429,6 +429,7 @@ window.ClubRegions = (() => {
             const frame=document.createElement('iframe');
             frame.id='national-console';frame.title='전사 클럽 관리';
             frame.dataset.mode=mode;
+            frame.dataset.developer=String(developer());
             frame.src='./national/index.html';
             document.body.append(frame);
         });
@@ -450,7 +451,7 @@ window.ClubRegions = (() => {
     return {names,ids,valid,path,ref,host,context,bind,ready,role,refreshRole,adminMembers,decorate,regionStorage,canAllocate,defaults:()=>({...DefaultRules}),
         addOtherClubs,canBudget,canSetTotal,canSetRules,chair,developer,dongtanOfficers,
         get active(){return active},get home(){return home},get raw(){return db},
-        get consoleMode(){return consoleMode()},get viewIds(){return consoleMode()==='review'?reviewIds:ids},
+        get consoleMode(){return consoleMode()},get viewIds(){return consoleMode()&&developer()?reviewIds:ids},
         get isNational(){return national&&enabled},get enabled(){return enabled}
     };
 })();

@@ -159,6 +159,7 @@ window.RegionArchive = (() => {
             const manifest=(await stored.child('manifest').once('value')).val();
             if(!manifest||manifest.digest!==Object.values(snap.val())[0].digest)throw Error('보관 목록과 원본 정보가 다릅니다.');
             show(manifest.summary);
+            if(readOnly&&!ClubRegions.developer())return;
             for(const [i,name] of (manifest.clubs||[]).entries()){
                 const btn=document.createElement('button');btn.className='btn-secondary';btn.textContent=name;
                 btn.onclick=run(async()=>{
