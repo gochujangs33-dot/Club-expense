@@ -279,7 +279,7 @@ window.__installAuthFirebaseState = function (targetAppState) {
                     initialLoad = false;
                     if (wasInitialLoad) resolve();
                 }, err => {
-                    console.error("클럽 레지스트리 로딩 실패:", err);
+                    ClubRegions.reportRegionReadFailure("클럽 레지스트리 로딩 실패:", err);
                     this._clubSyncActive = false;
                     resolve();
                 });
@@ -290,7 +290,7 @@ window.__installAuthFirebaseState = function (targetAppState) {
                     this.yearlyClubRegistry = (yrVal && typeof yrVal === 'object') ? yrVal : {};
                     this.syncActiveClubStateForQueryYear(true);
                 }, err => {
-                    console.error("연도별 클럽 레지스트리 로딩 실패:", err);
+                    ClubRegions.reportRegionReadFailure("연도별 클럽 레지스트리 로딩 실패:", err);
                 });
 
                 this.firebaseDb.ref('clubTotalBudget').off('value');
@@ -301,7 +301,7 @@ window.__installAuthFirebaseState = function (targetAppState) {
                         window._onClubTotalBudgetUpdate();
                     }
                 }, err => {
-                    console.error("총 클럽예산 로딩 실패:", err);
+                    ClubRegions.reportRegionReadFailure("총 클럽예산 로딩 실패:", err);
                 });
 
                 this.firebaseDb.ref('yearlyClubTotalBudget').off('value');
@@ -313,7 +313,7 @@ window.__installAuthFirebaseState = function (targetAppState) {
                         window._onClubTotalBudgetUpdate();
                     }
                 }, err => {
-                    console.error("연도별 총 클럽예산 로딩 실패:", err);
+                    ClubRegions.reportRegionReadFailure("연도별 총 클럽예산 로딩 실패:", err);
                 });
             });
         },

@@ -1476,6 +1476,8 @@ html[data-app-theme="light"] .regular-member-del-btn:hover {
 .regional-frame, #national-console { position:fixed; inset:0; width:100%; height:100dvh; border:0; background:var(--bg-dark); z-index:20000; }
 body.regional-visit,body:has(#national-console) { overflow:hidden; }
 #national-console { z-index:20100; }
+.region-paused {position:fixed;inset:0;z-index:20050;display:flex;flex-wrap:wrap;align-content:center;justify-content:center;gap:12px;background:var(--bg-dark);color:var(--text-primary);padding:20px}
+.region-paused h2,.region-paused p {width:100%;text-align:center}
 #na-new-region { color:var(--text-primary); background:var(--bg-dark); }
 #regional-office [disabled] { opacity:.5; }
 @media(max-width:480px){

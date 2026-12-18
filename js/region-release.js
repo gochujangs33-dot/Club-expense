@@ -1,10 +1,10 @@
-// 공개 범위는 규칙 생성기·Hosting 빌드·화면이 동일한 값을 사용한다.
-// areas만 가입·정산에 사용한다. developerAreas는 개발자 전용 조회 범위다.
+// 공유 지역 설정이 없는 기존 지역의 초기값. 이후 지역 추가·변경은 regionCatalog에서 관리한다.
 (function (release) {
     if (typeof module === 'object') module.exports = release;
     else window.ClubRelease = Object.freeze(release);
 })({
     areas: {dongtan: '동탄'},
     developerAreas: {naju: '나주', yeouido: '여의도'},
+    colors: {dongtan:'#6458E7',naju:'#10A997',yeouido:'#E79B28'},
     national: false
 });

@@ -311,6 +311,7 @@
             window.__emailBridgePin = String(pin);
             if (typeof window.__loginWithPin !== 'function') throw new Error('로그인 모듈을 불러오지 못했습니다. 새로고침해 주세요.');
             await ClubRegions.bind(user, u, String(pin));
+            if (ClubRegions.consoleOnly) return;
             await window.__loginWithPin(String(pin));
             ClubRegions.ready();
         } catch (e) {
@@ -624,6 +625,10 @@
                 }
                 // v1.7.184: 같은 사번으로 이미 가입된 계정이 있으면 새 가입을 막는다.
                 // employeeIndex/{사번} = {uid, name} 은 최초 가입 때 한 번만 기록되고 (규칙 .validate), 다른 계정이 덮어쓸 수 없다.
+                if(!ClubRegions.valid(pending.homeRegion)){
+                    showError(err,'선택한 지역의 운영이 중지되었습니다. 가입 화면으로 돌아가 지역을 다시 선택해 주세요.');
+                    return;
+                }
                 const claim = await verifiedDirectoryClaim(pending.name, pending.employeeId, pending.user.uid);
                 const indexPath = `employeeIndex/${pending.employeeId}`;
                 // 다른 회원의 인덱스는 읽을 수 없으며, 이미 등록된 사번은 덮어쓰지 않는다.

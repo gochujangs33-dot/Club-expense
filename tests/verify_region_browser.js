@@ -18,6 +18,7 @@ async function main(){
   await p.goto(url);
   if(check){
    await click('[data-goto=new]');
+   await p.locator('#na-new-region option[value="dongtan"]').waitFor({state:'attached'});
    assert.equal(await p.locator('#na-new-region option').count(),expanded?4:2);
    await click('[data-view=new] [data-goto=login]');
    await click('#na-open-legacy');await click('#nat-close');
@@ -227,16 +228,16 @@ async function main(){
     await portal.getByRole('button',{name:'예산 관리',exact:true}).click();
     await portal.getByRole('button',{name:'총예산 설정'}).click();
     await portal.locator('input[name=amount]').fill('100000000');
-    await portal.locator('form [type=submit]').click();
+    await portal.locator('#editor [type=submit]').click();
     await portal.locator('#editor').waitFor({state:'hidden'});
     await portal.getByRole('button',{name:'추가 배정',exact:true}).first().click();
     await portal.locator('input[name=amount]').fill('2000000');
-    await portal.locator('form [type=submit]').click();
+    await portal.locator('#editor [type=submit]').click();
     await portal.locator('#editor').waitFor({state:'hidden'});
     assert.equal(await call('owner','clubTotalBudget'),42000000);
     await portal.getByRole('button',{name:'예산 이동',exact:true}).first().click();
     await portal.locator('select[name=to]').selectOption('naju');await portal.locator('input[name=amount]').fill('1000000');
-    await portal.locator('form [type=submit]').click();await portal.locator('#editor').waitFor({state:'hidden'});
+    await portal.locator('#editor [type=submit]').click();await portal.locator('#editor').waitFor({state:'hidden'});
     assert.equal(await call('owner','clubTotalBudget'),41000000);
     assert.equal(await call('owner','regionalData/naju/clubTotalBudget'),31000000);
     const year=new Date().getFullYear();
@@ -253,7 +254,7 @@ async function main(){
     await portal.locator('#report').click();
     assert.equal(await portal.locator('#editor option[value=clubs]').count(),0);
     const event=p.waitForEvent('download');
-    await portal.locator('form [type=submit]').click();
+    await portal.locator('#editor [type=submit]').click();
     const dl=await event;
     console.log('전사 보고서',dl.suggestedFilename());
     assert.equal(await dl.failure(),null);
@@ -293,7 +294,7 @@ async function main(){
   const view=p.frameLocator('#national-console');
   const tab=label=>view.getByRole('button',{name:label,exact:true}).click();
   await view.locator('main').waitFor({state:'visible'});
-  assert.match(await view.locator('h1').innerText(),/개발자.*정산 규정 편집 가능/);
+  assert.match(await view.locator('h1').innerText(),/개발자.*지역 및 정산 규정 관리/);
   assert.equal(await view.locator('#scope').isVisible(),false);
   assert.equal(await view.locator('.area-summary .preparing').count(),expanded?0:2);
   assert.equal(await view.locator('.national-metrics strong').count(),5);
@@ -304,11 +305,11 @@ async function main(){
   await tab('지역·권한 관리');
   const officeRow=view.locator('#output tbody tr').first();
   await officeRow.waitFor();
-  assert.deepEqual(await officeRow.locator('td').allTextContents(),['동탄',people.chair.name,people.admin.name]);
+  assert.deepEqual((await officeRow.locator('td').allTextContents()).slice(0,4),['동탄','운영 중',people.chair.name,people.admin.name]);
   await call('owner','regionOffices/dongtan',{chair:people.member.key,['admins/'+people.admin.key]:false});
   await tab('지역·권한 관리');
   await officeRow.getByText(people.member.name).waitFor();
-  assert.deepEqual(await officeRow.locator('td').allTextContents(),['동탄',people.member.name,'미지정']);
+  assert.deepEqual((await officeRow.locator('td').allTextContents()).slice(0,4),['동탄','운영 중',people.member.name,'미지정']);
   await call('owner','regionOffices',{dongtan:null});
   await tab('지역별 분석');
   await tab('차트 전체 화면');

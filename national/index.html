@@ -24,6 +24,30 @@
 <div class="chart-heading"><h2 id="chart-detail-title"></h2><button id="close-chart">닫기</button></div>
 <div id="detail-body"></div>
 </dialog>
+<dialog id="region-editor" aria-labelledby="region-title">
+<form id="region-form">
+  <h2 id="region-title">지역 추가</h2>
+  <div class="region-fields">
+    <label for="region-name">지역명</label>
+    <input id="region-name" required maxlength="24" autocomplete="off" placeholder="지역명 입력">
+    <label for="region-color">대표 색상</label>
+    <div class="color-choice"><input type="color" id="region-color"><span id="region-hex"></span></div>
+    <label for="region-status">운영 상태</label>
+    <select id="region-status">
+      <option value="preparing">준비 중</option><option value="active">운영 중</option><option value="stopped">운영 중지</option>
+    </select>
+    <label for="region-chair">최초 지역 회장</label>
+    <select id="region-chair" aria-describedby="chair-hint"></select>
+    <small id="chair-hint"></small>
+    <label id="region-budget-label" for="region-budget">연간 예산 (원)</label>
+    <input id="region-budget" type="text" inputmode="numeric" required autocomplete="off">
+    <small id="region-budget-hint"></small>
+  </div>
+  <p id="region-effect"></p>
+  <p role="alert" id="region-error"></p>
+  <div class="tools"><button id="region-cancel" type="button">취소</button><button class="primary" id="region-save" type="submit">저장</button></div>
+</form>
+</dialog>
 <dialog id="editor"><form><h2></h2><div id="fields"></div>
 <p id="error" role="alert"></p>
 <div class="tools"><button type="button" id="cancel">취소</button><button type="submit" class="primary">확인</button></div></form></dialog>

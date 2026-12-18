@@ -55,8 +55,26 @@ const national = `(${M} && ${open} && auth.uid == root.child('nationalControl/ui
 const dev = `(${M} && (${R} == 'developer' || (${P} == '002531' && !root.child('users/002531/roleUpdatedAt').exists())))`;
 const nationalViewer = `(${national} || ${dev})`;
 const D = "'dongtan'";
-const areaOK = (r, regions=publicRegions) => '('+regions.map(id=>r+" == '"+id+"'").join(' || ')+')';
-const reviewArea = `(${areaOK('$region', reviewRegions)} && ${dev})`;
+const builtIn = (r, regions) => '('+regions.map(id=>r+" == '"+id+"'").join(' || ')+')';
+const catalog = r => `root.child('regionCatalog/items').child(${r})`;
+const known = r => `(${builtIn(r,reviewRegions)} || ${catalog(r)}.exists())`;
+const areaOK = r => `(${catalog(r)}.child('status').val() == 'active' || (!${catalog(r)}.exists() && ${builtIn(r,publicRegions)}))`;
+const reviewArea = `(${known('$region')} && ${nationalViewer})`;
+const validId = r => `(${builtIn(r,reviewRegions)} || ${r}.matches(/^rg_[A-Za-z0-9_-]{20}$/))`;
+const catalogChanged = "newData.parent().parent().child('version').val() == (root.child('regionCatalog/version').exists() ? root.child('regionCatalog/version').val()+1 : 1)";
+const regionCatalog={
+  // 가입 전에도 제공하는 지역 표시 정보. 운영진과 변경 로그는 별도 비공개 경로에 둔다.
+  '.read':true,
+  version:{'.write':`${nationalViewer} && newData.isNumber() && newData.val() == (data.exists()?data.val()+1:1)`},
+  items:{$region:{
+    '.write':`${nationalViewer} && ${validId('$region')} && newData.exists() && ${catalogChanged}`,
+    '.validate':"newData.hasChildren(['name','color','status'])",
+    name:{'.validate':"newData.isString() && newData.val().matches(/^[가-힣A-Za-z0-9][가-힣A-Za-z0-9 _()-]{0,23}$/)"},
+    color:{'.validate':"newData.isString() && newData.val().matches(/^#[a-fA-F0-9]{6}$/)"},
+    status:{'.validate':"newData.val() == 'active' || newData.val() == 'preparing' || newData.val() == 'stopped'"},
+    $other:{'.validate':false}
+  }}
+};
 const belongs = (uid, r) => {
   const field = `root.child('users').child(${uid}).child('homeRegion')`;
   return `(${field}.val() == ${r} || (!${field}.exists() && ${r} == 'dongtan'))`;
@@ -70,7 +88,7 @@ const admin = r => {
   return `(${chair(r)} || (${M} && ${belongs('auth.uid',r)} && (${k}.val() == true || (${r} == 'dongtan' && (!${k}.exists()) && (${R} == 'admin' || ${R} == 'developer' || ${P} == '002531')))))`;
 };
 const grant = r => `(${chair(r)} || (!(${open}) && ${dev} && ${r} == 'dongtan'))`;
-const total = r => `(${national} || (!(${open}) && (${chair(r)} || ${dev})))`;
+const total = r => `(${national} || (!(${open}) && (${chair(r)} || (${dev} && ${r} == 'dongtan'))))`;
 // 공통 규정은 총회장 운영 여부와 무관하게 동탄 회장과 개발자도 같은 경로에 저장한다.
 const policy = `(${national} || ${chair(D)} || ${dev})`;
 const keyValid = key => {
@@ -80,7 +98,7 @@ const keyValid = key => {
 const regionOffice={
   '.read': `(${M} && ${areaOK('$region')}) || ${reviewArea}`,
   chair:{
-    '.write': `${areaOK('$region')} && (${chair('$region')} || (!data.exists() && $region!='dongtan' && ${dev})) && newData.isString() && ${keyValid('newData.val()')}`,
+    '.write': `${areaOK('$region')} && (${chair('$region')} || (!data.exists() && $region!='dongtan' && ${nationalViewer})) && newData.isString() && ${keyValid('newData.val()')}`,
     '.validate':"newData.isString()"
   },
   admins:{$key:{
@@ -133,9 +151,41 @@ function sessions(dongtan) {
   }
   return {$pin:node};
 }
+
+// 회원 정산용 하위 쓰기 규칙까지 모두 지역 상태를 검사한다. RTDB 상위 false는 하위 허용을 차단하지 않는다.
+function regionalSection(r){
+  const branch=section(r),extra=r!==D;
+  if(extra)Object.assign(branch,{settlements:sessions(false),attendance:{'.read':M,$name:{'.write':M}}});
+  const active=areaOK(r),scope=extra?"$region != 'dongtan' && ":'';
+  function guard(node,top,depth){
+    if(node['.read']){
+      const viewer=['auditLogs','requests','attendance'].includes(top)?dev:nationalViewer;
+      const inspect=top==='settlements'?'false':`(${known(r)} && ${viewer})`;
+      node['.read']=`${scope}((${active} && (${node['.read']})) || ${inspect})`;
+    }
+    if(node['.write']){
+      let allowed=`(${active} && (${node['.write']}))`;
+      // 총회장은 등록과 동시에 예산을 배정할 수 있고, 중지한 지역의 기존 배정액도 유지한다.
+      if(extra&&['clubTotalBudget','yearlyClubTotalBudget','settlementRevision'].includes(top)){
+        const after='newData'+'.parent()'.repeat(depth+2);
+        const registered=`(${known(r)} || ${after}.child('regionCatalog/items').child($region).exists())`;
+        allowed=`(${allowed} || (${national} && ${registered} && newData.exists()))`;
+      }
+      node['.write']=scope+allowed;
+    }
+    for(const v of Object.values(node))if(v&&typeof v==='object')guard(v,top,depth+1);
+  }
+  for(const [key,v] of Object.entries(branch))guard(v,key,1);
+  return branch;
+}
 const rules = {
   rules: {
     '.read':false,'.write':false,
+    regionCatalog,
+    regionManagementLog:{
+      '.read':nationalViewer,
+      $event:{'.write':`${nationalViewer} && !data.exists() && newData.exists() && newData.child('by').val() == auth.uid && newData.child('at').val()==now`}
+    },
     nationalControl:{
       enabled:{'.read':M,'.write':false},
       uid:{'.read':nationalViewer,'.write':`${national} && newData.isString() && root.child('users').child(newData.val()).child('status').val() == 'approved'`}
@@ -154,17 +204,15 @@ const rules = {
       }
     }},
     budgetRequests:{$region:{
-      '.read':`${national} || ${chair('$region')} || ${reviewArea}`,
-      $id:{result:{'.validate':'!data.exists() && newData.child(\'amount\').isNumber()'},'.write':`${national} || (${open} && ${chair('$region')} && !data.exists() && newData.child('by').val()==${P} && newData.child('amount').isNumber() && newData.child('amount').val()>0)`}
+      '.read':`${chair('$region')} || ${reviewArea}`,
+      $id:{result:{'.validate':'!data.exists() && newData.child(\'amount\').isNumber()'},'.write':`(${national} && ${areaOK('$region')}) || (${open} && ${chair('$region')} && !data.exists() && newData.child('by').val()==${P} && newData.child('amount').isNumber() && newData.child('amount').val()>0)`}
     }},
     yearlyArchives:{$region:{
       '.read':`(${areaOK('$region')} && (${admin('$region')} || ${national})) || ${reviewArea}`,
       $year:{$version:{'.write':`${areaOK('$region')} && (${chair('$region')} || ${dev}) && !data.exists() && newData.exists()`}}
     }},
-    ...section(D),settlements:sessions(true),
-    regionalData:Object.fromEntries(publicRegions.filter(id=>id!=='dongtan').map(id=>[id,{
-      ...section("'"+id+"'"),settlements:sessions(false),attendance:{'.read':M,'$name':{'.write':M}}
-    }])),
+    ...regionalSection(D),settlements:sessions(true),
+    regionalData:{$region:regionalSection('$region')},
     globalSettings:{
       '.read':M,
       rules:{'.write':policy},yearlyRules:{'.write':policy},noteOptions:{'.write':M},
@@ -177,7 +225,7 @@ const rules = {
       '.read':`${dev} || (${national} && query.orderByChild == 'role' && (query.equalTo == 'president' || query.equalTo == 'admin'))`,'.write':dev,
       $key: {
         '.read': `(auth != null && auth.token.firebase.sign_in_provider == 'anonymous' && $key.matches(/^[0-9]{6}$/) && !data.child('migratedTo').exists()) || (auth != null && auth.uid == $key) || (${V} && root.child('users/' + auth.uid + '/status').val() == 'approved' && $key == ${P} && (!data.exists() || data.child('migratedTo').val() == auth.uid))`,
-        '.write': `${MIGRATE_CREATE} || (${SIGNUP_CREATE} && ${areaOK("newData.child('homeRegion').val()")}) || ${EMP_RECORD_CREATE}`,
+        '.write': `${MIGRATE_CREATE} || (${SIGNUP_CREATE} && newData.child('homeRegion').isString() && ${validId("newData.child('homeRegion').val()")} && ${areaOK("newData.child('homeRegion').val()")}) || ${EMP_RECORD_CREATE}`,
         migratedFrom: { '.write': EMP_LINK_EXISTING },
         migratedTo: { '.write': `auth != null && auth.token.email_verified == true && !data.exists() && newData.val() == auth.uid && root.child('users/' + auth.uid + '/migratedFrom').val() == $key && root.child('users/' + $key + '/email').val() == auth.token.email` },
         lastLoginAt: { '.write': OWN_PIN },
@@ -200,13 +248,9 @@ const rules = {
 };
 
 rules.rules.archiveIndex=rules.rules.yearlyArchives;
-// 미공개 지역은 운영 자료만 조회한다. 개인 초안과 쓰기 규칙을 포함하는 section()은 사용하지 않는다.
-for (const id of reviewRegions.filter(id=>!publicRegions.includes(id))) {
-  const keys=['clubRegistry','yearlyClubRegistry','clubTotalBudget','yearlyClubTotalBudget',
-    'globalHistory','deletedHistoryIds','settlementRevision','auditLogs','requests','attendance'];
-  rules.rules.regionalData[id]=Object.fromEntries(keys.map(key=>[key,{'.read':dev}]));
-}
-if (!Object.keys(rules.rules.regionalData).length)delete rules.rules.regionalData;
+// 동탄 전사원 명부는 다른 지역도 쓰는 공통 경로다. 동탄 정산 이력에만 운영 상태를 추가 적용한다.
+const history=rules.rules.settlements.$pin.settlementHistory;
+history['.write']=`${areaOK(D)} && (${history['.write']})`;
 const out = process.argv[2];
 fs.writeFileSync(out, JSON.stringify(rules, null, 2) + '\n');
 console.log('written', out);

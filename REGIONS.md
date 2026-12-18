@@ -2,18 +2,25 @@
 
 ## 현재 운영 설정
 
-운영 프로젝트는 club-expence, Hosting 사이트는 3m-club-expense다. 공개 지역은 동탄 한 곳이다. 총회장 기능과 추가 지역은 사용자의 별도 개방 요청 전까지 유지한다. 자동으로 개방되는 시점은 없다.
+운영 프로젝트는 club-expence, Hosting 사이트는 3m-club-expense다. 처음에는 동탄만 운영 중이며 나주·여의도는 준비 중이다. 이후의 지역 운영 상태는 공유 지역 목록을 따른다.
 
-- js/region-release.js의 areas는 가입과 정산을 허용하는 지역이며 developerAreas는 개발자 조회에만 추가하는 지역이다. 규칙은 node tools/build-database-rules.js database.rules.json으로 생성하고 Hosting은 node tools/build-hosting.js로 준비한다. 개발자 조회를 위해 national 화면 파일을 포함한다. 직접 주소 접근 시 자료를 불러오지 않으며 서버에서 읽기와 쓰기 자격을 독립적으로 검증한다.
-- 개발자는 **총회장 · 전체 지역 조회**에서 공개 전에도 동탄·나주·여의도 자료를 조회할 수 있다. 이 메뉴는 nationalControl의 활성화 값이나 총회장 지정을 바꾸지 않는다. 미공개 지역은 개인 저장 경로를 제외한 공유 운영 자료에 읽기 규칙만 생성한다.
+- js/region-release.js는 기존 세 지역에 공유 설정이 아직 없을 때만 초기값을 제공한다. 규칙은 node tools/build-database-rules.js database.rules.json으로 생성하고 Hosting은 node tools/build-hosting.js로 준비한다. 지역을 추가하거나 변경할 때 다시 배포할 필요는 없다.
+- 개발자는 **총회장 · 전체 지역 조회**에서 비공개 지역의 공유 자료도 조회할 수 있다. 이 메뉴는 nationalControl의 활성화 값이나 총회장 지정을 바꾸지 않는다.
 - 통합 화면에서 개발자는 전사 공통 정산 규정을 편집할 수 있다. 동탄 관리자 페이지와 연도별 설정을 공유하며 총회장 잠금을 해제해도 동탄 회장과 개발자의 규정 수정 권한을 유지한다. 지역·권한 관리의 동탄 운영진은 기존 회원 직책과 지역별 이관·해제를 함께 확인한다.
 - 총회장 권한은 기존 지역 회장과 구분한다. 추후 개방에는 사용자 요청과 실제 계정 확인이 필요하다. 운영 설정을 변경하고 재검증해 배포한 뒤 서버 관리 권한으로 nationalControl/uid에 지정된 인증 계정 UID와 nationalControl/enabled에 true가 있어야 한다. 브라우저 사용자는 활성화 값을 바꿀 수 없다. 운영 중 재잠금 시 enabled를 먼저 false로 내리고 잠금 빌드와 규칙을 적용한다.
-- 지역을 추가할 때 동탄을 유지하고 공개 지역에 승인된 지역 ID만 추가한다. 첫 회장은 해당 지역의 로그인한 회원 중 선출된 사람을 개발자가 한 번 지정한다. 이후에는 현 회장만 이관할 수 있다. 기존 사용자 계정 및 정산 기록은 복사하거나 다른 경로로 옮기지 않는다.
 - 미지정 지역의 인원, 회장, 예산을 시안 데이터로 채우지 않는다. 등록된 클럽의 운영 종료는 해당 클럽 정보와 기존 이력을 보존한다. 연말 잔액 이월이나 반납을 자동으로 실행하지 않는다.
+
+## 지역 추가와 운영 전환
+
+1. 개발자 또는 활성화된 총회장이 통합 화면의 **지역·권한 관리 → 지역 추가**를 선택한다. 지역명과 대표 색상을 입력하고 준비 중 또는 운영 중을 선택한다. 총회장은 조회 연도의 미배정 예산 범위에서 연간 예산도 지정할 수 있다.
+2. **운영 중**을 선택하면 신규 가입 및 정산 목록에 반영된다. 해당 지역 소속으로 가입한 회원이 로그인하면 **수정 → 최초 지역 회장**에서 지정한다. 이후에는 현 회장이 지역 관리자 화면에서 이관한다. 기존 동탄 회장·관리자 지정은 유지된다.
+3. **운영 중지** 시 신규 가입과 정산을 차단하고 회원과 이력, 배정 예산을 보존한다. 삭제 버튼은 없다. 다시 운영 중으로 변경한 후 회원은 재로그인한다. 관리자가 자기 소속 지역을 중지한 경우에도 통합 관리 화면으로 재접속할 수 있다.
+
+공개 설정은 `regionCatalog/items/{id}`의 지역명·색상·상태와 `regionCatalog/version`에 한정한다. 새 지역 키는 이름과 무관하게 생성하며 기존 동탄 루트와 나주·여의도의 기존 키는 유지한다. 지역 설정, 목록 버전, 비공개 `regionManagementLog`, 최초 회장 지정 및 예산 변경을 한 번에 저장한다. 다른 관리자가 먼저 설정을 고쳤다면 최신 목록을 확인한 후 다시 저장한다.
 
 ## 저장 및 백업
 
-전국 현황과 지역별 분석의 전국 합계는 공개 지역 기준이다. 소진율은 이전 사용액과 조회 연도 확정 지원금의 합계를 예산으로 나누며, 같은 차트에 잔여 예산을 원 단위로 표시한다. 분모가 없으면 비율이나 평균은 표시하지 않는다.
+전국 현황과 지역별 분석의 전국 합계에는 운영 중지 지역과 총회장이 예산을 배정한 준비 지역도 포함한다. 소진율은 이전 사용액과 조회 연도 확정 지원금의 합계를 예산으로 나누며, 같은 차트에 잔여 예산을 원 단위로 표시한다. 분모가 없으면 비율이나 평균은 표시하지 않는다.
 
 총참여자는 확정 이력마다 회원 참석 인원과 비회원 수를 더한 연인원이다. 회원 참석 인원이 없는 과거 이력은 참석자 명단 길이를 사용한다. 실참여자는 사번이 있는 참석자를 클럽·지역·전국 각각의 범위에서 한 번씩 센다. 인당 평균 지원금은 해당 지역 조회 연도의 확정 지원금을 실참여자 수로 나누고 원 단위로 반올림한다.
 
@@ -32,8 +39,8 @@
 
 1. firebase emulators:start --only auth,database --project demo-club
 2. 별도 터미널에서 node tests/region-server.js 실행
-3. node tests/region-mode.js expanded 실행 후 node tests/verify_regions.js 및 node tests/verify_region_browser.js --national
-4. node tests/region-mode.js locked 실행 후 node tests/verify_public_regions.js, node tests/verify_membership.js 및 node tests/verify_region_browser.js
+3. node tests/region-mode.js expanded 실행 후 node tests/verify_region_management.js --national, node tests/verify_regions.js 및 node tests/verify_region_browser.js --national
+4. node tests/region-mode.js locked 실행 후 node tests/verify_region_management.js, node tests/verify_public_regions.js, node tests/verify_membership.js 및 node tests/verify_region_browser.js
 5. node tests/verify_core.js 및 node tests/verify_year.js, 앱과 서비스워커 문법 및 실제 브라우저 확인
 
 테스트용 웹 서버는 loopback에서만 실행한다. 공개 전환 테스트는 별도 임시 규칙을 로컬 에뮬레이터에만 보내며 실제 공개 지역과 총회장 설정을 바꾸지 않는다. 메일 발송 검증은 네트워크를 가로채 전송 주소와 엑셀 첨부를 확인한다. 테스트 계정의 메일을 외부로 보내지 않는다.
