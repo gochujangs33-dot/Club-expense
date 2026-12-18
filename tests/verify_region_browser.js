@@ -208,7 +208,7 @@ async function main(){
     assert.equal(await portal.locator('.area-summary tfoot td').last().innerText(),'1명');
     await portal.getByRole('button',{name:'나주',exact:true}).click();
     assert.equal(await portal.locator('#scope').inputValue(),'naju');
-    assert.equal(await portal.locator('.graphs section').count(),12);
+    assert.equal(await portal.locator('.graphs section').count(),10);
     assert.doesNotMatch(await portal.locator('#output').innerText(),/클럽별|골프클럽|테니스/);
     await portal.getByRole('button',{name:'지역별 인당 평균 지원금 확대'}).click();
     assert.match(await portal.locator('#detail-body').innerText(),/85,000원/);
@@ -241,6 +241,14 @@ async function main(){
     assert.equal(await call('owner','regionalData/naju/clubTotalBudget'),31000000);
     const year=new Date().getFullYear();
     assert.equal(await call('owner','national/years/'+year+'/total'),100000000);
+    const log=portal.locator('.budget-log tbody tr');
+    await log.first().waitFor();
+    assert.equal(await log.count(),3);
+    assert.match(await log.first().innerText(),/동탄 → 나주 1,000,000원/);
+    assert.match(await log.first().innerText(),/동탄 41,000,000원/);
+    assert.match(await log.first().innerText(),/나주 31,000,000원/);
+    assert.match(await log.nth(1).innerText(),/동탄 추가 배정 2,000,000원/);
+    assert.match(await log.last().innerText(),/100,000,000원/);
     console.log('전사 총예산, 지역 추가 배정 및 지역 간 이동 검증 통과');
     await portal.locator('#report').click();
     assert.equal(await portal.locator('#editor option[value=clubs]').count(),0);
@@ -252,7 +260,10 @@ async function main(){
     await dl.saveAs('tmp/region-verification/test-live-report.pptx');
     const ppt=await require('../lib/jszip.min.js').loadAsync(require('node:fs').readFileSync('tmp/region-verification/test-live-report.pptx'));
     const xml=(await Promise.all(ppt.file(/^ppt\/slides\/slide\d+\.xml$/).map(f=>f.async('string')))).join('');
-    assert.match(xml,/지역별 실참여 인원/);
+    assert.match(xml,/지역별 총참여자/);
+    assert.match(xml,/지역별 실참여자/);
+    assert.match(xml,/지역별 예산 소진율·잔여 예산/);
+    assert.doesNotMatch(xml,/지역별 예산 배정|가입 회원 참여율/);
     assert.doesNotMatch(xml,/클럽별|골프클럽|테니스|undefined|NaN/);
    }finally{
     await call('owner','nationalControl',{enabled:false});
@@ -301,7 +312,11 @@ async function main(){
   await call('owner','regionOffices',{dongtan:null});
   await tab('지역별 분석');
   await tab('차트 전체 화면');
-  assert.equal(await view.locator('.graphs section').count(),12);
+  assert.equal(await view.locator('.graphs section').count(),10);
+  await tab('지역별 예산 소진율·잔여 예산 확대');
+  assert.deepEqual(await view.locator('#detail-body th').allTextContents(),['지역','소진율','잔여 예산']);
+  assert.match(await view.locator('#detail-body tbody tr').first().innerText(),expanded?/41,000,000원/:/40,000,000원/);
+  await view.locator('#close-chart').click();
   await tab('전체 화면 종료');
   await tab('클럽별 현황');
   assert.deepEqual(await view.locator('#scope option').allTextContents(),['전체 지역','동탄','나주','여의도']);
@@ -328,7 +343,7 @@ async function main(){
   assert.match(slides,/나주 클럽별 집행 내역/);
   assert.match(slides,/골프클럽/);
   assert.doesNotMatch(slides,/NaN|undefined/);
-  console.log('지역별 분석 12개, 개발자 전용 클럽 검색·차트·정산 및 클럽별 PPT 통과');
+  console.log('지역별 분석 10개, 소진율·잔여 예산 통합 차트, 개발자 클럽 검색·정산 및 PPT 통과');
   await tab('정산 규정');
   const local=await browser.newPage({viewport:{width:1440,height:900}});
   local.on('pageerror',e=>errors.push(e.message));

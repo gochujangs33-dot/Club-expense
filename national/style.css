@@ -1,17 +1,17 @@
 *{box-sizing:border-box}
-body{margin:0;background:#f3f5fa;color:#17253e;font:15px/1.55 "Malgun Gothic",sans-serif;letter-spacing:-.035em;font-variant-numeric:tabular-nums}
-header,main,#status{margin:auto;width:min(95%,1360px)}
+body{margin:0;background:#f3f5fa;color:#17253e;font:clamp(16px,1.2vw,19px)/1.5 "Malgun Gothic",sans-serif;letter-spacing:-.035em;font-variant-numeric:tabular-nums;word-break:keep-all}
+header,main,#status{margin:auto;width:min(95%,1540px)}
 header,.tools,nav{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
 header{justify-content:space-between}header b{color:#e51d29}
-h1{font-size:23px}h2{font-size:19px;margin:0 0 12px}h3{font-size:16px}
+h1{font-size:1.55em}h2{font-size:1.28em;margin:0 0 12px}h3{font-size:1.1em}
 button,input,select{font:inherit;color:inherit;padding:8px 12px;background:white;border:1px solid #dce2ed;border-radius:9px;min-width:0;max-width:100%}
-button{cursor:pointer;font-weight:600;font-size:14px}button:hover{border-color:#594edf}
+button{cursor:pointer;font-weight:600;font-size:.96em}button:hover{border-color:#594edf}
 button:disabled{opacity:.52;cursor:default}
 nav{gap:4px;border-bottom:1px solid #dce2ed;margin:10px 0 20px}
 nav button{border:none;background:none;border-radius:0;padding:13px}
 nav button.active{color:#594edf;box-shadow:inset 0 -3px #594edf}
 .primary{background:#594edf;color:white}
-.tools{margin:15px 0}.tools label{font-size:14px}
+.tools{margin:15px 0}.tools label{font-size:.96em}
 #report{margin-left:auto}
 #status,#error{color:#ad343a}
 section,dialog{background:white;border:1px solid #e0e6f1;border-radius:16px;padding:21px;margin:16px 0;overflow:auto}
@@ -21,23 +21,28 @@ dialog::backdrop{background:#1f2b4a55;backdrop-filter:blur(3px)}
 #fields input[type=number]{text-align:right}
 form .tools{justify-content:end}
 .metrics,.graphs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
-.metrics{grid-template-columns:repeat(4,minmax(0,1fr));font-size:14px}
-.metrics strong{display:block;color:#4338b2;font-size:clamp(17px,2vw,27px)}
+.metrics{grid-template-columns:repeat(4,minmax(0,1fr));font-size:1em}
+.metrics strong{display:block;color:#4338b2;font-size:clamp(18px,2.1vw,32px)}
 .graphs section{margin:0;min-width:0}.plot{height:300px;position:relative}
 table{width:100%;border-collapse:collapse;white-space:nowrap}
 th,td{border-bottom:1px solid #e8ecf4;padding:13px 10px;text-align:right}
-th{font-size:13px;background:#f6f8fc}
+th{font-size:.94em;background:#f6f8fc}
 td:first-child,th:first-child{text-align:left}
 td button{padding:5px 10px;margin:0 2px}
-small{color:#51637c}
-header small{display:inline-block;margin-left:12px;font-size:14px;font-weight:600;color:#4338b2}
+small{color:#51637c;font-size:.9em}
+header small{display:inline-block;margin-left:12px;font-size:clamp(15px,1.1vw,18px);font-weight:600;color:#4338b2}
+.area-summary~small{display:block;margin-top:4px}
+.budget-log table{margin-top:15px;white-space:normal}
+.budget-log td:nth-child(2),.budget-log th:nth-child(2){text-align:left}
+.budget-log td:nth-child(3){white-space:nowrap}
+.budget-log p{color:#51637c}
 section p{overflow-wrap:anywhere}
 button:focus-visible,select:focus-visible{outline:3px solid #594edf;outline-offset:2px}
 .region-choices{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .region-choices h2,.region-choices .tools{margin:0}
 @media(max-width:830px){.graphs{grid-template-columns:1fr}.metrics{grid-template-columns:1fr 1fr}
-section{padding:15px}nav button{padding:10px 7px}h1{font-size:19px}.tools{gap:6px}td,th{padding:9px}}
-@media(max-width:760px){
+section{padding:15px}nav button{padding:10px 7px}h1{font-size:20px}.tools{gap:6px}td,th{padding:9px}}
+@media(max-width:960px){
   header small{display:block;margin-left:0}
   nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:0 0 12px}
   nav button{padding:10px 2px}
@@ -49,7 +54,7 @@ section{padding:15px}nav button{padding:10px 7px}h1{font-size:19px}.tools{gap:6p
   .stack tbody tr{padding:6px 0}
   .stack tbody tr+tr{border-top:1px solid #dce2ed}
   .stack td{display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:right;padding:4px 0;border:0;overflow-wrap:anywhere}
-  .stack td::before{content:attr(data-label);color:#51637c;font-size:13px;flex:none}
+  .stack td::before{content:attr(data-label);color:#51637c;font-size:14px;flex:none}
   .stack td:first-child{font-weight:700}
 }
 #status.saved{color:#087957}
@@ -58,7 +63,7 @@ section{padding:15px}nav button{padding:10px 7px}h1{font-size:19px}.tools{gap:6p
 .policies dd{margin:0;font-weight:700;color:#4338b2}
 .chart-view header,.chart-view main,.chart-view #status{width:calc(100% - 32px)}
 .chart-view header{min-height:51px}
-.chart-view h1{font-size:21px;margin:5px 0}
+.chart-view h1{font-size:1.4em;margin:5px 0}
 .chart-view nav{margin:0}
 .chart-view nav button{padding:9px 12px}
 .chart-view main>.tools{margin:9px 0}
@@ -68,16 +73,16 @@ section{padding:15px}nav button{padding:10px 7px}h1{font-size:19px}.tools{gap:6p
 .graphs{gap:12px}
 .graphs section{display:flex;flex-direction:column;padding:14px;gap:7px;overflow:visible}
 .chart-heading{display:flex;align-items:center;justify-content:space-between;gap:6px}
-.chart-heading h2{margin:0;font-size:clamp(15px,1vw,19px);line-height:1.3;text-wrap:balance}
-.graphs .chart-heading button{font-size:12px;color:#5043be;white-space:nowrap;padding:3px 8px;border-radius:7px}
+.chart-heading h2{margin:0;font-size:clamp(17px,1.25vw,23px);line-height:1.3;text-wrap:balance}
+.graphs .chart-heading button{font-size:clamp(14px,1vw,17px);color:#5043be;white-space:nowrap;padding:3px 8px;border-radius:7px}
 .graphs .chart-heading button:hover{background:#f1efff}
-.graphs p{margin:auto;text-align:center;font-size:14px;color:#536580}
+.graphs p{margin:auto;text-align:center;color:#536580}
 .plot{position:relative;min-width:0;height:clamp(230px,32vh,380px)}
 .plot.ranking{min-height:calc(var(--count) * 25px)}
 .plot canvas{position:absolute;inset:0}
-.graphs small{font-size:12px}
-.pie-values{list-style:none;margin:0;padding:0;font-size:13px}
-.pie-values li{display:grid;grid-template-columns:9px 1fr auto 48px;gap:6px;align-items:center;line-height:1.65}
+.graphs small{font-size:clamp(13px,1vw,16px);line-height:1.35}
+.pie-values{list-style:none;margin:0;padding:0;font-size:15px}
+.pie-values li{display:grid;grid-template-columns:9px 1fr auto 3.6em;gap:5px;align-items:center;line-height:1.5}
 .pie-values i{width:9px;height:9px;border-radius:3px}
 .pie-values li span:last-child{text-align:right;color:#52647d}
 #chart-detail{width:min(96%,1480px);max-height:94dvh}
@@ -85,48 +90,51 @@ section{padding:15px}nav button{padding:10px 7px}h1{font-size:19px}.tools{gap:6p
 #chart-detail .plot.ranking{min-height:calc(var(--count) * 30px)}
 #chart-detail .pie-values{max-width:460px;margin:0 auto 15px}
 @media(min-width:1240px){
- .chart-view .graphs{grid-template-columns:repeat(12,minmax(0,1fr));gap:10px;--chrome:188px;
+ .chart-view .graphs{grid-template-columns:repeat(12,minmax(0,1fr));gap:10px;--chrome:202px;
     --space:calc(100dvh - var(--chrome));
     grid-template-rows:repeat(2,minmax(max(110px,calc(var(--space)*.18)),auto)) repeat(2,minmax(max(165px,calc(var(--space)*.32)),auto))}
  .chart-view.expanded .graphs{--chrome:98px}
  .chart-view .graphs section{grid-column:span 3;padding:10px 12px;border-radius:13px;gap:5px}
- .chart-view .graphs .finance{order:1}
+ .chart-view .graphs .finance{order:1;grid-column:span 5}
+ .chart-view .graphs .finance.budget-usage{grid-column:span 7}
  .chart-view .graphs .activity{order:2;grid-column:span 4}
  .chart-view .graphs .monthly{order:3;grid-column:span 6}
  .chart-view .graphs .comparison{order:4;grid-column:span 6}
  .chart-view .graphs .donut{order:5}
  .chart-view .plot{flex:1 1 0;height:auto;min-height:65px}
- .chart-view .plot.ranking{min-height:calc(var(--count) * 16px)}
- .chart-view .pie-values{font-size:clamp(11px,.85vw,14px)}
+ .chart-view .plot.ranking{min-height:calc(var(--count) * 18px)}
+ .chart-view .pie-values{font-size:clamp(13px,1vw,17px)}
 }
 @media(min-width:1240px) and (max-height:830px){
  .chart-view header{min-height:42px}
- .chart-view h1{margin:0;font-size:19px}
+ .chart-view h1{margin:0;font-size:21px}
  .chart-view nav button{padding:5px 10px}
  .chart-view main>.tools{margin:6px 0}
  .chart-view .graphs{gap:7px}
  .chart-view:not(.expanded) .graphs{--chrome:174px}
- .chart-view .graphs section{padding:6px 10px}
+ .chart-view .graphs section{padding:5px 10px;gap:3px}
+ .chart-view .graphs .comparison small{display:none}
  .chart-view .graphs .chart-heading button{padding:1px 7px}
- .chart-view .plot.ranking{min-height:calc(var(--count) * 15px)}
+ .chart-view .plot.ranking{min-height:calc(var(--count) * 16px)}
 }
 @media(max-width:830px){
  .policies{grid-template-columns:1fr}
  .chart-view nav button{padding:9px 1px}
  .chart-view header,.chart-view main{width:95%}
- .chart-view h1{font-size:18px}
+ .chart-view h1{font-size:20px}
  .chart-view main>.tools{justify-content:space-between}
  .chart-view #report{margin-left:0}
  .chart-view .graphs .chart-heading button{padding:6px 12px}
  .graphs section{padding:12px}
  .plot.ranking{min-height:calc(var(--count) * 22px)}
  .chart-view .plot.ranking{height:calc(36px + var(--count) * 42px)}
+ .comparison .plot{min-height:330px}
 }
-.dev-label{margin-left:auto;padding:3px 9px;border-radius:6px;background:#e6e9f6;color:#465477;font-size:12px;font-weight:700}
+.dev-label{margin-left:auto;padding:3px 9px;border-radius:6px;background:#e6e9f6;color:#465477;font-size:.85em;font-weight:700}
 .national-metrics{grid-template-columns:repeat(5,minmax(0,1fr));gap:0;padding:24px 12px}
 .national-metrics>div{padding:0 18px;color:#51637c;min-width:0}
 .national-metrics>div+div{border-left:1px solid #e3e7f1}
-.national-metrics strong{font-size:clamp(18px,1.72vw,27px);margin-top:5px;letter-spacing:-.04em;overflow-wrap:anywhere;color:#17253e}
+.national-metrics strong{font-size:clamp(20px,1.94vw,32px);margin-top:5px;letter-spacing:-.04em;overflow-wrap:anywhere;color:#17253e}
 .national-metrics>div:first-child strong{color:#4338b2}
 .usage{font-weight:700}
 .overview-heading,.overview-links{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
@@ -142,26 +150,26 @@ section{padding:15px}nav button{padding:10px 7px}h1{font-size:19px}.tools{gap:6p
 .area-summary tfoot{font-weight:700;background:#eef1fb}
 .area-summary tfoot td{border:0}
 .preparing{color:#64748b}
-.preparing td+td{text-align:left;font-size:13px}
+.preparing td+td{text-align:left;font-size:.94em}
 .club-list input{width:min(100%,320px);margin-bottom:12px}
 .club-list tbody button{color:#4338b2;border:0}
 @media(max-width:1100px){
  .national-metrics{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:18px}
  .national-metrics>div:nth-child(4){border-left:0}
  .dev-label{margin-left:5px}
- .area-summary td,.area-summary th{padding:10px 5px;font-size:13px}
+ .area-summary td,.area-summary th{padding:10px 5px;font-size:15px}
 }
-@media(max-width:760px){
+@media(max-width:960px){
  .national-metrics{grid-template-columns:repeat(2,minmax(0,1fr));padding:16px 4px}
- .national-metrics>div{padding:0 10px;font-size:13px}
+ .national-metrics>div{padding:0 10px;font-size:15px}
  .national-metrics>div:nth-child(odd){border-left:0}
  .national-metrics>div:nth-child(even){border-left:1px solid #e3e7f1}
  .national-metrics>div:last-child{grid-column:1/-1;border-top:1px solid #e3e7f1;display:flex;align-items:center;justify-content:space-between;padding-top:10px}
- .national-metrics strong{font-size:clamp(15px,4.3vw,20px);margin-top:3px}
+ .national-metrics strong{font-size:clamp(16px,4.7vw,22px);margin-top:3px}
  .overview-heading{margin-bottom:6px}
- .overview-heading h2{font-size:16px}
- .overview-heading button{font-size:13px;padding:6px 8px}
- .area-summary td{padding:5px 2px;font-size:14px}
+ .overview-heading h2{font-size:18px}
+ .overview-heading button{font-size:14px;padding:6px 8px}
+ .area-summary td{padding:5px 2px;font-size:16px}
  .area-summary .preparing{display:flex;align-items:center;justify-content:space-between}
  .area-summary .preparing td::before{display:none}
  .area-summary tfoot{display:block;border-radius:9px;padding:0 10px}

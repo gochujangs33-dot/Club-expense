@@ -6,10 +6,26 @@ window.NationalReport = (() => {
     const regionColors={dongtan:'#6458E7',naju:'#10A997',yeouido:'#E79B28'};
     // 중복을 제외한 지역 실참여자 수와 전국 합계는 각각의 범위에서 다시 센다.
     const participants=clubs=>new Set(clubs.flatMap(c=>[...c.people]));
+    // 확정 이력의 참석자 수에는 비회원이 포함되지 않는다. 인원수가 없는 이전 이력만 명단 길이로 보완한다.
+    function attendance(entries){
+        const people=new Set();
+        let visits=0;
+        for(const e of entries){
+            const list=Object.values(e.attendees||{}).filter(Boolean);
+            const members=Number(e.memberCount),guests=Number(e.nonMemberCount);
+            visits+=Number.isSafeInteger(members)&&members>0?members:list.length;
+            if(Number.isSafeInteger(guests)&&guests>0)visits+=guests;
+            for(const p of list){
+                const id=String(p.employeeId||'').trim();
+                if(id)people.add(id);
+            }
+        }
+        return {visits,people,unique:people.size};
+    }
     function describe(model,areas,months,scope=''){
         const clubs=areas.flatMap(a=>a.rows);
         const year=model.year,name=scope?areas[0].name:'전국';
-        return {name,year,months,areas,clubs,count:sum(clubs,'count'),paid:sum(areas,'paid'),unique:participants(clubs).size,
+        return {name,year,months,areas,clubs,count:sum(clubs,'count'),paid:sum(areas,'paid'),visits:sum(clubs,'visits'),unique:participants(clubs).size,
             title:year+'년 '+name+' 클럽 결산 · 1~'+months+'월',
             limit:scope?areas[0].limit:model.total,
             prior:sum(clubs,'prior'),support:sum(clubs,'support')};
@@ -42,15 +58,15 @@ window.NationalReport = (() => {
             add('지역별 '+title,data.map(x=>x.area.name),one(title,data.map(x=>x.n),data.map(x=>regionColors[x.area.id])),unit,
                 {horizontal:true,pct:unit==='%',...options})
         }
-        region('예산 배정','원',a=>a.limit);
-        region('예산 소진율','%',a=>usage(a.support,a.limit),{risk:true,empty:'배정된 예산이 없습니다.'});
-        region('잔여 예산','원',a=>a.left);
+        // 백분율만 막대 길이에 사용하고, 같은 지역의 잔여 금액은 수치로 병기한다.
+        add('지역별 예산 소진율·잔여 예산',areas.map(a=>a.name),
+            one('소진율',areas.map(a=>usage(a.support,a.limit)),areas.map(a=>regionColors[a.id])),
+            '%',{horizontal:true,pct:true,risk:true,balances:areas.map(a=>a.left)});
         region('인당 평균 지원금','원',a=>a.unique?Math.round(a.paid/a.unique):null,
-            {note:'정산 지원금 ÷ 실참여 인원 · 원 단위 반올림',empty:'사번이 확인된 참여자가 없습니다.'});
+            {note:'정산 지원금 ÷ 실참여자 수 · 원 단위 반올림',empty:'사번이 확인된 참여자가 없습니다.'});
         region('정산 건수','건',a=>a.count,{activity:true});
-        region('실참여 인원','명',a=>a.unique,{activity:true,note:'정산 지역별로 동일 사번은 한 번만 집계합니다.'});
-        region('가입 회원 참여율','%',a=>a.registered?percent(a.active,a.registered):null,
-            {activity:true,note:'소속 회원 중 전국 행사에 참여한 비율입니다.',empty:'사번이 확인된 가입 회원이 없습니다.'});
+        region('총참여자','명',a=>a.visits,{activity:true,note:'비회원을 포함한 행사별 참석 인원의 합계입니다.'});
+        region('실참여자','명',a=>a.unique,{activity:true,note:'같은 사번은 지역 안에서 한 번만 셉니다.'});
         let running=report.prior;
         const cumulative=labels.map((_,i)=>running+=areas.reduce((n,a)=>n+a.monthly[i],0));
         const trendColor=areas.length===1?regionColors[areas[0].id]:'#6458E7';
@@ -93,7 +109,7 @@ window.NationalReport = (() => {
             const cells=[headers,...rows].map((row,i)=>row.map((v,j)=>({text:String(v),options:{align:j?'right':'left',color:i?ink:'FFFFFF',fill:i?(i%2?'F2F5FB':'FFFFFF'):ink,bold:!i||!j}})));
             p.addTable(cells,{x:.65,y:1.85,w:12,colW:widths,rowH:Math.min(.65,4.75/cells.length),autoPage:false,fontFace:font,fontSize:13,border:{type:'none'},valign:'middle',margin:.06});
         };
-        const summary=slide('예산 집행 현황',report.clubs.length+'개 클럽, 정산 '+report.count+'건, 총예산 '+won(report.limit));
+        const summary=slide('예산 집행 현황',report.clubs.length+'개 클럽 · 정산 '+report.count+'건 · 총참여자 '+fmt(report.visits)+'명 · 실참여자 '+fmt(report.unique)+'명 · 총예산 '+won(report.limit));
         table(summary,['지역','지역 예산','클럽 배정액','누적 사용액','잔여 예산'],report.areas.map(a=>[a.name,won(a.limit),won(a.allocated),won(a.support),won(a.left)]),[1.6,2.6,2.6,2.6,2.6]);
         text(summary,'잔여 예산 '+won(report.limit-report.support)+'    정산 지원금 '+won(report.paid)+'    이전 사용액 '+won(report.prior),.65,5.47,12,.55,17,true);
         const plots=series(report);
@@ -103,11 +119,12 @@ window.NationalReport = (() => {
             const size=chart.horizontal?10:rows;
             for(let start=0;start<(detailed?rows:Math.min(size,rows));start+=size){
                 const end=Math.min(start+size,rows);
-                const subtitle=chart.club?(start+1)+'~'+end+'위 (전체 '+rows+'개)':chart.note||'';
+                const subtitle=chart.balances?'잔여 예산  '+chart.labels.map((name,i)=>name+' '+won(chart.balances[i])).join('   ·   '):
+                    chart.club?(start+1)+'~'+end+'위 (전체 '+rows+'개)':chart.note||'';
                 const p=slide(chart.title+' ('+chart.unit+')',subtitle);
                 const colors=Array.isArray(chart.series[0].color)?chart.series[0].color.slice(start,end):chart.series.map(s=>s.color);
                 const pie=chart.type==='doughnut';
-                const dataset=chart.series.map(s=>({name:s.name,labels:chart.labels.slice(start,end),values:s.values.slice(start,end).map(n=>chart.pct?n/100:n)}));
+                const dataset=chart.series.map(s=>({name:s.name,labels:chart.labels.slice(start,end),values:s.values.slice(start,end).map(n=>n==null?null:chart.pct?n/100:n)}));
                 p.addChart(pie?ppt.ChartType.doughnut:ppt.ChartType.bar,dataset,{x:.72,y:1.75,w:11.88,h:4.95,
                     chartColors:colors.map(hex),varyColors:dataset.length===1,showLegend:pie||dataset.length>1,legendPos:'t',
                     legendFontFace:font,catAxisLabelFontFace:font,valAxisLabelFontFace:font,dataLabelFormatFontFace:font,
@@ -124,7 +141,7 @@ window.NationalReport = (() => {
                 ['상품비 연간 한도',won(rules.prizeLimit)],['시설·장비 인당 한도',won(rules.facilityLimit)]],[5,7]);
             if(includeClubs)for(const a of report.areas)for(let i=0;i<a.rows.length;i+=10){
                 table(slide(a.name+' 클럽별 집행 내역',won(a.allocated)+' 배정, '+won(a.support)+' 사용'),
-                    ['클럽','정산','실참석','배정액','사용액','잔액'],a.rows.slice(i,i+10).map(c=>[c.name,c.count+'건',c.unique+'명',won(c.budget),won(c.support),won(c.left)]),[2.45,1,1.2,2.45,2.45,2.45])
+                    ['클럽','정산','총참여자','실참여자','배정액','사용액','잔액'],a.rows.slice(i,i+10).map(c=>[c.name,c.count+'건',c.visits+'명',c.unique+'명',won(c.budget),won(c.support),won(c.left)]),[2.15,.8,1.3,1.3,2.15,2.15,2.15])
             }
         }
         const fileName=report.year+'년_'+report.name+'_클럽결산_'+(includeClubs?'클럽별상세':detailed?'상세':'요약')+'.pptx';
@@ -138,5 +155,5 @@ window.NationalReport = (() => {
         a.href=URL.createObjectURL(await zip.generateAsync({type:'blob',compression:'DEFLATE',mimeType:'application/vnd.openxmlformats-officedocument.presentationml.presentation'}));
         document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
     }
-    return {describe,series,clubSeries,download,regionColors,participants,usage};
+    return {describe,series,clubSeries,download,regionColors,participants,attendance,usage};
 })();

@@ -74,8 +74,7 @@
  function collect(b,previous,office,members,requests){
    const rows=b.groups.map(g=>{
     const paid=sum(g.entries,'finalSupportAmount'),budget=Number(g.club.budget||0),prior=Number(g.club.priorUsed||0);
-    const people=new Set(g.entries.flatMap(e=>Object.values(e.attendees||{}).map(p=>String(p?.employeeId||'').trim()).filter(Boolean)));
-    return {id:g.id,region:b.area,name:g.club.name,chartColor:g.club.chartColor,count:g.entries.length,people,unique:people.size,
+    return {id:g.id,region:b.area,name:g.club.name,chartColor:g.club.chartColor,count:g.entries.length,...report.attendance(g.entries),
       label:r.names[b.area]+' '+g.club.name,budget,prior,support:prior+paid,left:budget-prior-paid,rate:budget?(prior+paid)/budget:0}
    });
    const monthly=Array(12).fill(0),cost=[0,0,0];let self=0,paid=0;
@@ -92,7 +91,7 @@
    }
    const support=sum(rows,'support');
    return {id:b.area,name:r.names[b.area],rows,limit:b.total,support,paid,self,monthly,cost,previous,
-     count:sum(rows,'count'),unique:report.participants(rows).size,groups:developer?b.groups:undefined,
+     count:sum(rows,'count'),visits:sum(rows,'visits'),unique:report.participants(rows).size,groups:developer?b.groups:undefined,
      left:b.total-support,revision:b.revision,allocated:sum(rows,'budget'),office:office||{},members:members||{},requests:requests||{}}
  }
  async function load(){
@@ -114,12 +113,6 @@
     // 미공개 지역은 개발자 점검 범위에만 포함한다. 전국 집계와 배정·이동은 공개 지역 기준이다.
     const areas=allAreas.filter(a=>r.valid(a.id));
     const assigned=sum(areas,'limit'),total=account.total??assigned;
-    const allIds=report.participants(areas.flatMap(a=>a.rows));
-    for(const area of allAreas){
-      const ids=new Set(Object.values(area.members).map(m=>String(m.employeeId||'').trim()).filter(Boolean));
-      const attendance=r.valid(area.id)?allIds:report.participants(area.rows);
-      area.registered=ids.size;area.active=[...ids].filter(id=>attendance.has(id)).length;
-    }
     const colors={};
     for(const a of allAreas){
       const map=parent.getClubColorMap(Object.fromEntries(a.rows.map(c=>[c.id,{name:c.name,chartColor:c.chartColor}])));
@@ -171,22 +164,23 @@
      link.className='region-link';link.style.setProperty('--region',report.regionColors[area.id]);
      link.title=area.name+' 지역별 분석';link.setAttribute('aria-label',area.name);
      return [link,fmt(area.rows.length)+'개',won(area.limit),won(area.support),won(area.left),usageLabel(area.support,area.limit),
-       fmt(area.count)+'건',fmt(area.unique)+'명']
+       fmt(area.count)+'건',fmt(area.visits)+'명',fmt(area.unique)+'명']
    });
-   const grid=table(box,['지역','클럽 수','배정 예산','사용액','잔여 예산','소진율','정산 건수','실참여 인원'],rows);
+   const grid=table(box,['지역','클럽 수','배정 예산','사용액','잔여 예산','소진율','정산 건수','총참여자','실참여자'],rows);
    grid.classList.add('area-summary');
    for(const [id,name] of Object.entries(r.names)){
      if(r.valid(id))continue;
      const tr=grid.tBodies[0].insertRow();tr.className='preparing';
      tr.insertCell().append(developer?btn(name,()=>navigate('details',id)):name);
-     const cell=tr.insertCell();cell.colSpan=7;cell.textContent='운영 준비 중';
+     const cell=tr.insertCell();cell.colSpan=grid.tHead.rows[0].cells.length-1;cell.textContent='운영 준비 중';
    }
    const totalRow=grid.createTFoot().insertRow();
    ['전국 합계 (배정 기준)',fmt(a.clubs.length)+'개',won(model.assigned),won(a.support),won(model.assigned-a.support),
-     usageLabel(a.support,model.assigned),fmt(a.count)+'건',fmt(a.unique)+'명'].forEach((v,i)=>{
+     usageLabel(a.support,model.assigned),fmt(a.count)+'건',fmt(a.visits)+'명',fmt(a.unique)+'명'].forEach((v,i)=>{
        const cell=totalRow.insertCell();cell.dataset.label=grid.tHead.rows[0].cells[i].textContent;cell.append(v)
    });
-   box.append(node('small','공개 지역의 배정액 기준입니다. 전국 잔여 예산에는 미배정 예산이 포함됩니다. 실참여 인원은 사번으로 중복을 제외합니다.'));
+   box.append(node('small','총참여자는 비회원을 포함한 행사별 참석 인원의 합계입니다. 실참여자는 사번으로 중복을 제외하며, 전국 합계에서는 지역 간 중복도 제외합니다.'),
+     node('small','표는 공개 지역의 배정액 기준입니다. 상단의 전국 잔여 예산에는 미배정 예산이 포함됩니다.'));
    const foot=node('div',null,'overview-links');
    foot.append(btn('전체 지역 비교',()=>navigate('analysis','')));
    if(developer)foot.append(btn('클럽별 현황 보기',()=>navigate('clubs','')));
@@ -198,12 +192,12 @@
   box.className='club-list';
   const host=node('div');box.append(input,host);
   function filter(){
-    const fields={label:'클럽명',count:'정산 건수',unique:'실참석',budget:'배정 예산',support:'사용액',left:'잔여 예산',rate:'소진율'};
+    const fields={label:'클럽명',count:'정산 건수',visits:'총참여자',unique:'실참여자',budget:'배정 예산',support:'사용액',left:'잔여 예산',rate:'소진율'};
     const rows=shown().flatMap(a=>a.rows).filter(c=>c.label.toLowerCase().includes(query.toLowerCase()));
     rows.sort((a,b)=>(ascending?1:-1)*(sort==='label'?a.label.localeCompare(b.label,'ko'):a[sort]-b[sort]));
     host.replaceChildren();
     table(host,Object.entries(fields).map(([k,v])=>btn(v+(k===sort?(ascending?' ↑':' ↓'):''),()=>{ascending=k===sort?!ascending:k==='label';sort=k;filter()})),
-      rows.map(c=>[btn(c.label,()=>navigate('details',c.region,c.id)),c.count+'건',c.unique+'명',won(c.budget),won(c.support),won(c.left),usageLabel(c.support,c.budget)]));
+      rows.map(c=>[btn(c.label,()=>navigate('details',c.region,c.id)),c.count+'건',fmt(c.visits)+'명',fmt(c.unique)+'명',won(c.budget),won(c.support),won(c.left),usageLabel(c.support,c.budget)]));
     host.append(node('p',rows.length+'개 클럽 · 사용액 '+won(sum(rows,'support'))+' · 잔액 '+won(sum(rows,'left'))));
   }
   filter();input.oninput=()=>{query=input.value;filter()};
@@ -363,7 +357,17 @@
       return [a.name,won(a.limit),won(a.allocated),won(a.limit-a.allocated),...(editable?[tools]:[])]
     }));
     const log=section('최근 예산 변경 내역');
-    Object.values(model.account.changes||{}).sort((a,b)=>b.at-a.at).slice(0,30).forEach(e=>log.append(node('p',new Date(e.at).toLocaleString('ko-KR')+' · '+e.summary)))
+    log.className='budget-log';
+    const changes=Object.values(model.account.changes||{}).sort((a,b)=>b.at-a.at).slice(0,30);
+    log.append(node('small',year+'년 총회장 페이지에서 저장한 총예산 설정, 추가 배정, 지역 간 이동을 전국 기준으로 최근 30건까지 표시합니다. 지역 관리자 페이지의 변경은 해당 지역 작업 로그에 남습니다.'));
+    if(!changes.length){
+      log.append(node('p','이 연도에 저장된 전국 예산 변경 내역이 없습니다.'));
+      return
+    }
+    table(log,['변경 일시','변경 내용','변경 후 전국 총예산','변경 후 지역 예산'],changes.map(entry=>{
+      const areas=Object.entries(entry.changes||{}).map(([id,n])=>(r.names[id]||id)+' '+won(n));
+      return [new Date(entry.at).toLocaleString('ko-KR'),entry.summary,entry.total==null?'–':won(entry.total),areas.join(' · ')||'–']
+    }))
  }
  function allocate(a,request=null){
    promptFields(a.name+' 추가 배정',[['amount','배정액 (원)',request?.amount||0]],async v=>{
@@ -477,15 +481,19 @@
  const compactWon=n=>Math.abs(n)>=100000000?fmt(Math.round(n/10000000)/10)+'억':
     Math.abs(n)>=10000?fmt(Math.round(n/1000)/10)+'만':fmt(n);
  const rateText=n=>n.toLocaleString('ko-KR',{maximumFractionDigits:8})+'%';
- const valueText=(plot,n)=>plot.pct?rateText(n):fmt(n)+plot.unit;
+ const valueText=(plot,n)=>n==null?'–':plot.pct?rateText(n):fmt(n)+plot.unit;
  function drawPlot(card,plot,large=false){
    const pie=plot.type==='doughnut', horizontal=!!plot.horizontal, monthly=!!plot.monthly;
    const area=node('div',null,'plot'),canvas=node('canvas');
-   canvas.setAttribute('role','img');canvas.setAttribute('aria-label',plot.title+' ('+plot.unit+')');
+   canvas.setAttribute('role','img');canvas.setAttribute('aria-label',plot.title+' ('+(plot.balances?'%, 원':plot.unit)+')');
    area.append(canvas);card.append(area);
    if(horizontal){area.classList.add('ranking');area.style.setProperty('--count',plot.labels.length)}
    const values=plot.series[0].values;
    const total=pie?values.reduce((s,n)=>s+n,0):0;
+   const fontSize=width=>large?17:width>=780?16:width>=440?15:13;
+   const axisFont=()=>large?15:window.innerWidth>=1600?14:window.innerWidth<600?12:13;
+   const valueLabel=i=>valueText(plot,values[i])+(plot.balances?'   ·   잔여 '+won(plot.balances[i]):'');
+   const verticalLabels=width=>(width-68)/plot.labels.length<36;
    if(pie){
      const list=node('ul',null,'pie-values');
      plot.labels.forEach((label,i)=>{
@@ -500,20 +508,24 @@
    const dataLabels={
      id:'nationalValues',
      beforeLayout(chart){
-       if(!horizontal)return;
        const {ctx,width}=chart;
+       if(!horizontal){
+         const narrow=verticalLabels(width);
+         chart.options.layout.padding={top:pie?0:plot.comparison?(narrow?156:44):(narrow?84:25)};
+         return
+       }
        ctx.save();
-       ctx.font=(large?13:11)+'px "Malgun Gothic",sans-serif';
+       ctx.font=axisFont()+'px "Malgun Gothic",sans-serif';
        const left=Math.max(...plot.labels.map(name=>ctx.measureText(name).width))+10;
-       ctx.font='700 '+(large?14:width<420?11:12)+'px "Malgun Gothic",sans-serif';
-       const right=Math.max(...values.map(n=>ctx.measureText(valueText(plot,n)).width))+10;
+       ctx.font='700 '+fontSize(width)+'px "Malgun Gothic",sans-serif';
+       const right=Math.max(...values.map((n,i)=>ctx.measureText(valueLabel(i)).width))+14;
        ctx.restore();
-       chart.options.layout.padding={left:Math.min(left,width*.42),right:Math.min(right,width*.37),top:1,bottom:1}
+       chart.options.layout.padding={left:Math.min(left,width*.42),right:Math.min(right,width*(plot.balances ? .68 : .40)),top:1,bottom:1}
      },
      afterDatasetsDraw(chart){
        const {ctx,chartArea:box,width}=chart;
        ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#233455';
-       ctx.font='700 '+(large?14:width<420?11:12)+'px "Malgun Gothic",sans-serif';
+       ctx.font='700 '+fontSize(width)+'px "Malgun Gothic",sans-serif';
        const meta=chart.getDatasetMeta(0);
        if(pie){
          const arc=meta.data[0];
@@ -522,49 +534,53 @@
          ctx.textAlign='right';
          meta.data.forEach((bar,i)=>{
            ctx.save();
-           ctx.font=(large?13:11)+'px "Malgun Gothic",sans-serif';ctx.fillStyle='#374760';
+           ctx.font=axisFont()+'px "Malgun Gothic",sans-serif';ctx.fillStyle='#374760';
            ctx.fillText(plot.labels[i],box.left-7,bar.y,box.left-8);
            ctx.restore();
-           ctx.fillStyle=plot.risk||plot.club&&plot.pct?parent.getUsageRiskColor(values[i],true):'#233455';
-           ctx.fillText(valueText(plot,values[i]),width-1,bar.y,width-box.right-6)
+           const risk=values[i]!=null&&(plot.risk||plot.club&&plot.pct);
+           ctx.fillStyle=risk?parent.getUsageRiskColor(values[i],true):'#233455';
+           ctx.fillText(valueLabel(i),width-1,bar.y,width-box.right-6)
          });
        }else{
          const slot=box.width/plot.labels.length;
          meta.data.forEach((bar,i)=>{
            const bars=plot.series.map((s,j)=>({el:chart.getDatasetMeta(j).data[i],n:s.values[i]}));
            const top=Math.min(...bars.map(b=>b.el.y));
+           const narrow=verticalLabels(width);
            const label=(amount,x,y)=>{
              let text=valueText(plot,amount);
              if(plot.unit==='원'&&ctx.measureText(text).width>slot-4)text=compactWon(amount);
-             ctx.fillText(text,x,y,Math.max(1,slot-3))
+             if(narrow){
+               ctx.save();ctx.translate(x,y);ctx.rotate(-Math.PI/2);ctx.textAlign='left';
+               ctx.fillText(text,0,0,68);ctx.restore()
+             }else ctx.fillText(text,x,y,Math.max(1,slot-3))
            };
            if(plot.comparison){
              const x=chart.scales.x.getPixelForTick(i);
              bars.forEach((b,j)=>{
                ctx.fillStyle=j?'#4338b2':'#52647d';
-               label(b.n,x,top-10-j*15)
+               label(b.n,x,top-12-j*(narrow?72:fontSize(width)+3))
              })
-           }else label(bars.reduce((s,b)=>s+b.n,0),bar.x,top-10)
+           }else label(bars.reduce((s,b)=>s+b.n,0),bar.x,top-13)
          })
        }
        ctx.restore()
      }
    };
    const axis={beginAtZero:true,stacked:monthly,border:{display:false},grid:{color:'#edf0f6'},
-      ticks:{maxTicksLimit:5,precision:plot.pct?1:0,font:{size:11},callback:n=>plot.unit==='원'?compactWon(n):fmt(n)+plot.unit},
+      ticks:{maxTicksLimit:5,precision:plot.pct?1:0,font:{size:axisFont},callback:n=>plot.unit==='원'?compactWon(n):fmt(n)+plot.unit},
       ...(plot.pct?{suggestedMax:100}:{}),...(horizontal?{display:false}:{})};
    const categories={stacked:monthly,border:{display:false},grid:{display:false},
-     ticks:{autoSkip:false,maxRotation:0,color:'#374760',font:{size:large?13:11},padding:3}};
+     ticks:{autoSkip:false,maxRotation:0,color:'#374760',font:{size:axisFont},padding:3}};
    return new Chart(canvas,{
      type:plot.trend?'line':pie?'doughnut':'bar',plugins:[dataLabels],
      data:{labels:plot.labels,datasets:plot.series.map(s=>({label:s.name,data:s.values,backgroundColor:s.color,
        ...(plot.trend?{borderColor:s.color,borderWidth:2,pointRadius:3}:pie?{borderWidth:2}:{borderRadius:3,maxBarThickness:large?46:36})}))},
      options:{maintainAspectRatio:false,animation:false,indexAxis:horizontal?'y':'x',cutout:pie?'66%':undefined,
-       layout:{padding:{top:pie||horizontal?0:plot.comparison?36:22}},
        scales:pie?{}:horizontal?{x:axis,y:{display:false}}:{x:{...categories,offset:true},y:axis},
        plugins:{legend:{display:!pie&&plot.series.length>1,position:'bottom',onClick:()=>{},
-         labels:{boxWidth:12,boxHeight:8,padding:7,font:{size:11},color:'#374760'}},
-         tooltip:{callbacks:{label:c=>c.dataset.label+' '+valueText(plot,c.raw)}}}}
+         labels:{boxWidth:14,boxHeight:9,padding:7,font:{size:axisFont},color:'#374760'}},
+         tooltip:{callbacks:{label:c=>c.dataset.label+' '+(plot.balances?valueLabel(c.dataIndex):valueText(plot,c.raw))}}}}
    })
  }
  const detail=$('chart-detail');
@@ -576,6 +592,11 @@
    const body=$('detail-body');
    detail.showModal();
    enlarged=drawPlot(body,plot,true);
+   if(plot.note)body.append(node('small',plot.note));
+   if(plot.balances){
+     table(body,['지역','소진율','잔여 예산'],plot.labels.map((name,i)=>[name,valueText(plot,plot.series[0].values[i]),won(plot.balances[i])]));
+     return
+   }
    table(body,[plot.club?'클럽':plot.horizontal?'지역':plot.monthly||plot.comparison||plot.trend?'월':'항목',...plot.series.map(s=>s.name)],
     plot.labels.map((name,i)=>[name,...plot.series.map(s=>valueText(plot,s.values[i]))]))
  }
@@ -586,6 +607,7 @@
      const card=section(null,root),header=node('div',null,'chart-heading');
      header.append(node('h2',plot.title));card.append(header);
      if(!byClub)card.className=plot.horizontal?(plot.activity?'activity':'finance'):plot.type==='doughnut'?'donut':plot.comparison?'comparison':'monthly';
+     if(plot.balances)card.classList.add('budget-usage');
      if(!plot.labels.length){card.append(node('p',plot.empty||'해당 기간의 집계 자료가 없습니다.'));continue}
      const more=btn('확대',()=>expandPlot(plot));
      more.setAttribute('aria-label',plot.title+' 확대');header.append(more);
