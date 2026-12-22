@@ -543,9 +543,21 @@ async function main(){
   const beforeComparison=await call('owner','');
   await tab('연도별 비교');
   await tab('가상 데이터');
+  const selectedYears=async()=>[await view.locator('#base-year').inputValue(),await view.locator('#year').inputValue()];
+  assert.deepEqual(await selectedYears(),['2025','2026']);
   assert.equal(await view.locator('#report').isVisible(),false);
   assert.deepEqual(await view.locator('.yc-summary strong').allTextContents(),['40,000,000원','31,231,000원','1,291명','238명']);
   assert.match(await view.locator('.yc-bars').innerText(),/−700,000원/);
+  await view.locator('#base-year').selectOption('2024');
+  assert.deepEqual(await selectedYears(),['2024','2026']);
+  assert.equal(await view.locator('.yc-summary .yc-delta').first().innerText(),'+6,500,000원 (+19.4%)');
+  assert.match(await view.locator('.yc-plot canvas').getAttribute('aria-label'),/2024년 실참여자.*2026년 실참여자/);
+  assert.doesNotMatch(await view.locator('#output').innerText(),/2025년|전년 대비/);
+  await tab('두 연도 맞바꾸기');
+  assert.deepEqual(await selectedYears(),['2026','2024']);
+  assert.equal(await view.locator('.yc-summary .yc-delta').first().innerText(),'−6,500,000원 (−16.3%)');
+  await tab('기본 연도');
+  assert.deepEqual(await selectedYears(),['2025','2026']);
   await tab('사용 예산');await tab('총참여자');
   assert.match(await view.locator('.yc-plot canvas').getAttribute('aria-label'),/2026년 총참여자/);
   await view.getByLabel('참여 추세 비교 기준').selectOption('regions');
@@ -553,13 +565,36 @@ async function main(){
   await view.locator('#scope').selectOption('naju');
   assert.equal(await view.locator('.yc-item').count(),1);
   await view.locator('#year').selectOption('2025');
+  assert.deepEqual(await selectedYears(),['2026','2025']);
   assert.equal(await view.locator('.yc-summary strong').first().innerText(),'13,200,000원');
   assert.ok(await view.locator('body').evaluate(b=>b.scrollWidth<=b.clientWidth));
   await tab('실제 데이터');
   await view.locator('.yc-summary').waitFor();
+  assert.deepEqual(await selectedYears(),[String(year-1),String(year)]);
   assert.equal(await view.locator('#report').isVisible(),true);
   assert.doesNotMatch(await view.locator('#output').innerText(),/13,200,000원/);
   assert.deepEqual(await call('owner',''),beforeComparison);
+  await call('owner','',{
+    ['yearlyClubTotalBudget/'+(year-2)]:15000000,
+    ['yearlyClubRegistry/'+(year-2)]:{same:{name:'골프클럽',budget:15000000,priorUsed:10000}},
+    'globalHistory/yearComparison':{id:'yearComparison',clubId:'same',clubName:'골프클럽',settlementDate:(year-2)+'-05-15',
+      memberCount:1,attendees:[{employeeId:'11111'}],finalSupportAmount:60000,totalSelfPay:20000}
+  });
+  await view.locator('#reload').click();
+  await view.locator('main').waitFor({state:'visible'});
+  await view.locator('#scope').selectOption('dongtan');
+  await view.locator('#base-year').selectOption(String(year-2));
+  await view.locator('.yc-pair').filter({hasText:'70,000원 →'}).first().waitFor();
+  assert.match(await view.locator('.yc-bars').innerText(),/15,000,000원/);
+  await tab('두 연도 맞바꾸기');
+  await view.locator('main').waitFor({state:'visible'});
+  await view.locator('.yc-summary strong').first().waitFor();
+  assert.deepEqual(await view.locator('.yc-summary strong').allTextContents(),['15,000,000원','70,000원','1명','1명']);
+  await tab('연간 결산');
+  await view.locator('.yc-log').waitFor();
+  assert.equal(await view.locator('#year').inputValue(),String(year));
+  assert.equal(await view.locator('#base-year').isVisible(),false);
+  console.log('비연속 연도·기준 및 비교 연도 맞바꾸기·기본값·다른 탭 연도 복원 검증 통과');
   await call('owner','users/'+people.dev.key,{role:'member',isAdmin:false,roleUpdatedAt:Date.now()});
   await p.locator('#national-console').waitFor({state:'detached'});
   await p.locator('.region-dialog').waitFor({state:'detached'});

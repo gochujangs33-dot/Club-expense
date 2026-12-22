@@ -30,7 +30,9 @@
  const analysis=window.RegionalAnalysis;
  for(const [id,symbol] of [['back','back'],['report','download'],['reload','reload']])$(id).prepend(analysis.icon(symbol));
  if(!review)document.querySelector('h1').append(node('small','총회장'));
- let demo=false,demoScope='',sampleYear=2026,comparisonOpened=false;
+ let demo=false,demoScope='',comparisonOpened=false,regularYear=thisYear;
+ const comparisonYears={actual:{base:thisYear-1,target:thisYear},example:{base:2025,target:2026}};
+ const selectedYears=()=>demo?comparisonYears.example:comparisonYears.actual;
  let year=thisYear,scope='',nav=location.hash==='#offices'?'offices':'overview',model,gen=0,charts=[],clubId='';
  const regionStatus={preparing:'준비 중',active:'운영 중',stopped:'운영 중지'};
  let savingArea=false;
@@ -93,7 +95,7 @@
    const support=sum(rows,'support');
    return {id:b.area,name:r.names[b.area],rows,limit:b.total,support,paid,self,monthly,cost,previous,periods,
      count:sum(rows,'count'),visits:sum(rows,'visits'),unique:report.participants(rows).size,groups:developer?b.groups:undefined,
-     hasBudget:b.hasBudget,priorYear:window.YearComparison.facts(b.previous),
+     hasBudget:b.hasBudget,otherYears:Object.fromEntries(Object.entries(b.otherYears).map(([y,items])=>[y,window.YearComparison.facts(items)])),
      left:b.total-support,revision:b.revision,allocated:sum(rows,'budget'),office:office||{},members:members||{}}
  }
  async function load(){
@@ -105,7 +107,7 @@
     const account=await get('national/years/'+year)||{};
     const allAreas=await Promise.all(r.viewIds.map(async id=>{
      const [b,office,members]=await Promise.all([parent.RegionArchive.fetchYear(id,year,true),get('regionOffices/'+id),get('regionMembers/'+id)]);
-     const prev=b.previous;
+     const prev=b.otherYears[year-1]||[];
      const previous=prev.length?Array(12).fill(0):null;
      for(const e of prev){const m=Number(String(e.settlementDate||e.date).slice(5,7));if(m>=1&&m<=12)previous[m-1]+=Number(e.finalSupportAmount??0)}
      return collect(b,previous,office,members)
@@ -137,13 +139,16 @@
  const shown=()=>available().filter(a=>!scope||scope===a.id);
  function navigate(key,region=scope,id=''){
    if(!Object.hasOwn(tabs,key))return;
+   if(nav!=='compare')regularYear=year;
    if(key!==nav||!['analysis','compare'].includes(key)){demo=false;demoScope=''}
    if(key==='compare'&&!comparisonOpened){
      comparisonOpened=true;
-     if(year===2026&&!model.allAreas.some(a=>a.priorYear.count))demo=true
+     if(thisYear===2026&&!model.allAreas.some(a=>year===thisYear-1?a.count:a.otherYears[thisYear-1]?.count))demo=true
    }
    nav=key;scope=region;clubId=id;
-   render();window.scrollTo(0,0)
+   const next=key==='compare'?comparisonYears.actual.target:regularYear;
+   if(year!==next){year=next;load()}else render();
+   window.scrollTo(0,0)
  }
  function usageLabel(used,limit){
    const rate=report.usage(used,limit),label=node('span',rate==null?'–':rateText(rate),'usage');
@@ -428,14 +433,22 @@
    $('expand').hidden=nav!=='analysis';
    if(nav!=='analysis')setExpanded(false);
    const comparison=nav==='compare';
+   const years=selectedYears();
+   $('base-year').parentElement.hidden=$('swap-years').hidden=$('reset-years').hidden=!comparison;
+   $('year-label').textContent=comparison?'비교 연도':'조회 연도';
    $('data-mode').hidden=!comparison&&nav!=='analysis';
    $('example-notice').hidden=!demo;
-   $('example-notice').textContent=comparison?'가상 데이터 · '+(sampleYear-1)+'–'+sampleYear+'년 예시':'가상 데이터 · 2026년 예시';
+   $('example-notice').textContent=comparison?'가상 데이터 · '+years.base+'년 → '+years.target+'년':'가상 데이터 · 2026년 예시';
    $('example').setAttribute('aria-pressed',String(demo));
    $('actual').setAttribute('aria-pressed',String(!demo));
    $('year').parentElement.hidden=demo&&!comparison;
    $('reload').hidden=$('report').hidden=demo;
-   const options=demo&&comparison?[2026,2025]:Array.from({length:thisYear+2-Math.min(2026,thisYear)},(_,i)=>thisYear+1-i);
+   const first=comparison?2000:Math.min(2026,thisYear);
+   const options=demo&&comparison?[2026,2025,2024]:Array.from({length:thisYear+2-first},(_,i)=>thisYear+1-i);
+   if(comparison){
+     $('base-year').replaceChildren(...options.map(y=>new Option(y+'년',y)));
+     $('base-year').value=years.base
+   }
    $('year').replaceChildren(...options.map(y=>new Option(y+'년',y)));
    const global=['audit','policies'].includes(nav);
    $('scope').parentElement.hidden=global;
@@ -443,7 +456,7 @@
    if(global||!list.some(a=>a.id===scope))scope='';
    $('scope').replaceChildren(new Option(developerView()?'전체 지역':'전국',''),
      ...(demo?analysis.examples:list).map(a=>new Option(a.name+(demo||r.valid(a.id)||developerView()?'':' · '+regionStatus[r.catalog[a.id].status]),a.id)));
-   $('scope').value=demo?demoScope:scope;$('year').value=demo&&comparison?sampleYear:year;
+   $('scope').value=demo?demoScope:scope;$('year').value=comparison?years.target:year;
    $('menu').replaceChildren();
    for(const [key,title] of Object.entries(tabs)){
      if(key==='details')$('menu').append(node('span','개발자 전용','dev-label'));
@@ -454,7 +467,7 @@
    }
    if(nav==='overview')overview();
    if(comparison)window.YearComparison.compare({
-     output,areas:available(),year:demo?sampleYear:year,scope:demo?demoScope:scope,demo,charts,get,
+     output,areas:available(),year:years.target,baseYear:years.base,scope:demo?demoScope:scope,demo,charts,get,
      select:id=>{if(demo){demoScope=id;render()}else navigate('compare',id)},
      example:()=>changeSource(true),node,btn,table
    });
@@ -767,8 +780,18 @@
      plot.rows.map(c=>[btn(c.label,()=>openClub(c)),
        fmt(c.count)+'건',fmt(c.visits)+'명',fmt(c.unique)+'명',won(c.budget),won(c.support),won(c.left),usageLabel(c.support,c.budget)]))
  }
+ function compareYears(base,target){
+   const pair=selectedYears();
+   // 다른 선택 칸과 같은 연도를 고르면 두 연도를 맞바꾼다.
+   if(base===target)[base,target]=[pair.target,pair.base];
+   Object.assign(pair,{base,target});
+   if(!demo&&year!==target){year=target;load()}else render()
+ }
+ $('base-year').onchange=()=>compareYears(Number($('base-year').value),selectedYears().target);
+ $('swap-years').onclick=()=>compareYears(selectedYears().target,selectedYears().base);
+ $('reset-years').onclick=()=>{const end=demo?2026:thisYear;compareYears(end-1,end)};
  $('year').onchange=()=>{
-   if(demo&&nav==='compare'){sampleYear=Number($('year').value);render();return}
+   if(nav==='compare'){compareYears(selectedYears().base,Number($('year').value));return}
    year=Number($('year').value);load()
  };
  $('scope').onchange=()=>{

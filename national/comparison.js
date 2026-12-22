@@ -1,4 +1,4 @@
-// 전년도 비교와 결산 확인 전용. 시연 자료는 이 모듈에서만 만들며 DB 및 보고서에 전달하지 않는다.
+// 선택한 두 연도의 비교와 결산 확인 전용. 시연 자료는 DB 및 보고서에 전달하지 않는다.
 window.YearComparison=(()=>{
   'use strict';
   const report=window.NationalReport;
@@ -50,14 +50,17 @@ window.YearComparison=(()=>{
     const people=union(periods);
     return {limit,support,visits,unique:people.size,people,periods}
   }
-  async function pair(a,year,get){
-    const prev=year-1;
+  async function pair(a,baseYear,get){
     const read=async key=>(await parent.ClubRegions.ref(a.id,key).once('value')).val();
-    const [limit,registry]=await Promise.all([read('yearlyClubTotalBudget/'+prev),read('yearlyClubRegistry/'+prev)]);
-    const old=a.priorYear;
-    // 이전 연도 연간 예산이 별도 저장되지 않았던 지역은 해당 연말 보관본에서만 보완한다.
-    const closing=(!registry||limit==null)&&prev>=2026?
-      await get('archiveIndex/'+a.id+'/'+prev+'/!auto-'+prev+'-year'):null;
+    let [limit,registry]=await Promise.all([read('yearlyClubTotalBudget/'+baseYear),read('yearlyClubRegistry/'+baseYear)]);
+    const old=a.otherYears[baseYear]||facts([]);
+    const closing=(!registry||limit==null)&&baseYear>=2026?
+      await get('archiveIndex/'+a.id+'/'+baseYear+'/!auto-'+baseYear+'-year'):null;
+    // 연도별 예산을 따로 저장하기 전의 자료도 두 연도의 순서를 바꿨을 때 동일해야 한다.
+    if(!closing&&(baseYear===new Date().getFullYear()||baseYear===2026)){
+      limit??=await read('clubTotalBudget');
+      registry??=await read('clubRegistry')
+    }
     const prior=registry?Object.values(registry).reduce((s,c)=>s+Number(c.priorUsed||0),0):closing?.prior||0;
     const allocated=limit??closing?.total??null;
     const before=allocated!=null||registry||old.count?{...old,limit:allocated,support:prior+old.paid}:null;
@@ -85,24 +88,25 @@ window.YearComparison=(()=>{
     keys.forEach(k=>group.append(btn(names[k],()=>choose(k))));
     head.append(group);choose(keys[0])
   }
-  async function compare({output,areas,year,scope,demo,charts,get,select,example,node,btn,table}){
+  async function compare({output,areas,year,baseYear,scope,demo,charts,get,select,example,node,btn,table}){
     const page=node('div',null,'year-view');output.append(page);
     page.textContent='연도별 정산 자료를 확인하고 있습니다.';
     let rows;
     try{
-      rows=demo?window.RegionalAnalysis.examples.map(a=>({id:a.id,name:a.name,before:sample(a,year-1),after:sample(a,year)})):
-        await Promise.all(areas.map(a=>pair(a,year,get)))
-    }catch(e){page.textContent='전년도 자료를 확인할 수 없습니다. 새로고침해 주세요.';return}
+      rows=demo?window.RegionalAnalysis.examples.map(a=>({id:a.id,name:a.name,before:sample(a,baseYear),after:sample(a,year)})):
+        await Promise.all(areas.filter(a=>!scope||a.id===scope).map(a=>pair(a,baseYear,get)))
+    }catch(e){page.textContent='선택한 연도의 자료를 확인할 수 없습니다. 새로고침해 주세요.';return}
     if(!page.isConnected)return;
     page.replaceChildren();
     if(scope)rows=rows.filter(r=>r.id===scope);
     const active=rows.filter(r=>r.after||r.before);
-    const prev=year-1,areaName=scope?rows[0]?.name:'전국';
+    const areaName=scope?rows[0]?.name:'전국';
     const intro=node('div',null,'yc-head yc-title');
-    intro.append(node('h2',areaName+' · '+prev+'년과 '+year+'년 비교'));
+    intro.append(node('h2',areaName+' · '+baseYear+'년 대비 '+year+'년'));
     if(scope)intro.append(btn('전국 비교',()=>select('')));
-    if(!demo&&!rows.some(r=>r.before)){
-      intro.append(node('span','전년도 자료가 없습니다.','yc-blank'),btn('가상 데이터로 비교',()=>example()))
+    const missing=[!rows.some(r=>r.before)&&baseYear,!rows.some(r=>r.after)&&year].filter(Boolean);
+    if(!demo&&missing.length){
+      intro.append(node('span',missing.join('년·')+'년 자료가 없습니다.','yc-blank'),btn('가상 데이터로 비교',()=>example()))
     }
     page.append(intro);
     const group=node('div',null,'yc-summary');
@@ -130,7 +134,7 @@ window.YearComparison=(()=>{
           fill.style.width=100*(val||0)/max+'%';
           if(side==='after')fill.style.backgroundColor=color(r.id);
           track.append(fill);
-          line.append(node('span',(side==='before'?prev:year)+'년'),track,node('b',money(val)));
+          line.append(node('span',(side==='before'?baseYear:year)+'년'),track,node('b',money(val)));
           row.append(line)
         }
         bars.append(row)
@@ -139,7 +143,7 @@ window.YearComparison=(()=>{
     const trend=card(node,grid,'월별 참여 추세');
     const mode=node('select'),line=node('div',null,'yc-head');
     mode.setAttribute('aria-label','참여 추세 비교 기준');
-    mode.add(new Option('전년 비교','year'));mode.add(new Option(year+'년 지역 비교','regions'));
+    mode.add(new Option('두 연도 비교','year'));mode.add(new Option(year+'년 지역 비교','regions'));
     const tools=node('div',null,'yc-legend'),box=node('div',null,'yc-plot'),canvas=node('canvas');
     line.append(tools);if(!scope)line.append(mode);
     box.append(canvas);trend.box.append(line,box);
@@ -154,10 +158,10 @@ window.YearComparison=(()=>{
       tools.replaceChildren();
       const regional=mode.value==='regions';
       const data=(regional?rows:['before','after']).map((side,i)=>{
-        const title=regional?side.name:(i?year:prev)+'년',ink=regional?color(side.id):i?'#5649d9':'#8799b9';
+        const title=regional?side.name:(i?year:baseYear)+'년',ink=regional?color(side.id):i?'#5649d9':'#8799b9';
         const items=regional?[side.after]:active.map(r=>r[side]);
         const points=Array.from({length:12},(_,m)=>{
-          if(!demo&&(regional||i?year:prev)===new Date().getFullYear()&&m>new Date().getMonth())return null;
+          if(!demo&&(regional||i?year:baseYear)===new Date().getFullYear()&&m>new Date().getMonth())return null;
           return metric(items.map(d=>d?.periods[m]),key)
         });
         const legend=node('span',title+'  '+label(metric(items,key),key));legend.style.setProperty('--series',ink);tools.append(legend);
@@ -184,8 +188,8 @@ window.YearComparison=(()=>{
           plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>c.dataset.label+' '+n(c.raw)+'명'}}}}});
       charts.push(chart)
     }
-    const detail=card(node,page,'전년 대비 증감');
-    detail.head.append(node('small',prev+'년 → '+year+'년'));
+    const detail=card(node,page,'기준 연도 대비 증감');
+    detail.head.append(node('small',baseYear+'년 → '+year+'년'));
     table(detail.box,['지역',...Object.values(names)],rows.map(r=>[region(node,r),...Object.keys(names).map(key=>{
       const cell=node('div',null,'yc-pair'),a=r.before?.[key],b=r.after?.[key];
       cell.append(node('span',label(a,key)+' → '),node('b',label(b,key)),change(node,a,b,key));return cell

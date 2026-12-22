@@ -18,7 +18,11 @@
 <p id="status" role="status">접근 권한을 확인하고 있습니다.</p>
 <main hidden>
 <nav id="menu"></nav>
-<div class="tools"><label>조회 연도 <select id="year"></select></label>
+<div class="tools">
+<label hidden>기준 연도 <select id="base-year"></select></label>
+<button id="swap-years" type="button" hidden aria-label="두 연도 맞바꾸기" title="두 연도 맞바꾸기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h17l-4-4M21 17H4l4 4"/></svg></button>
+<label><span id="year-label">조회 연도</span> <select id="year"></select></label>
+<button id="reset-years" type="button" hidden title="전년도와 올해로 초기화">기본 연도</button>
 <label>지역 <select id="scope"></select></label><button id="reload">새로고침</button>
 <div id="data-mode" role="group" aria-label="분석 데이터 선택" hidden>
 <button id="actual" aria-pressed="true">실제 데이터</button>
