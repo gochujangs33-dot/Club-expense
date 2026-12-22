@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm');
 const context=vm.createContext({console});
 context.window=context;
-for(const file of ['js/calc-locked.js','national/reports.js','national/analysis.js','national/insights.js','national/clubs.js']){
+for(const file of ['js/calc-locked.js','national/reports.js','national/analysis.js','national/insights.js','national/clubs.js','national/comparison.js']){
     vm.runInContext(fs.readFileSync(__dirname+'/../'+file,'utf8'),context);
 }
 const {NationalReport:report}=context;
@@ -111,3 +111,19 @@ const comparison=context.NationalInsights.detail(sample,'comparison');
 assert.equal(comparison.total.delta,4246000);
 assert.equal(context.NationalInsights.detail(sample,'average','naju').total.average,123269);
 console.log('상세 탭 월별·지역별 교차 집계, 실참여자 및 전년 증감액 대조 통과');
+const yc=context.YearComparison;
+assert.equal(yc.delta(13200000,12500000,'limit'),'−700,000원 (−5.3%)');
+assert.equal(yc.delta(null,12500000,'limit'),'자료 없음');
+assert.equal(yc.delta(0,5,'unique'),'+5명 (신규)');
+assert.equal(yc.metric(clubRows,'unique'),3);
+assert.equal(yc.metric([clubRows[0],null],'visits'),null);
+for(const y of [2024,2025,2026]){
+  const areas=context.RegionalAnalysis.examples.map(a=>yc.sample(a,y));
+  for(const a of areas){
+    assert.equal(yc.metric(a.periods,'unique'),a.unique);
+    assert.equal(yc.metric(a.periods,'visits'),a.visits);
+    assert.ok(a.limit>=a.support);
+  }
+  if(y===2025)assert.deepEqual(['limit','support','visits','unique'].map(k=>yc.metric(areas,k)),[36900000,26985000,1216,220]);
+}
+console.log('연도별 비교 증감, 결측, 신규 배정, 중복 제외 및 예시 월별 합계 확인');

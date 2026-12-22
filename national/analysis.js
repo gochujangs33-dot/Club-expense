@@ -54,6 +54,7 @@ window.RegionalAnalysis = (() => {
   const icons={
     overview:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
     analysis:'M3 3v18h18 M8 16v-4 M13 16V6 M18 16V9',
+    compare:'M3 20h18 M4 16V9 M9 16V5 M14 16v-5 M19 16V3',
     offices:'M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0 M15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
     policies:'M5 4h14v17l-7-4-7 4z M9 8h6 M9 12h4',
     reports:'M5 2h10l4 4v16H5z M14 2v5h5 M9 17v-3 M12 17v-7 M15 17v-5',

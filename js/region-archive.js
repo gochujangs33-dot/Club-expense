@@ -71,6 +71,7 @@ window.RegionArchive = (() => {
             changes:Object.values(logs||{}).filter(x=>new Date(x.timestamp).getFullYear()===year&&/예산|배정|이동|승인|권한|관리자/.test(x.targetType||x.summary))};
         bundle.summary=summary(bundle);
         // 통합 화면은 같은 스냅샷으로 전년도 자료까지 확인한다. 첨부가 포함된 전체 이력의 재조회 방지.
+        if(overview) bundle.hasBudget=total!=null;
         if(overview) bundle.previous=extractValidGlobalHistory(hist,deleted)
             .filter(e=>getHistoryEntryYear(e)===year-1).map(stripHistoryMedia);
         return bundle;
