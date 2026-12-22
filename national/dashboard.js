@@ -22,8 +22,9 @@
  const fmt=n=>n.toLocaleString('ko-KR'), won=n=>fmt(n)+'원',pct=(x,y)=>y?(100*x/y).toFixed(1)+'%':'–';
  const sum=(list,field)=>list.reduce((n,x)=>n+Number(x[field]??0),0);
  const tabs={overview:'전국 현황·예산',analysis:'지역별 분석',offices:'지역·권한 관리',
-   requests:'예산 요청',policies:'정산 규정',reports:'연간 결산'};
- if(r.isNational)tabs.audit='총회장 로그';
+   policies:'정산 규정',reports:'연간 결산'};
+ const canReadAudit=()=>r.consoleMode===mode&&(r.isNational||r.developer());
+ if(canReadAudit())tabs.audit='총회장 로그';
  if(developer)Object.assign(tabs,{details:'지역 상세',clubs:'클럽별 현황'});
  const report=window.NationalReport;
  const analysis=window.RegionalAnalysis;
@@ -79,7 +80,7 @@
   dialog.showModal()
  }
  $('cancel').onclick=()=>dialog.close();
- function collect(b,previous,office,members,requests){
+ function collect(b,previous,office,members){
    const rows=b.groups.map(g=>{
     const paid=sum(g.entries,'finalSupportAmount'),budget=Number(g.club.budget||0),prior=Number(g.club.priorUsed||0);
     return {id:g.id,region:b.area,name:g.club.name,chartColor:g.club.chartColor,count:g.entries.length,...report.attendance(g.entries),
@@ -96,7 +97,7 @@
    const support=sum(rows,'support');
    return {id:b.area,name:r.names[b.area],rows,limit:b.total,support,paid,self,monthly,cost,previous,periods,
      count:sum(rows,'count'),visits:sum(rows,'visits'),unique:report.participants(rows).size,groups:developer?b.groups:undefined,
-     left:b.total-support,revision:b.revision,allocated:sum(rows,'budget'),office:office||{},members:members||{},requests:requests||{}}
+     left:b.total-support,revision:b.revision,allocated:sum(rows,'budget'),office:office||{},members:members||{}}
  }
  async function load(){
    const latest=++gen;
@@ -106,11 +107,11 @@
     if(r.consoleMode!==mode||(!review&&chairUid!==uid))throw Error('총회장 접근이 잠겨 있습니다.');
     const account=await get('national/years/'+year)||{};
     const allAreas=await Promise.all(r.viewIds.map(async id=>{
-     const [b,office,members,requests]=await Promise.all([parent.RegionArchive.fetchYear(id,year,true),get('regionOffices/'+id),get('regionMembers/'+id),get('budgetRequests/'+id)]);
+     const [b,office,members]=await Promise.all([parent.RegionArchive.fetchYear(id,year,true),get('regionOffices/'+id),get('regionMembers/'+id)]);
      const prev=b.previous;
      const previous=prev.length?Array(12).fill(0):null;
      for(const e of prev){const m=Number(String(e.settlementDate||e.date).slice(5,7));if(m>=1&&m<=12)previous[m-1]+=Number(e.finalSupportAmount??0)}
-     return collect(b,previous,office,members,requests)
+     return collect(b,previous,office,members)
     }));
     const chairName=review&&chairUid ? await get('users/'+chairUid+'/name') : null;
     if(latest!==gen||r.consoleMode!==mode)return;
@@ -133,7 +134,7 @@
  const developerView=()=>developer&&['details','clubs'].includes(nav);
  const available=()=>{
    if(nav==='offices'||developer&&['analysis','details','clubs','reports'].includes(nav))return model.allAreas;
-   if(review&&['overview','requests'].includes(nav))return model.allAreas;
+   if(review&&nav==='overview')return model.allAreas;
    return model.areas
  };
  const shown=()=>available().filter(a=>!scope||scope===a.id);
@@ -159,10 +160,7 @@
    totals.querySelector('.usage').closest('div').classList.add('total-usage');
    const box=section(null),head=node('div',null,'overview-heading');
    box.className='overview-panel';
-   const pending=model.areas.reduce((n,area)=>n+Object.values(area.requests).filter(item=>item.year===year&&!item.result).length,0);
-   const requests=btn('예산 요청 대기 '+fmt(pending)+'건',()=>navigate('requests',''));
-   requests.classList.toggle('pending',pending>0);
-   head.append(node('h2',year+'년 지역별 집행 현황'),requests);
+   head.append(node('h2',year+'년 지역별 집행 현황'));
    if(editable){
      const setTotal=btn('총예산 설정',()=>promptFields('전사 총예산 설정',[['amount','총예산 (원)',model.total]],v=>apply(Number(v.amount),{},'전사 총예산 설정')));
      setTotal.className='primary';head.append(setTotal)
@@ -335,7 +333,7 @@
        if(amount!==initialBudget){
          if(!editBudget)throw Error('예산 변경 권한을 확인하세요.');
          Object.assign(updates,budgetUpdates(model.total,{[id]:amount},next.name+' 예산 '+won(initialBudget)+' → '+won(amount),
-           null,null,area?null:id));
+           area?null:id));
          log.year=year;log.amount=amount
        }
        const eventId=db.ref('regionManagementLog').push().key;
@@ -467,9 +465,8 @@
      analysis.render({output,summary,expand:expandPlot,charts});
    }
    if(nav==='offices')officers();
-   if(nav==='audit'&&r.isNational)nationalHistory();
+   if(nav==='audit'&&canReadAudit())nationalHistory();
    if(nav==='policies')policies();
-   if(nav==='requests')requests();
    if(nav==='reports')reports();
    if(developer&&nav==='details')regionDetails();
    if(developer&&nav==='clubs')clubList()
@@ -504,17 +501,17 @@
  }
  async function nationalHistory(){
     const box=section('총회장 변경 기록'),filters=node('div',null,'tools'),list=node('div');
-    const categories={budget:'예산 조정',request:'예산 요청',region:'지역 관리',rules:'정산 규정',transfer:'권한 이관'};
+    const categories={budget:'예산 조정',region:'지역 관리',rules:'정산 규정',transfer:'권한 이관'};
     const select=node('select'),search=node('input'),count=node('strong');
     select.setAttribute('aria-label','변경 유형');select.add(new Option('모든 변경',''));
     for(const [id,title] of Object.entries(categories))select.add(new Option(title,id));
     search.type='search';search.placeholder='작업자 또는 변경 내용 검색';search.setAttribute('aria-label',search.placeholder);
     filters.append(select,search,count);box.classList.add('chair-log');
-    box.append(node('small',year+'년 적용분 · 총회장 권한으로 저장한 변경만 표시합니다.'),filters,list);
+    box.append(node('small',year+'년 적용분 · 총회장이 직접 저장한 변경만 표시합니다.'+(review?' 개발자는 조회만 가능합니다.':'')),filters,list);
     list.textContent='변경 기록을 불러오는 중입니다.';
     try{
       const records=await get('nationalAudit/'+year);
-      if(!box.isConnected||!r.isNational)return;
+      if(!box.isConnected||!canReadAudit())return;
       const items=Object.values(records||{}).sort((a,b)=>b.at-a.at);
       const draw=()=>{
         const q=search.value.trim().toLowerCase();
@@ -524,7 +521,7 @@
         if(!matched.length)list.append(node('p',items.length?'조건에 맞는 기록이 없습니다.':'이 연도에 기록된 총회장 변경 내역이 없습니다.'));
         for(const item of matched){
           const row=node('details'),title=node('summary');
-          title.append(node('span',categories[item.kind],'log-kind'),node('b',item.summary),node('span',item.actor),
+          title.append(node('span',categories[item.kind]||'이전 기록','log-kind'),node('b',item.summary),node('span',item.actor),
             node('time',new Date(item.at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',hour12:false})));
           row.append(title);
           table(row,['항목','변경 전','변경 후'],item.changes.map(c=>[c.label,c.from,c.to]));
@@ -534,14 +531,14 @@
       select.onchange=draw;search.oninput=draw;draw()
     }catch(e){list.textContent='변경 기록을 확인할 수 없습니다. 권한과 연결 상태를 확인하세요.'}
  }
- function allocate(a,request=null){
-   promptFields(a.name+' 추가 배정',[['amount','배정액 (원)',request?.amount||0]],async v=>{
+ function allocate(a){
+   promptFields(a.name+' 추가 배정',[['amount','배정액 (원)',0]],async v=>{
     const n=Number(v.amount);
     if(!Number.isSafeInteger(n)||n<=0||n>model.total-model.assigned)throw Error('미배정 예산을 확인하세요.');
-    await apply(model.total,{[a.id]:a.limit+n},a.name+' 추가 배정 '+won(n),request?.path,n)
+    await apply(model.total,{[a.id]:a.limit+n},a.name+' 추가 배정 '+won(n))
    },'전사 미배정 '+won(model.total-model.assigned))
  }
- function budgetUpdates(total,changes,summary,request,n,createdId,key=db.ref('national').push().key){
+ function budgetUpdates(total,changes,summary,createdId,key=db.ref('national').push().key){
     if(year<thisYear||!Number.isSafeInteger(total)||total<0||!r.isNational)throw Error('연도와 총예산을 확인하세요.');
     const prefix='national/years/'+year+'/';
     const updates={[prefix+'total']:total,[prefix+'revision']:(model.account.revision||0)+1};
@@ -563,44 +560,18 @@
       updates[root+'settlementRevision']=1
     }
     if(allocated>total)throw Error('전사 총예산을 초과합니다.');
-    if(request)updates[request+'/result']={by:uid,at:Date.now(),amount:n};
     updates[prefix+'changes/'+key]={summary,by:uid,at:Date.now(),total,changes};
     return updates
  }
- async function apply(total,changes,summary,request,n){
+ async function apply(total,changes,summary){
     const key=db.ref('national').push().key;
-    const updates=budgetUpdates(total,changes,summary,request,n,null,key);
+    const updates=budgetUpdates(total,changes,summary,null,key);
     const diff=[['전국 총예산',won(model.total),won(total)]];
     for(const [id,amount] of Object.entries(changes)){
       diff.push([r.names[id]+' 배정액',won(model.areas.find(a=>a.id===id).limit),won(amount)])
     }
-    if(request){
-      const [,area,id]=request.split('/');
-      diff.push(['예산 요청','검토 대기',won(n)+' 승인']);
-      r.appendNationalAudit(updates,year,key,'request','예산 요청 승인 · '+summary,diff,{area,request:id})
-    }else r.appendNationalAudit(updates,year,key,'budget',summary,diff);
+    r.appendNationalAudit(updates,year,key,'budget',summary,diff);
     await db.ref().update(updates);await load()
- }
- function requests(){
-   const box=section('지역별 추가 배정 요청');
-   box.className='request-list';
-   for(const a of (scope?shown():model.areas))for(const [key,item] of Object.entries(a.requests)){
-    if(item.year!==year)continue;
-    const line=node('div',null,'request-item');
-    line.append(node('b',a.name),node('b',won(item.amount)),node('span',item.reason));
-    const path='budgetRequests/'+a.id+'/'+key;
-    if(item.result)line.append(node('strong',item.result.amount?won(item.result.amount)+' 승인':'반려',item.result.amount?'approved':'declined'));
-    else if(review)line.append(node('strong','검토 대기'));
-    else if(year>=thisYear&&r.valid(a.id))line.append(btn('배정 검토',()=>allocate(a,{...item,path})),btn('반려',async()=>{
-     if(!confirm('이 요청을 반려할까요?'))return;
-     const updates={[path+'/result']:{by:uid,at:Date.now(),amount:0}};
-     r.appendNationalAudit(updates,year,db.ref('nationalAudit').push().key,'request',a.name+' 예산 요청 반려',
-       [['예산 요청',won(item.amount)+' 검토 대기','반려']],{area:a.id,request:key});
-     await db.ref().update(updates);await load()
-    }));
-    box.append(line)
-   }
-   if(box.childElementCount===1)box.append(node('p','해당 연도 요청이 없습니다.'))
  }
  function policies(){
     const box=section(year+'년 전사 공통 정산 규정');

@@ -15,11 +15,12 @@ async function main(){
    for (const area of ['naju','yeouido']){
     const base='regionalData/'+area+'/';
     const shared=['globalHistory','deletedHistoryIds','clubRegistry','yearlyClubRegistry','clubTotalBudget','yearlyClubTotalBudget','settlementRevision','requests','auditLogs','attendance'];
-    for(const key of [...shared.map(k=>base+k),'regionOffices/'+area,'yearlyArchives/'+area,'regionMembers/'+area,'archiveIndex/'+area,'budgetRequests/'+area]){
+    for(const key of [...shared.map(k=>base+k),'regionOffices/'+area,'yearlyArchives/'+area,'regionMembers/'+area,'archiveIndex/'+area]){
      await call(u.token,key,null,read);
     }
     await call(u.token,base+'settlements/'+member.key,null,401);
     await call(u.token,'regionalData/'+area,null,401);
+    await call(u.token,'budgetRequests/'+area,null,401);
     await call(u.token,'budgetRequests/'+area+'/test',{result:{amount:0}},401);
     await call(u.token,'yearlyArchives/'+area+'/2026',{test:true},401);
     await call(u.token,'regionMembers/'+area,{[naju.key]:null},401);
@@ -29,6 +30,12 @@ async function main(){
     await call(u.token,'regionOffices/'+area,{chair:u.key},401);
    }
   }
+  const path='nationalAudit/'+new Date().getFullYear();
+  await call('owner',path,{old:{kind:'budget',summary:'기존 총회장 변경'}});
+  assert.equal((await call(dev.token,path)).old.summary,'기존 총회장 변경');
+  for(const u of [member,chair,admin])await call(u.token,path,null,401);
+  await call(dev.token,path,{old:null},401);
+  await call(dev.token,path,{fake:{by:dev.uid}},401);
   await call(chair.token,'globalSettings/rules',{limit1:30000});
   await call(member.token,'globalSettings/rules',{limit1:999},401);
   await call(admin.token,'clubRegistry/same',{budget:10},401);
@@ -43,6 +50,7 @@ async function main(){
   await call(dev.token,'regionMembers/unknown',null,401);
   await call(dev.token,'regionalData/unknown/globalHistory',null,401);
   await call('owner','users/'+dev.key,{role:'member',roleUpdatedAt:Date.now()});
+  await call(dev.token,path,null,401);
   await call(dev.token,'national',null,401);
   await call(dev.token,'regionalData/naju/globalHistory',null,401);
   console.log('동탄 전용 공개 · 개발자 전국 조회, 미공개 지역 쓰기 차단 및 권한 회수 통과');

@@ -178,16 +178,14 @@ function regionalSection(r){
   for(const [key,v] of Object.entries(branch))guard(v,key,1);
   return branch;
 }
-// 개발자도 읽을 수 있는 national 하위에 두지 않는다. 이관 직전의 총회장이 실제 변경과 함께 한 번만 추가한다.
+// national과 별도의 추가 전용 경로. 개발자는 조회만 가능하며 이관 직전의 총회장이 실제 변경과 함께 추가한다.
 const afterRoot='newData.parent().parent().parent()';
 const eventKind="newData.child('kind').val()";
-const requestResult="'budgetRequests/' + newData.child('area').val() + '/' + newData.child('request').val() + '/result'";
 const eventSources=[
   ['budget',"'national/years/' + $year + '/changes/' + $event",'by'],
   ['region',"'regionManagementLog/' + $event",'by'],
   ['rules',"'national/rulesLog/' + $event",'by'],
-  ['transfer',"'national/transfers/' + $event",'from'],
-  ['request',requestResult,'by']
+  ['transfer',"'national/transfers/' + $event",'from']
 ];
 const matchesNationalUpdate=eventSources.map(([kind,path,actor])=>{
   const companion=`!root.child(${path}).exists() && ${afterRoot}.child(${path}).child('${actor}').val() == auth.uid`;
@@ -195,8 +193,7 @@ const matchesNationalUpdate=eventSources.map(([kind,path,actor])=>{
     budget:`${afterRoot}.child('national/years/' + $year + '/revision').val() != root.child('national/years/' + $year + '/revision').val()`,
     region:`${afterRoot}.child('regionCatalog/version').val() != root.child('regionCatalog/version').val()`,
     rules:`${afterRoot}.child('globalSettings/yearlyRules/' + $year).exists()`,
-    transfer:`${afterRoot}.child('nationalControl/uid').val() != auth.uid`,
-    request:"newData.child('area').isString() && newData.child('request').isString()"
+    transfer:`${afterRoot}.child('nationalControl/uid').val() != auth.uid`
   }[kind];
   return `(${eventKind} == '${kind}' && ${check} && ${companion})`
 }).join(' || ');
@@ -205,7 +202,7 @@ const rules = {
     '.read':false,'.write':false,
     regionCatalog,
     nationalAudit:{$year:{
-      '.read':national,
+      '.read':nationalViewer,
       $event:{
         '.write':`${national} && !data.exists() && newData.exists() && $year.matches(/^[0-9]{4}$/) && newData.child('by').val() == auth.uid && newData.child('at').val() == now`,
         '.validate':`newData.hasChildren(['kind','actor','summary','changes']) && newData.child('actor').val() == root.child('users').child(${P}).child('name').val() && newData.child('summary').isString() && (${matchesNationalUpdate})`
@@ -231,10 +228,6 @@ const rules = {
         '.write':`${areaOK('$region')} && ((${M} && $key == ${P} && ${belongs('auth.uid','$region')} && newData.exists()) || (${dev} && !newData.exists()))`,
         '.validate':`newData.child('uid').val() == auth.uid && newData.child('name').val() == root.child('users').child(${P}).child('name').val() && (newData.child('employeeId').val()=='' || newData.child('employeeId').val()==root.child('users').child(auth.uid).child('employeeId').val() || newData.child('employeeId').val()==root.child('users').child(${P}).child('employeeId').val()) && (newData.child('legacyRole').val() == 'member' || newData.child('legacyRole').val() == ${R})`
       }
-    }},
-    budgetRequests:{$region:{
-      '.read':`${chair('$region')} || ${reviewArea}`,
-      $id:{result:{'.validate':'!data.exists() && newData.child(\'amount\').isNumber()'},'.write':`(${national} && ${areaOK('$region')}) || (${open} && ${chair('$region')} && !data.exists() && newData.child('by').val()==${P} && newData.child('amount').isNumber() && newData.child('amount').val()>0)`}
     }},
     yearlyArchives:{$region:{
       '.read':`(${areaOK('$region')} && (${admin('$region')} || ${national})) || ${reviewArea}`,

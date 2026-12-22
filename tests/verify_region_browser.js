@@ -12,7 +12,7 @@ async function main(){
  p.on('pageerror',e=>{errors.push(e.message);console.error('pageerror',e.stack)});
  p.on('console',m=>{if(m.type()==='error'){errors.push(m.text());console.error(m.text())}if(m.type()==='warning')console.log(m.text().slice(0,155))});
  p.on('dialog',async d=>{
-  if(d.type()==='confirm'&&/이 요청을 반려|총회장 권한을 즉시 이관/.test(d.message()))await d.accept();
+  if(d.type()==='confirm'&&/총회장 권한을 즉시 이관/.test(d.message()))await d.accept();
   else await d.dismiss()
  });
  await p.route('https://**',route=>route.abort());
@@ -207,7 +207,7 @@ async function main(){
     await click('#national-open');
     const portal=p.frameLocator('#national-console');
     await portal.locator('main').waitFor({state:'visible'});
-    assert.deepEqual(await portal.locator('#menu button').allTextContents(),['전국 현황·예산','지역별 분석','지역·권한 관리','예산 요청','정산 규정','연간 결산','총회장 로그']);
+    assert.deepEqual(await portal.locator('#menu button').allTextContents(),['전국 현황·예산','지역별 분석','지역·권한 관리','정산 규정','연간 결산','총회장 로그']);
     assert.equal(await portal.locator('#output canvas').count(),0);
     assert.equal(await portal.locator('.area-summary tfoot td[data-label="실참여자"]').innerText(),'1명');
     await portal.getByRole('button',{name:'나주',exact:true}).click();
@@ -263,9 +263,11 @@ async function main(){
     assert.equal(await portal.locator('.chair-log details').count(),1);
     await portal.locator('.chair-log summary').click();
     assert.match(await portal.locator('.chair-log details[open]').innerText(),/30,500원/);
-    await call(people.dev.token,'nationalAudit/'+year,null,401);
+    const devAudit=await call(people.dev.token,'nationalAudit/'+year);
     await call(people.chair.token,'nationalAudit/'+year,null,401);
     const audit=await call(people.member.token,'nationalAudit/'+year);
+    assert.deepEqual(devAudit,audit);
+    await call(people.dev.token,'nationalAudit/'+year,{[Object.keys(audit)[0]]:null},401);
     assert.ok(Object.values(audit).every(e=>e.by===people.member.uid&&e.actor===people.member.name));
     await call(people.member.token,'nationalAudit/'+year,{[Object.keys(audit)[0]]:null},401);
     await call(people.dev.token,'nationalAudit/'+year,{fake:{by:people.dev.uid}},401);
@@ -286,18 +288,9 @@ async function main(){
     assert.match(xml,/지역별 예산 소진율·잔여 예산/);
     assert.doesNotMatch(xml,/지역별 예산 배정|가입 회원 참여율/);
     assert.doesNotMatch(xml,/클럽별|골프클럽|테니스|undefined|NaN/);
-    await call('owner','budgetRequests/dongtan',{accept:{year,amount:100000,reason:'증액 테스트'},reject:{year,amount:50000,reason:'반려 테스트'}});
-    await portal.locator('#reload').click();
-    await portal.getByRole('button',{name:'예산 요청',exact:true}).click();
-    await portal.getByRole('button',{name:'배정 검토'}).first().click();
-    await portal.locator('#editor [type=submit]').click();
-    await portal.locator('#editor').waitFor({state:'hidden'});
-    await portal.getByRole('button',{name:'반려',exact:true}).click();
-    await portal.getByText('반려',{exact:true}).filter({visible:true}).first().waitFor();
-    await portal.getByRole('button',{name:'총회장 로그'}).click();
-    await portal.getByLabel('변경 유형').selectOption('request');
-    await portal.locator('.chair-log details').nth(1).waitFor();
-    assert.equal(await portal.locator('.chair-log details').count(),2);
+    await call(people.chair.token,'budgetRequests/dongtan',{test:{year,by:people.chair.key,amount:100000}},401);
+    await call(people.member.token,'budgetRequests/dongtan/test',{result:{amount:100000}},401);
+    assert.equal(await portal.getByText(/예산 요청/).count(),0);
     await portal.getByRole('button',{name:'지역·권한 관리'}).click();
     await portal.getByRole('button',{name:'총회장 권한 이관'}).click();
     await portal.locator('#editor select').selectOption(people.chair.uid);
@@ -305,9 +298,9 @@ async function main(){
     await p.locator('#national-console').waitFor({state:'detached'});
     await call(people.member.token,'nationalAudit/'+year,null,401);
     const inherited=Object.values(await call(people.chair.token,'nationalAudit/'+year));
-    assert.equal(inherited.length,7);
+    assert.equal(inherited.length,5);
     assert.equal(inherited.filter(e=>e.kind==='transfer'&&e.by===people.member.uid).length,1);
-    console.log('총회장 전용 로그, 승인·반려·이관, 전임자 접근 차단 통과');
+    console.log('총회장 로그 개발자 읽기 전용, 이관, 전임자 접근 차단 통과');
    }finally{
     await call('owner','nationalControl',{enabled:false});
     await p.locator('#national-console').waitFor({state:'detached'});
@@ -325,26 +318,30 @@ async function main(){
        actorName:people.naju.name,summary:'나주 기록 확인 '+i,timestamp:Date.now()+i}]))
     });
   }
-  await call('owner','budgetRequests/naju',{test:{year,amount:100000,reason:'검토 요청'}});
-  await call('owner','budgetRequests/dongtan',{
-    now:{year,amount:200000,reason:'동탄 요청'},other:{year:year-1,amount:10000,reason:'지난해 요청'},
-    done:{year,amount:10000,reason:'검토 완료',result:{amount:0}}
-  });
+  const originalAudit=await call('owner','nationalAudit');
   const before=await call('owner','regionalData');
   await login(people.dev,true);
   await click('#national-open');
   const view=p.frameLocator('#national-console');
   const tab=label=>view.getByRole('button',{name:label,exact:true}).click();
   await view.locator('main').waitFor({state:'visible'});
-  assert.equal(await view.getByRole('button',{name:'총회장 로그'}).count(),0);
+  assert.equal(await view.getByRole('button',{name:'총회장 로그'}).count(),1);
   assert.match(await view.locator('h1').innerText(),/개발자.*지역 및 정산 규정 관리/);
   assert.equal(await view.locator('#scope').isVisible(),true);
   assert.equal(await view.locator('#scope').inputValue(),'');
   assert.equal(await view.locator('.area-summary .preparing').count(),expanded?0:2);
   assert.equal(await view.locator('.national-metrics strong').count(),5);
   assert.equal(await view.locator('.area-summary tfoot td').last().innerText(),expanded?'1명':'0명');
-  await tab('예산 요청 대기 '+(expanded?2:1)+'건');
-  await view.getByText('동탄 요청',{exact:false}).first().waitFor();
+  assert.equal(await view.getByText(/예산 요청/).count(),0);
+  await tab('총회장 로그');
+  await view.getByText(/개발자는 조회만 가능합니다/).waitFor();
+  if(expanded){
+    await view.locator('.chair-log details').nth(4).waitFor();
+    await view.getByLabel('변경 유형').selectOption('budget');
+    assert.equal(await view.locator('.chair-log details').count(),3);
+    await view.locator('.chair-log summary').first().click();
+    assert.match(await view.locator('.chair-log details[open]').innerText(),/41,000,000원/);
+  }else await view.getByText('이 연도에 기록된 총회장 변경 내역이 없습니다.').waitFor();
   await call('owner','regionMembers/dongtan',{[people.chair.key]:null,[people.admin.key]:null});
   await tab('지역·권한 관리');
   const officeRow=view.locator('#output tbody tr').first();
@@ -362,8 +359,7 @@ async function main(){
   assert.equal(await view.locator('.compare-switch').count(),0);
   await tab('지역별 예산 소진율·잔여 예산 확대');
   assert.deepEqual(await view.locator('#detail-body th').allTextContents(),['지역','소진율','잔여 예산','연간 예산','이전 사용액','정산 지원금','누적 사용액']);
-  // 총예산 설정, 지역 이동에 이어 동탄 추가 요청 10만원이 승인된 상태다.
-  assert.match(await view.locator('#detail-body tbody tr').first().innerText(),expanded?/41,100,000원/:/40,000,000원/);
+  assert.match(await view.locator('#detail-body tbody tr').first().innerText(),expanded?/41,000,000원/:/40,000,000원/);
   await view.locator('#close-chart').click();
   const actual=await view.locator('#output').innerText();
   const beforeDemo=await call('owner','');
@@ -474,12 +470,10 @@ async function main(){
   await view.locator('[data-rule=rate2] dd').filter({hasText:'20%'}).waitFor();
   await local.close();
   console.log('기존 운영진·이관·해제, 규정 입력 검증·두 브라우저 실시간 동기화·연도별 분리 통과');
-  for(const [label,forbidden] of [['지역·권한 관리',/총회장 권한 이관/],['전국 현황·예산',/추가 배정|예산 이동|총예산 설정/],
-    ['예산 요청',/배정 검토|반려/]]){
+  for(const [label,forbidden] of [['지역·권한 관리',/총회장 권한 이관/],['전국 현황·예산',/추가 배정|예산 이동|총예산 설정|예산 요청/]]){
     await tab(label);
     assert.equal(await view.getByRole('button',{name:forbidden}).count(),0);
   }
-  await view.getByText('검토 대기').first().waitFor();
   await view.locator('#scope').selectOption('naju');
   await tab('지역 상세');
   const details=view.locator('#output');
@@ -499,7 +493,7 @@ async function main(){
   assert.match(await details.innerText(),/등록된 클럽이 없습니다/);
   assert.doesNotMatch(await details.innerText(),/나주테스트/);
   assert.deepEqual(await call('owner','regionalData'),before);
-  assert.equal(Object.keys(await call('owner','nationalAudit/'+year)||{}).length,expanded?7:0);
+  assert.deepEqual(await call('owner','nationalAudit'),originalAudit);
   await tab('연간 결산');await tab('여의도 보관 자료 조회');
   assert.equal(await p.locator('#archive-save').count(),0);
   await click('#archive-list');

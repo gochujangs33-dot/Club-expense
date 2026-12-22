@@ -55,7 +55,6 @@ window.RegionalAnalysis = (() => {
     overview:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
     analysis:'M3 3v18h18 M8 16v-4 M13 16V6 M18 16V9',
     offices:'M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0 M15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
-    requests:'M3 7h18v13H3z M3 8l9 7 9-7 M7 3h10',
     policies:'M5 4h14v17l-7-4-7 4z M9 8h6 M9 12h4',
     reports:'M5 2h10l4 4v16H5z M14 2v5h5 M9 17v-3 M12 17v-7 M15 17v-5',
     audit:'M3 12a9 9 0 1 0 3-6.7L3 8 M3 3v5h5 M12 7v5l4 2',

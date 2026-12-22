@@ -8,7 +8,7 @@ window.ClubRegions = (() => {
     let ids=[],reviewIds=[];
     const valid = id => Object.hasOwn(catalog,id)&&catalog[id].status==='active';
     const rootKeys = new Set(['globalHistory', 'deletedHistoryIds', 'clubRegistry', 'yearlyClubRegistry',
-        'clubTotalBudget', 'yearlyClubTotalBudget', 'settlementRevision', 'auditLogs', 'requests', 'settlements', 'budgetRequests']);
+        'clubTotalBudget', 'yearlyClubTotalBudget', 'settlementRevision', 'auditLogs', 'requests', 'settlements']);
     const byId = id => document.getElementById(id);
     let db, home, active, member, profile, office = {}, roster = {}, national = false, enabled = false;
     let savingCatalog=false,queuedCatalog;
@@ -145,13 +145,12 @@ window.ClubRegions = (() => {
     const consoleMode = () => !host && AppState.isLoggedIn && member
         ? (national && enabled ? 'national' : developer() ? 'review' : '') : '';
     // 원본 변경과 같은 루트 update에만 포함한다. 조회·내보내기·동일값 저장은 제외한다.
-    function appendNationalAudit(updates,year,key,kind,summary,fields,request=null){
+    function appendNationalAudit(updates,year,key,kind,summary,fields){
         if(consoleMode()!=='national')return;
         const changes=fields.filter(([,from,to])=>from!==to).map(([label,from,to])=>({label,from,to}));
         if(!changes.length)return;
         const event={by:firebaseAuth.currentUser.uid,actor:profile.name,kind,summary,changes,
             at:firebase.database.ServerValue.TIMESTAMP};
-        if(request)Object.assign(event,request);
         updates['nationalAudit/'+year+'/'+key]=event;
     }
     const canBudget = () => chair() || (developer() && !enabled && active === 'dongtan');
@@ -458,7 +457,6 @@ window.ClubRegions = (() => {
         if(chair()||developer()){
             const bar=document.createElement('div');bar.className='region-tools';
             bar.append(button('연도별 보관 · 백업',()=>RegionArchive.open(active)));
-            if(chair()&&enabled)bar.append(button('추가 예산 요청',requestBudget));
             if(developer())bar.append(button('지역 관리',()=>openConsole('offices')));
             box.append(bar);
         }
@@ -475,15 +473,6 @@ window.ClubRegions = (() => {
             }
             tr.append(controls);list.append(tr);
         }
-    }
-    async function requestBudget(){
-        if(!enabled)return showAlertModal('총회장 기능이 잠겨 있습니다.');
-        const amount=Number(prompt('추가 요청액 (원)'));
-        if(!Number.isSafeInteger(amount)||amount<1)return;
-        const reason=prompt('요청 사유')?.trim();
-        if(!reason)return;
-        await db.ref('budgetRequests/'+active).push({year:new Date().getFullYear(),amount,reason,at:firebase.database.ServerValue.TIMESTAMP,by:member});
-        showAlertModal('추가 예산 요청을 등록했습니다.');
     }
     function decorate(){
         const mode=consoleMode(), nationalBtn=byId('national-open'), frame=byId('national-console');
