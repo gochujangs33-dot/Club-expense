@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm');
 const context=vm.createContext({console});
 context.window=context;
-for(const file of ['js/calc-locked.js','national/reports.js','national/analysis.js']){
+for(const file of ['js/calc-locked.js','national/reports.js','national/analysis.js','national/insights.js']){
     vm.runInContext(fs.readFileSync(__dirname+'/../'+file,'utf8'),context);
 }
 const {NationalReport:report}=context;
@@ -63,6 +63,20 @@ for(const scope of ['',...context.RegionalAnalysis.examples.map(a=>a.id)]){
     const charts=report.series(data);
     assert.equal(charts.find(c=>c.trend).series[0].values.at(-1),data.support);
     assert.equal(charts.filter(c=>c.type==='doughnut').length,2);
+    const details=context.NationalInsights.detail(data,'count');
+    for(const k of ['count','visits','paid','self','cost','event','facility','prize']){
+        assert.equal(details.periods.reduce((n,row)=>n+row[k],0),details.total[k],scope+k);
+        assert.equal(details.regions.reduce((n,row)=>n+row[k],0),details.total[k],scope+k);
+    }
+    assert.equal(details.total.unique,data.unique);
+    assert.equal(details.periods.at(-1).left,data.limit-data.support);
+    for(const row of details.periods){
+        const selected=context.NationalInsights.detail(data,'budget','',row.id);
+        assert.equal(selected.total.left,row.left);
+        assert.equal(selected.total.unique,row.unique);
+        assert.equal(selected.total.other,0);
+        assert.ok(row.unique<=row.visits);
+    }
     for(const area of data.areas){
         assert.equal(area.paid+area.self,area.cost.reduce((n,v)=>n+v,0));
         assert.equal(area.left+area.support,area.limit);
@@ -70,3 +84,10 @@ for(const scope of ['',...context.RegionalAnalysis.examples.map(a=>a.id)]){
         assert.equal(area.previous.length,12);
     }
 }
+const stats=report.settlementFacts([{memberCount:2,nonMemberCount:1,attendees:[{employeeId:'1'},{employeeId:'2'}],
+    finalSupportAmount:60000,totalSelfPay:20000,expenseItems:[{category:'EVENT',amount:80000}]}]);
+assert.deepEqual([stats.count,stats.visits,stats.unique,stats.paid,stats.self,...stats.cost],[1,3,2,60000,20000,80000,0,0]);
+const comparison=context.NationalInsights.detail(sample,'comparison');
+assert.equal(comparison.total.delta,4246000);
+assert.equal(context.NationalInsights.detail(sample,'average','naju').total.average,123269);
+console.log('상세 탭 월별·지역별 교차 집계, 실참여자 및 전년 증감액 대조 통과');

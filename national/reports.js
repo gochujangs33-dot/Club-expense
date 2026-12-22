@@ -22,6 +22,20 @@ window.NationalReport = (() => {
         }
         return {visits,people,unique:people.size};
     }
+    function settlementFacts(entries){
+        let paid=0,self=0;
+        const cost=[0,0,0];
+        for(const e of entries){
+            const support=Number(e.finalSupportAmount??0);
+            paid+=support;
+            self+=Number(e.totalSelfPay??(e.totalCost-support));
+            for(const item of Object.values(e.expenseItems||{})){
+                const pos=['EVENT','FACILITY','PRIZE'].indexOf(item.category);
+                if(pos>=0)cost[pos]+=Number(item.amount||0)
+            }
+        }
+        return {paid,self,cost,count:entries.length,...attendance(entries)}
+    }
     function describe(model,areas,months,scope=''){
         const clubs=areas.flatMap(a=>a.rows);
         const year=model.year,name=scope?areas[0].name:'전국';
@@ -43,7 +57,7 @@ window.NationalReport = (() => {
     function clubSeries(report){
         return [['사용액','support','원'],['소진율','rate','%'],['잔여 예산','left','원'],['정산 건수','count','건'],['실참석 인원','unique','명']].map(([name,k,unit])=>{
             const rows=report.clubs.filter(c=>k!=='rate'||c.budget>0).sort((a,b)=>b[k]-a[k]);
-            return {title:'클럽별 '+name,labels:rows.map(c=>c.label),unit,horizontal:true,pct:k==='rate',club:true,
+            return {title:'클럽별 '+name,labels:rows.map(c=>c.label),unit,horizontal:true,pct:k==='rate',club:true,rows,
                 series:[{name,values:rows.map(c=>k==='rate'?usage(c.support,c.budget):c[k]),color:rows.map(c=>c.color)}]}
         })
     }
@@ -84,7 +98,8 @@ window.NationalReport = (() => {
         const categories=['행사비','시설·장비비','상품비'];
         if(missing>0){costs.push(missing);categories.push('미분류')}
         add('비용 항목별 비중',payment&&missing>=0?categories:[],one('용도별 결제액',costs,['#605AD9','#10A997','#E79B28','#78859A']),'원',{...pie,note:missing?'세부 항목과 총액이 일치하지 않는 과거 자료가 있습니다.':''});
-        return charts;
+        const keys=['monthly','budget','average','count','visits','unique','trend','comparison','payment','cost'];
+        return charts.map((plot,index)=>({...plot,key:keys[index]}));
     }
     function hex(s){
         if(s.startsWith('#'))return s.slice(1);
@@ -155,5 +170,5 @@ window.NationalReport = (() => {
         a.href=URL.createObjectURL(await zip.generateAsync({type:'blob',compression:'DEFLATE',mimeType:'application/vnd.openxmlformats-officedocument.presentationml.presentation'}));
         document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
     }
-    return {describe,series,clubSeries,download,regionColors,participants,attendance,usage};
+    return {describe,series,clubSeries,download,regionColors,participants,attendance,settlementFacts,usage};
 })();

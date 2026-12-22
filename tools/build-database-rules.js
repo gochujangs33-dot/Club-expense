@@ -178,10 +178,39 @@ function regionalSection(r){
   for(const [key,v] of Object.entries(branch))guard(v,key,1);
   return branch;
 }
+// 개발자도 읽을 수 있는 national 하위에 두지 않는다. 이관 직전의 총회장이 실제 변경과 함께 한 번만 추가한다.
+const afterRoot='newData.parent().parent().parent()';
+const eventKind="newData.child('kind').val()";
+const requestResult="'budgetRequests/' + newData.child('area').val() + '/' + newData.child('request').val() + '/result'";
+const eventSources=[
+  ['budget',"'national/years/' + $year + '/changes/' + $event",'by'],
+  ['region',"'regionManagementLog/' + $event",'by'],
+  ['rules',"'national/rulesLog/' + $event",'by'],
+  ['transfer',"'national/transfers/' + $event",'from'],
+  ['request',requestResult,'by']
+];
+const matchesNationalUpdate=eventSources.map(([kind,path,actor])=>{
+  const companion=`!root.child(${path}).exists() && ${afterRoot}.child(${path}).child('${actor}').val() == auth.uid`;
+  const check={
+    budget:`${afterRoot}.child('national/years/' + $year + '/revision').val() != root.child('national/years/' + $year + '/revision').val()`,
+    region:`${afterRoot}.child('regionCatalog/version').val() != root.child('regionCatalog/version').val()`,
+    rules:`${afterRoot}.child('globalSettings/yearlyRules/' + $year).exists()`,
+    transfer:`${afterRoot}.child('nationalControl/uid').val() != auth.uid`,
+    request:"newData.child('area').isString() && newData.child('request').isString()"
+  }[kind];
+  return `(${eventKind} == '${kind}' && ${check} && ${companion})`
+}).join(' || ');
 const rules = {
   rules: {
     '.read':false,'.write':false,
     regionCatalog,
+    nationalAudit:{$year:{
+      '.read':national,
+      $event:{
+        '.write':`${national} && !data.exists() && newData.exists() && $year.matches(/^[0-9]{4}$/) && newData.child('by').val() == auth.uid && newData.child('at').val() == now`,
+        '.validate':`newData.hasChildren(['kind','actor','summary','changes']) && newData.child('actor').val() == root.child('users').child(${P}).child('name').val() && newData.child('summary').isString() && (${matchesNationalUpdate})`
+      }
+    }},
     regionManagementLog:{
       '.read':nationalViewer,
       $event:{'.write':`${nationalViewer} && !data.exists() && newData.exists() && newData.child('by').val() == auth.uid && newData.child('at').val()==now`}

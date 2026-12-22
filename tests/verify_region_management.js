@@ -123,6 +123,9 @@ async function main(){
    assert.equal((await call('owner','regionOffices/'+id)).chair,regionUser.key);
    assert.deepEqual(await call('owner','clubRegistry'),initial);
    assert.equal(Object.keys(await call('owner','regionManagementLog')).length,5);
+   const chairChanges=Object.values(await call('owner','nationalAudit/'+year)||{});
+   assert.equal(chairChanges.length,national?5:0);
+   assert.ok(chairChanges.every(e=>e.kind==='region'&&e.by===manager.uid));
    await f.getByRole('button',{name:'지역별 분석'}).click();
    await f.locator('#scope').selectOption(id);
    assert.equal(await f.locator('.monthly canvas').first().evaluate(c=>c.ownerDocument.defaultView.Chart.getChart(c).data.datasets[0].backgroundColor),'#237EAE');

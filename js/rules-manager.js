@@ -62,6 +62,11 @@ window.__installRulesState = function (targetAppState) {
                 const log=ClubRegions.raw.ref('national/rulesLog').push();
                 updates['national/rulesLog/'+log.key]={by:this.firebaseAuth.currentUser.uid,at:firebase.database.ServerValue.TIMESTAMP,
                     year:saveYear,previous:previousRules,next:rulesSnapshot};
+                const labels={limit1:'가 한도',limit2:'나 한도',rate2:'나 자부담 비율',limit3:'다 한도',rate3:'다 초과분 비율',
+                    deduction4:'라 공제액',facilityLimit:'시설·장비 한도',prizeLimit:'상품비 한도'};
+                const display=(key,value)=>key.startsWith('rate')?Math.round(value*100)+'%':formatAmount(value)+'원';
+                ClubRegions.appendNationalAudit(updates,saveYear,log.key,'rules',auditEvent.summary,
+                    Object.entries(labels).map(([key,label])=>[label,display(key,previousRules[key]),display(key,rulesSnapshot[key])]));
             }
             // 화면 상태는 공유 설정 구독에서만 갱신한다. 쓰기 거부 시에도 서버 기준으로 복구된다.
             await this.firebaseDb.ref().update(updates);

@@ -32,7 +32,7 @@ async function seed(){
  const yr=new Date().getFullYear();
  const club={name:'골프클럽',budget:6000000,usedBudget:0,prizeUsed:0,regularMembers:[]};
  const regional={same:{...club,budget:4500000},second:{...club,name:'테니스',budget:1000000}};
- await call('owner','',{regionCatalog:null,regionManagementLog:null,nationalControl:{enabled:false,uid:member.uid},national:{marker:'잠금 검증'},regionOffices:{naju:{chair:naju.key}},
+ await call('owner','',{regionCatalog:null,regionManagementLog:null,budgetRequests:null,nationalAudit:null,nationalControl:{enabled:false,uid:member.uid},national:{marker:'잠금 검증'},regionOffices:{naju:{chair:naju.key}},
    clubRegistry:{same:club},clubTotalBudget:40000000,yearlyClubRegistry:{[yr]:{same:club}},yearlyClubTotalBudget:{[yr]:40000000},
    globalHistory:null,deletedHistoryIds:null,requests:null,'settlements/003645':null,'settlements/E87652':null,
    regionalData:{naju:{clubRegistry:regional,clubTotalBudget:30000000,yearlyClubRegistry:{[yr]:regional},yearlyClubTotalBudget:{[yr]:30000000}}},

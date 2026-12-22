@@ -21,11 +21,14 @@
  const thisYear=new Date().getFullYear(),month=new Date().getMonth()+1;
  const fmt=n=>n.toLocaleString('ko-KR'), won=n=>fmt(n)+'원',pct=(x,y)=>y?(100*x/y).toFixed(1)+'%':'–';
  const sum=(list,field)=>list.reduce((n,x)=>n+Number(x[field]??0),0);
- const tabs={overview:'전국 현황',analysis:'지역별 분석',offices:'지역·권한 관리',budgets:'예산 관리',
+ const tabs={overview:'전국 현황·예산',analysis:'지역별 분석',offices:'지역·권한 관리',
    requests:'예산 요청',policies:'정산 규정',reports:'연간 결산'};
+ if(r.isNational)tabs.audit='총회장 로그';
  if(developer)Object.assign(tabs,{details:'지역 상세',clubs:'클럽별 현황'});
  const report=window.NationalReport;
  const analysis=window.RegionalAnalysis;
+ for(const [id,symbol] of [['back','back'],['report','download'],['reload','reload']])$(id).prepend(analysis.icon(symbol));
+ if(!review)document.querySelector('h1').append(node('small','총회장'));
  let demo=false,demoScope='';
  let year=thisYear,scope='',nav=location.hash==='#offices'?'offices':'overview',model,gen=0,charts=[],sort='support',ascending=false,query='',clubId='';
  const regionStatus={preparing:'준비 중',active:'운영 중',stopped:'운영 중지'};
@@ -82,20 +85,16 @@
     return {id:g.id,region:b.area,name:g.club.name,chartColor:g.club.chartColor,count:g.entries.length,...report.attendance(g.entries),
       label:r.names[b.area]+' '+g.club.name,budget,prior,support:prior+paid,left:budget-prior-paid,rate:budget?(prior+paid)/budget:0}
    });
-   const monthly=Array(12).fill(0),cost=[0,0,0];let self=0,paid=0;
-   for(const g of b.groups)for(const e of g.entries){
+   const entries=b.groups.flatMap(g=>g.entries);
+   const buckets=Array.from({length:12},()=>[]);
+   for(const e of entries){
       const m=Number(String(e.settlementDate||e.date||'').slice(5,7));
-      const support=Number(e.finalSupportAmount??0);
-      if(m>=1&&m<=12)monthly[m-1]+=support;
-      paid+=support;
-      self+=Number(e.totalSelfPay??(e.totalCost-support));
-      for(const item of Object.values(e.expenseItems||{})){
-        const pos=['EVENT','FACILITY','PRIZE'].indexOf(item.category);
-        if(pos>=0)cost[pos]+=Number(item.amount||0)
-      }
+      if(Number.isInteger(m)&&m>=1&&m<=12)buckets[m-1].push(e)
    }
+   const {paid,self,cost}=report.settlementFacts(entries);
+   const periods=buckets.map(report.settlementFacts),monthly=periods.map(p=>p.paid);
    const support=sum(rows,'support');
-   return {id:b.area,name:r.names[b.area],rows,limit:b.total,support,paid,self,monthly,cost,previous,
+   return {id:b.area,name:r.names[b.area],rows,limit:b.total,support,paid,self,monthly,cost,previous,periods,
      count:sum(rows,'count'),visits:sum(rows,'visits'),unique:report.participants(rows).size,groups:developer?b.groups:undefined,
      left:b.total-support,revision:b.revision,allocated:sum(rows,'budget'),office:office||{},members:members||{},requests:requests||{}}
  }
@@ -134,7 +133,7 @@
  const developerView=()=>developer&&['details','clubs'].includes(nav);
  const available=()=>{
    if(nav==='offices'||developer&&['analysis','details','clubs','reports'].includes(nav))return model.allAreas;
-   if(review&&['budgets','requests'].includes(nav))return model.allAreas;
+   if(review&&['overview','requests'].includes(nav))return model.allAreas;
    return model.areas
  };
  const shown=()=>available().filter(a=>!scope||scope===a.id);
@@ -144,54 +143,62 @@
    nav=key;scope=region;clubId=id;
    render();window.scrollTo(0,0)
  }
- function metrics(root,data){
-    const section=node('section',null,'metrics');
-    for(const [label,n] of data){const group=node('div',label);group.append(node('strong',n));section.append(group)}
-    root.append(section)
- }
  function usageLabel(used,limit){
    const rate=report.usage(used,limit),label=node('span',rate==null?'–':rateText(rate),'usage');
    if(rate!=null)label.style.color=parent.getUsageRiskColor(rate,true);
    return label
  }
  function overview(){
-   const a=currentReport();
+   const a=report.describe(model,model.areas,year===thisYear?month:12);
+   const editable=r.isNational&&year>=thisYear;
    const totals=section(null);totals.className='metrics national-metrics';
    for(const [label,value] of [['전국 총예산',won(a.limit)],['총 사용액',won(a.support)],['잔여 예산',won(a.limit-a.support)],
        ['미배정 예산',won(a.limit-model.assigned)],['예산 소진율',usageLabel(a.support,a.limit)]]){
      const item=node('div',label),amount=node('strong');amount.append(value);item.append(amount);totals.append(item)
    }
+   totals.querySelector('.usage').closest('div').classList.add('total-usage');
    const box=section(null),head=node('div',null,'overview-heading');
+   box.className='overview-panel';
    const pending=model.areas.reduce((n,area)=>n+Object.values(area.requests).filter(item=>item.year===year&&!item.result).length,0);
    const requests=btn('예산 요청 대기 '+fmt(pending)+'건',()=>navigate('requests',''));
    requests.classList.toggle('pending',pending>0);
-   head.append(node('h2',year+'년 지역별 운영 현황'),requests);box.append(head);
-   const rows=model.areas.map(area=>{
+   head.append(node('h2',year+'년 지역별 집행 현황'),requests);
+   if(editable){
+     const setTotal=btn('총예산 설정',()=>promptFields('전사 총예산 설정',[['amount','총예산 (원)',model.total]],v=>apply(Number(v.amount),{},'전사 총예산 설정')));
+     setTotal.className='primary';head.append(setTotal)
+   }
+   box.append(head);
+   const group=scope?shown():model.areas;
+   const rows=group.map(area=>{
      const link=btn(area.name+(r.valid(area.id)?'':' · '+regionStatus[r.catalog[area.id].status]),()=>navigate('analysis',area.id));
      link.className='region-link';link.style.setProperty('--region',report.regionColors[area.id]);
      link.title=area.name+' 지역별 분석';link.setAttribute('aria-label',area.name);
-     return [link,fmt(area.rows.length)+'개',won(area.limit),won(area.support),won(area.left),usageLabel(area.support,area.limit),
-       fmt(area.count)+'건',fmt(area.visits)+'명',fmt(area.unique)+'명']
+     const title=node('div',null,'area-ident');title.append(link,node('small','클럽 '+fmt(area.rows.length)+'개'));
+     return [title,won(area.limit),won(area.allocated),won(area.limit-area.allocated),won(area.support),won(area.left),usageLabel(area.support,area.limit),
+       fmt(area.count)+'건',fmt(area.visits)+'명',fmt(area.unique)+'명',...(editable?[budgetControls(area)]:[])]
    });
-   const grid=table(box,['지역','클럽 수','배정 예산','사용액','잔여 예산','소진율','정산 건수','총참여자','실참여자'],rows);
+   const grid=table(box,['지역','배정 예산','클럽 배정','이동 가능액','사용액','잔여 예산','소진율','정산 건수','총참여자','실참여자',...(editable?['예산 조정']:[])],rows);
    grid.classList.add('area-summary');
    for(const [id,name] of Object.entries(r.names)){
-     if(model.areas.some(a=>a.id===id))continue;
+     if(scope||model.areas.some(a=>a.id===id))continue;
      const tr=grid.tBodies[0].insertRow();tr.className='preparing';
      tr.insertCell().append(developer?btn(name,()=>navigate('details',id)):name);
      const cell=tr.insertCell();cell.colSpan=grid.tHead.rows[0].cells.length-1;cell.textContent='운영 준비 중';
    }
-   const totalRow=grid.createTFoot().insertRow();
-   ['전국 합계 (배정 기준)',fmt(a.clubs.length)+'개',won(model.assigned),won(a.support),won(model.assigned-a.support),
+   const totalRow=grid.createTFoot().insertRow(),allocated=sum(model.areas,'allocated');
+   const label=node('div',null,'area-ident');label.append('전국 배정 합계',node('small','클럽 '+fmt(a.clubs.length)+'개'));
+   [label,won(model.assigned),won(allocated),won(model.assigned-allocated),won(a.support),won(model.assigned-a.support),
      usageLabel(a.support,model.assigned),fmt(a.count)+'건',fmt(a.visits)+'명',fmt(a.unique)+'명'].forEach((v,i)=>{
        const cell=totalRow.insertCell();cell.dataset.label=grid.tHead.rows[0].cells[i].textContent;cell.append(v)
    });
+   if(editable)totalRow.insertCell().className='empty-action';
    box.append(node('small','총참여자는 비회원을 포함한 행사별 참석 인원의 합계입니다. 실참여자는 사번으로 중복을 제외하며, 전국 합계에서는 지역 간 중복도 제외합니다.'),
      node('small','표는 지역 배정액 기준입니다. 상단의 전국 잔여 예산에는 미배정 예산이 포함됩니다.'));
    const foot=node('div',null,'overview-links');
    foot.append(btn('전체 지역 비교',()=>navigate('analysis','')));
    if(developer)foot.append(btn('클럽별 현황 보기',()=>navigate('clubs','')));
-   box.append(foot)
+   box.append(foot);
+   budgetHistory()
  }
  function clubList(){
   const box=section('클럽별 사용 현황');
@@ -250,7 +257,11 @@
    promptFields('총회장 권한 이관',[['next','후임자',people]],async v=>{
      if(!people.some(([id])=>id===v.next))throw Error('후임자를 선택하세요.');
      if(!confirm('총회장 권한을 즉시 이관합니다. 계속할까요?'))return;
-     await db.ref().update({'nationalControl/uid':v.next,['national/transfers/'+db.ref('national/transfers').push().key]:{from:uid,to:v.next,at:Date.now()}});
+     const key=db.ref('national/transfers').push().key;
+     const updates={'nationalControl/uid':v.next,['national/transfers/'+key]:{from:uid,to:v.next,at:Date.now()}};
+     r.appendNationalAudit(updates,thisYear,key,'transfer','총회장 권한 이관',[
+       ['총회장',parent.AppState.userName,people.find(([id])=>id===v.next)[1]]]);
+     await db.ref().update(updates);
      close()
    },'이관하면 현재 계정의 총회장 권한이 즉시 종료됩니다.')
   }))
@@ -327,7 +338,12 @@
            null,null,area?null:id));
          log.year=year;log.amount=amount
        }
-       updates['regionManagementLog/'+db.ref('regionManagementLog').push().key]=log;
+       const eventId=db.ref('regionManagementLog').push().key;
+       updates['regionManagementLog/'+eventId]=log;
+       const changes=[['지역명',previous?.name||'미등록',next.name],['대표 색상',previous?.color.toUpperCase()||'–',next.color],
+         ['운영 상태',regionStatus[previous?.status]||'–',regionStatus[next.status]],['연간 예산',won(initialBudget),won(amount)]];
+       if(chair.value)changes.push(['최초 회장','미지정',members[chair.value].name]);
+       r.appendNationalAudit(updates,year,eventId,'region',next.name+(area?' 지역 수정':' 지역 등록'),changes);
        savingArea=true;submit.disabled=true;$('region-cancel').disabled=true;
        await r.saveRegionChanges(updates);
        scope='';regionEditor.close();await load();
@@ -422,6 +438,7 @@
    charts.forEach(c=>c.destroy());charts=[];output.replaceChildren();
    if(status.className==='saved'){status.className='';status.textContent=''}
    document.body.classList.toggle('chart-view',nav==='analysis');
+   document.body.dataset.page=nav;
    $('expand').hidden=nav!=='analysis';
    if(nav!=='analysis')setExpanded(false);
    $('data-mode').hidden=nav!=='analysis';
@@ -429,7 +446,7 @@
    $('example').setAttribute('aria-pressed',String(demo));
    $('actual').setAttribute('aria-pressed',String(!demo));
    $('year').parentElement.hidden=$('reload').hidden=$('report').hidden=demo;
-   const global=['overview','policies'].includes(nav);
+   const global=['audit','policies'].includes(nav);
    $('scope').parentElement.hidden=global;
    const list=available();
    if(global||!list.some(a=>a.id===scope))scope='';
@@ -440,6 +457,7 @@
    for(const [key,title] of Object.entries(tabs)){
      if(key==='details')$('menu').append(node('span','개발자 전용','dev-label'));
      const button=btn(title,()=>navigate(key));
+     button.prepend(analysis.icon(key));
      if(nav===key){button.className='active';button.setAttribute('aria-current','page')}
      $('menu').append(button)
    }
@@ -449,7 +467,7 @@
      analysis.render({output,summary,expand:expandPlot,charts});
    }
    if(nav==='offices')officers();
-   if(nav==='budgets')budgets();
+   if(nav==='audit'&&r.isNational)nationalHistory();
    if(nav==='policies')policies();
    if(nav==='requests')requests();
    if(nav==='reports')reports();
@@ -457,14 +475,9 @@
    if(developer&&nav==='clubs')clubList()
  }
  const options=()=>model.areas.filter(a=>r.valid(a.id)).map(a=>[a.id,a.name]);
- function budgets(){
-    const box=section('예산 배정 및 이동');
-    metrics(box,[['전사 총예산',won(model.total)],['배정액',won(model.assigned)],['미배정액',won(model.total-model.assigned)],['예산 연도',year+'년']]);
-    const editable=!review&&year>=thisYear;
-    if(editable)box.append(btn('총예산 설정',()=>promptFields('전사 총예산 설정',[['amount','총예산 (원)',model.total]],v=>apply(Number(v.amount),{},'전사 총예산 설정'))));
-    table(box,['지역','배정 예산','클럽에 배정','이동 가능액',...(editable?['조정']:[])],shown().map(a=>{
-      const tools=node('div');
-      if(editable&&r.valid(a.id))tools.append(btn('추가 배정',()=>allocate(a)),btn('예산 이동',()=>{
+ function budgetControls(a){
+      const tools=node('div',null,'budget-actions');
+      if(r.isNational&&r.valid(a.id))tools.append(btn('추가 배정',()=>allocate(a)),btn('예산 이동',()=>{
         promptFields(a.name+'에서 이동',[['to','받는 지역',options().filter(([id])=>id!==a.id)],['amount','이동 금액 (원)',0]],async v=>{
           const n=Number(v.amount);if(!Number.isSafeInteger(n)||n<=0||n>a.limit-a.allocated)throw Error('이동 가능액을 확인하세요.');
           const receiver=model.areas.find(b=>b.id===v.to&&b.id!==a.id);
@@ -472,8 +485,10 @@
           await apply(model.total,{[a.id]:a.limit-n,[receiver.id]:receiver.limit+n},a.name+' → '+receiver.name+' '+won(n))
         },'이동 가능액 '+won(a.limit-a.allocated))
       }));
-      return [a.name,won(a.limit),won(a.allocated),won(a.limit-a.allocated),...(editable?[tools]:[])]
-    }));
+      if(tools.lastChild)tools.lastChild.disabled=a.limit<=a.allocated||options().length<2;
+      return tools
+ }
+ function budgetHistory(){
     const log=section('최근 예산 변경 내역');
     log.className='budget-log';
     const changes=Object.values(model.account.changes||{}).sort((a,b)=>b.at-a.at).slice(0,30);
@@ -487,6 +502,38 @@
       return [new Date(entry.at).toLocaleString('ko-KR'),entry.summary,entry.total==null?'–':won(entry.total),areas.join(' · ')||'–']
     }))
  }
+ async function nationalHistory(){
+    const box=section('총회장 변경 기록'),filters=node('div',null,'tools'),list=node('div');
+    const categories={budget:'예산 조정',request:'예산 요청',region:'지역 관리',rules:'정산 규정',transfer:'권한 이관'};
+    const select=node('select'),search=node('input'),count=node('strong');
+    select.setAttribute('aria-label','변경 유형');select.add(new Option('모든 변경',''));
+    for(const [id,title] of Object.entries(categories))select.add(new Option(title,id));
+    search.type='search';search.placeholder='작업자 또는 변경 내용 검색';search.setAttribute('aria-label',search.placeholder);
+    filters.append(select,search,count);box.classList.add('chair-log');
+    box.append(node('small',year+'년 적용분 · 총회장 권한으로 저장한 변경만 표시합니다.'),filters,list);
+    list.textContent='변경 기록을 불러오는 중입니다.';
+    try{
+      const records=await get('nationalAudit/'+year);
+      if(!box.isConnected||!r.isNational)return;
+      const items=Object.values(records||{}).sort((a,b)=>b.at-a.at);
+      const draw=()=>{
+        const q=search.value.trim().toLowerCase();
+        const matched=items.filter(e=>(!select.value||select.value===e.kind)&&
+          [e.actor,e.summary,...e.changes.flatMap(c=>[c.label,c.from,c.to])].join(' ').toLowerCase().includes(q));
+        list.replaceChildren();count.textContent=fmt(matched.length)+'건';
+        if(!matched.length)list.append(node('p',items.length?'조건에 맞는 기록이 없습니다.':'이 연도에 기록된 총회장 변경 내역이 없습니다.'));
+        for(const item of matched){
+          const row=node('details'),title=node('summary');
+          title.append(node('span',categories[item.kind],'log-kind'),node('b',item.summary),node('span',item.actor),
+            node('time',new Date(item.at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',hour12:false})));
+          row.append(title);
+          table(row,['항목','변경 전','변경 후'],item.changes.map(c=>[c.label,c.from,c.to]));
+          list.append(row)
+        }
+      };
+      select.onchange=draw;search.oninput=draw;draw()
+    }catch(e){list.textContent='변경 기록을 확인할 수 없습니다. 권한과 연결 상태를 확인하세요.'}
+ }
  function allocate(a,request=null){
    promptFields(a.name+' 추가 배정',[['amount','배정액 (원)',request?.amount||0]],async v=>{
     const n=Number(v.amount);
@@ -494,7 +541,7 @@
     await apply(model.total,{[a.id]:a.limit+n},a.name+' 추가 배정 '+won(n),request?.path,n)
    },'전사 미배정 '+won(model.total-model.assigned))
  }
- function budgetUpdates(total,changes,summary,request,n,createdId){
+ function budgetUpdates(total,changes,summary,request,n,createdId,key=db.ref('national').push().key){
     if(year<thisYear||!Number.isSafeInteger(total)||total<0||!r.isNational)throw Error('연도와 총예산을 확인하세요.');
     const prefix='national/years/'+year+'/';
     const updates={[prefix+'total']:total,[prefix+'revision']:(model.account.revision||0)+1};
@@ -517,22 +564,39 @@
     }
     if(allocated>total)throw Error('전사 총예산을 초과합니다.');
     if(request)updates[request+'/result']={by:uid,at:Date.now(),amount:n};
-    updates[prefix+'changes/'+db.ref('national').push().key]={summary,by:uid,at:Date.now(),total,changes};
+    updates[prefix+'changes/'+key]={summary,by:uid,at:Date.now(),total,changes};
     return updates
  }
  async function apply(total,changes,summary,request,n){
-    await db.ref().update(budgetUpdates(total,changes,summary,request,n));await load()
+    const key=db.ref('national').push().key;
+    const updates=budgetUpdates(total,changes,summary,request,n,null,key);
+    const diff=[['전국 총예산',won(model.total),won(total)]];
+    for(const [id,amount] of Object.entries(changes)){
+      diff.push([r.names[id]+' 배정액',won(model.areas.find(a=>a.id===id).limit),won(amount)])
+    }
+    if(request){
+      const [,area,id]=request.split('/');
+      diff.push(['예산 요청','검토 대기',won(n)+' 승인']);
+      r.appendNationalAudit(updates,year,key,'request','예산 요청 승인 · '+summary,diff,{area,request:id})
+    }else r.appendNationalAudit(updates,year,key,'budget',summary,diff);
+    await db.ref().update(updates);await load()
  }
  function requests(){
    const box=section('지역별 추가 배정 요청');
+   box.className='request-list';
    for(const a of (scope?shown():model.areas))for(const [key,item] of Object.entries(a.requests)){
     if(item.year!==year)continue;
-    const line=node('p',a.name+' · '+won(item.amount)+' · '+item.reason+'　');
+    const line=node('div',null,'request-item');
+    line.append(node('b',a.name),node('b',won(item.amount)),node('span',item.reason));
     const path='budgetRequests/'+a.id+'/'+key;
-    if(item.result)line.append(node('strong',item.result.amount?won(item.result.amount)+' 승인':'반려'));
+    if(item.result)line.append(node('strong',item.result.amount?won(item.result.amount)+' 승인':'반려',item.result.amount?'approved':'declined'));
     else if(review)line.append(node('strong','검토 대기'));
     else if(year>=thisYear&&r.valid(a.id))line.append(btn('배정 검토',()=>allocate(a,{...item,path})),btn('반려',async()=>{
-     if(confirm('이 요청을 반려할까요?')){await db.ref(path+'/result').set({by:uid,at:Date.now(),amount:0});await load()}
+     if(!confirm('이 요청을 반려할까요?'))return;
+     const updates={[path+'/result']:{by:uid,at:Date.now(),amount:0}};
+     r.appendNationalAudit(updates,year,db.ref('nationalAudit').push().key,'request',a.name+' 예산 요청 반려',
+       [['예산 요청',won(item.amount)+' 검토 대기','반려']],{area:a.id,request:key});
+     await db.ref().update(updates);await load()
     }));
     box.append(line)
    }
@@ -580,8 +644,15 @@
  }
  function reports(){
    const box=section('연간 결산 자료');
-   box.append(btn('연간 결산 PPT',exportReport));
-   for(const a of shown())box.append(btn(a.name+' 보관 자료 조회',()=>parent.RegionArchive.open(a.id,true,year)))
+   const lead=node('div',null,'report-lead'),heading=node('div');
+   heading.append(node('small',year+'년 · '+(r.names[scope]||'전국')),node('h3','예산 집행 및 참여 현황'));
+   lead.append(analysis.icon('reports'),heading,btn('연간 결산 PPT',exportReport));
+   const archive=node('div',null,'archive-links');
+   for(const a of shown()){
+     const link=btn(a.name+' 보관 자료 조회',()=>parent.RegionArchive.open(a.id,true,year));
+     link.style.setProperty('--region',report.regionColors[a.id]);link.prepend(analysis.icon('details'));archive.append(link)
+   }
+   box.append(lead,archive)
  }
  function currentReport(allClubs=false){
    const areas=scope?shown():allClubs&&developer?model.allAreas:model.areas;
@@ -674,7 +745,8 @@
          const slot=box.width/plot.labels.length;
          meta.data.forEach((bar,i)=>{
            const bars=plot.series.map((s,j)=>({el:chart.getDatasetMeta(j).data[i],n:s.values[i]}));
-           const top=Math.min(...bars.map(b=>b.el.y));
+           if(bars.every(b=>b.n==null))return;
+           const top=Math.min(...bars.filter(b=>b.n!=null).map(b=>b.el.y));
            const narrow=verticalLabels(width);
            const label=(amount,x,y)=>{
              let text=valueText(plot,amount);
@@ -707,6 +779,7 @@
        ...(plot.trend?{borderColor:s.color,borderWidth:2,pointRadius:3}:pie?{borderWidth:2}:{borderRadius:3,maxBarThickness:large?46:36})}))},
      options:{maintainAspectRatio:false,animation:false,indexAxis:horizontal?'y':'x',cutout:pie?'66%':undefined,
        scales:pie?{}:horizontal?{x:axis,y:{display:false}}:{x:{...categories,offset:true},y:axis},
+       onClick:(_,elements)=>{if(elements.length&&plot.select)queueMicrotask(()=>plot.select(elements[0].index))},
        plugins:{legend:{display:!pie&&plot.series.length>1,position:'bottom',onClick:()=>{},
          labels:{boxWidth:14,boxHeight:9,padding:7,font:{size:axisFont},color:'#374760'}},
          tooltip:{callbacks:{label:c=>c.dataset.label+' '+(plot.balances?valueLabel(c.dataIndex):valueText(plot,c.raw))}}}}
@@ -722,14 +795,16 @@
    $('chart-detail-title').textContent=title+' · '+plot.title;
    const body=$('detail-body');
    detail.showModal();
-   enlarged=drawPlot(body,plot,true);
-   if(plot.note)body.append(node('small',plot.note));
-   if(plot.balances){
-     table(body,['지역','소진율','잔여 예산'],plot.labels.map((name,i)=>[name,valueText(plot,plot.series[0].values[i]),won(plot.balances[i])]));
+   if(!plot.club){
+     const summary=demo?analysis.exampleReport(demoScope):currentReport();
+     enlarged=window.NationalInsights.open(body,plot,summary,{node,btn,table,drawPlot,demo,title:$('chart-detail-title')});
      return
    }
-   table(body,[plot.club?'클럽':plot.horizontal?'지역':plot.monthly||plot.comparison||plot.trend?'월':'항목',...plot.series.map(s=>s.name)],
-    plot.labels.map((name,i)=>[name,...plot.series.map(s=>valueText(plot,s.values[i]))]))
+   enlarged=drawPlot(body,plot,true);
+   body.append(node('small','클럽명을 선택하면 해당 클럽의 정산 이력으로 이동합니다.'));
+   table(body,['클럽','정산 건수','총참여자','실참여자','배정 예산','사용액','잔여 예산','소진율'],
+     plot.rows.map(c=>[btn(c.label,()=>{detail.close();navigate('details',c.region,c.id)}),
+       fmt(c.count)+'건',fmt(c.visits)+'명',fmt(c.unique)+'명',won(c.budget),won(c.support),won(c.left),usageLabel(c.support,c.budget)]))
  }
  function chartsView(){
    const root=node('div',null,'graphs');output.append(root);

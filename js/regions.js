@@ -144,6 +144,16 @@ window.ClubRegions = (() => {
     // 조회 범위는 가입·정산 지역과 분리한다. 실제 총회장 여부는 쓰기 권한에만 사용한다.
     const consoleMode = () => !host && AppState.isLoggedIn && member
         ? (national && enabled ? 'national' : developer() ? 'review' : '') : '';
+    // 원본 변경과 같은 루트 update에만 포함한다. 조회·내보내기·동일값 저장은 제외한다.
+    function appendNationalAudit(updates,year,key,kind,summary,fields,request=null){
+        if(consoleMode()!=='national')return;
+        const changes=fields.filter(([,from,to])=>from!==to).map(([label,from,to])=>({label,from,to}));
+        if(!changes.length)return;
+        const event={by:firebaseAuth.currentUser.uid,actor:profile.name,kind,summary,changes,
+            at:firebase.database.ServerValue.TIMESTAMP};
+        if(request)Object.assign(event,request);
+        updates['nationalAudit/'+year+'/'+key]=event;
+    }
     const canBudget = () => chair() || (developer() && !enabled && active === 'dongtan');
     const canSetTotal = () => !enabled && (chair() || (developer()&&active==='dongtan'));
     const canSetRules = () => !host && (developer() || (active === 'dongtan' && chair()) || (national && enabled));
@@ -566,7 +576,7 @@ window.ClubRegions = (() => {
     }
     return {names,colors,get ids(){return ids},get version(){return version},get catalog(){return catalog},get connected(){return connected},
         get consoleOnly(){return consoleOnly},valid,path,ref,host,context,bind,ready,role,refreshRole,adminMembers,decorate,regionStorage,canAllocate,defaults:()=>({...DefaultRules}),
-        addOtherClubs,canBudget,canSetTotal,canSetRules,chair,developer,dongtanOfficers,reportRegionReadFailure,saveRegionChanges,
+        addOtherClubs,canBudget,canSetTotal,canSetRules,chair,developer,dongtanOfficers,reportRegionReadFailure,saveRegionChanges,appendNationalAudit,
         get active(){return active},get home(){return home},get raw(){return db},
         get consoleMode(){return consoleMode()},get viewIds(){return consoleMode()?reviewIds:ids},
         get isNational(){return national&&enabled},get enabled(){return enabled}

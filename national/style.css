@@ -191,7 +191,8 @@ section{padding:15px}nav button{padding:10px 7px}h1{font-size:20px}.tools{gap:6p
 .plot-heading{display:flex;align-items:center;gap:10px;min-width:0}
 .plot-heading h2{margin:0;font-size:clamp(17px,1.24vw,23px);font-weight:700;line-height:1.3;letter-spacing:-.045em}
 .plot-heading svg{width:1.1em;height:1.1em;fill:none;stroke:currentColor;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round}
-.zoom-plot{display:grid;place-items:center;padding:5px;color:#65738e;background:none;border:1px solid transparent;border-radius:7px;line-height:1;margin-left:auto}
+.zoom-plot{display:inline-flex;align-items:center;gap:4px;padding:5px 7px;color:#485887;background:#f0f3fb;border:1px solid transparent;border-radius:7px;line-height:1;margin-left:auto;font-size:14px;white-space:nowrap}
+.budget-usage .zoom-plot{background:#ffffff16}
 .zoom-plot:hover,.zoom-plot:focus-visible{background:#ecebfd;color:#3b30bd;border-color:#dddafa}
 .zoom-plot svg{width:17px;height:17px}
 .series-dot{display:inline-block;width:9px;height:9px;border-radius:50%;flex:none}
@@ -334,3 +335,173 @@ section{padding:15px}nav button{padding:10px 7px}h1{font-size:20px}.tools{gap:6p
 @keyframes extend{from{transform:scaleX(0)}}
 @keyframes reveal{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
 @keyframes appear{from{opacity:0;transform:translateY(4px)}}
+
+/* 통합 관리 공통 내비게이션, 예산 작업, 변경 내역, 분석 상세 */
+body{background:#f2f5fb;--ink:#182846;--muted:#526680;--accent:#5245d7;--line:#e3e9f2}
+body:not(.chart-view) :is(header,main,#status){width:min(96%,1680px)}
+header{min-height:68px}
+header h1{display:flex;align-items:center;gap:12px;margin:12px 0;font-size:clamp(21px,1.6vw,28px);letter-spacing:-.055em}
+header h1 b{letter-spacing:-.075em;font-size:1.1em}
+header small{margin:0;border-radius:7px;padding:4px 9px;color:#483ac2;background:#e8e7fc;font-size:14px;letter-spacing:-.03em}
+button{transition:background-color .18s ease,color .18s ease,border-color .18s ease,transform .18s ease}
+button:not(:disabled):active{transform:translateY(1px)}
+button:not(:disabled):not(.primary):not(.zoom-plot):hover{background-color:#f0efff;color:#4234bc}
+button.primary{background:#5445d7;border-color:#5445d7;box-shadow:0 3px 6px #4234bc19}
+button.primary:hover{background:#4135b4}
+button:has(svg):not(.zoom-plot),#menu button{align-items:center;gap:8px;justify-content:center}
+button:not([hidden]):has(svg):not(.zoom-plot),#menu button{display:inline-flex}
+button svg,.report-lead>svg{width:1.12em;height:1.12em;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#menu{margin:0 0 16px;padding:6px;gap:3px;background:#19284e;color:#e1e8fa;border:0;border-radius:15px;box-shadow:0 4px 10px #18254412}
+#menu button{padding:10px clamp(9px,1vw,18px);border-radius:10px;color:inherit;letter-spacing:-.045em;font-size:clamp(14px,1vw,17px);font-weight:600;min-height:40px}
+#menu button:not(.active):hover{background:#324269;color:white}
+#menu button.active,#menu button.active:hover{background:white;color:#4034b4;box-shadow:0 2px 6px #13204427}
+#menu button:focus-visible{outline-color:#b6d7ff}
+#menu .dev-label{background:none;color:#bbc8e3;border-left:1px solid #ffffff38;padding:3px 3px 3px 14px;border-radius:0;font-size:13px}
+.chart-view #menu{margin:0;padding:5px}
+.chart-view #menu button{padding-block:6px;min-height:35px}
+main>.tools label{display:inline-flex;align-items:center;gap:7px;font-size:clamp(14px,1.03vw,17px);font-weight:600;color:#3a4a68}
+main>.tools label[hidden],main>.tools button[hidden]{display:none}
+main>.tools select{min-width:94px;color:var(--ink)}
+#output>section:not(.national-metrics){padding:clamp(16px,1.65vw,28px);border-radius:19px;box-shadow:0 4px 14px #26375d04}
+#output h2{letter-spacing:-.045em}
+#output>section>h2{margin-bottom:20px}
+#output>section>p:only-of-type:not(.budget-log p){line-height:1.7}
+#output>section:not(.national-metrics) table tbody tr:hover,#detail-body tbody tr:hover{background:#f5f7fe}
+#output th,#detail-body th{background:#eff3fa;color:#40536f}
+.national-metrics{background:linear-gradient(115deg,#283e75,#1b294f 62%,#25275c);border:0;box-shadow:0 8px 20px #19284e16;position:relative}
+.national-metrics>div{color:#d8e3fa}
+.national-metrics>div+div{border-color:#ffffff30}
+.national-metrics strong,.national-metrics>div:first-child strong{color:white}
+.national-metrics>div:nth-child(3) strong{color:#69eddb}
+.national-metrics .usage{background:white;border-radius:8px;display:inline-block;padding:0 .38em;font-size:.88em}
+.overview-panel>.overview-heading h2{margin-right:auto}
+.area-ident{display:grid;gap:1px;justify-items:start}
+.area-ident small{color:#647590;font-weight:500}
+.area-summary th,.area-summary td{font-size:clamp(14px,1vw,17px);padding:14px 8px}
+.area-summary th{font-size:clamp(13px,.92vw,16px)}
+.area-summary td:nth-child(6){color:#4337be;font-weight:700}
+.area-summary tfoot{background:#edf0ff}
+.budget-actions{display:flex;justify-content:flex-end;gap:5px;flex-wrap:wrap}
+.budget-actions button{margin:0;font-size:14px;padding:6px 8px}
+.budget-actions button:first-child, .office-panel td:last-child button{color:#453abe;background:#edebff;border-color:#dad6ff}
+.overview-links{margin-top:14px}
+.budget-log p,.request-list>p,.chair-log>div>p{padding:24px 12px;background:#f6f8fc;border-radius:12px;text-align:center;color:var(--muted)}
+.request-item{display:grid;align-items:center;grid-template-columns:1fr 1fr 3fr auto auto;gap:12px;border-top:1px solid var(--line);padding:18px 4px}
+.request-item b:nth-child(2){color:var(--accent)}
+.request-item span{white-space:pre-wrap;overflow-wrap:anywhere}
+.request-item strong,.log-kind{padding:5px 10px;border-radius:8px;font-size:.9em;background:#fff2dd;color:#925009}
+.request-item strong.approved{background:#daf6ec;color:#056b51}
+.request-item strong.declined{background:#ffebeb;color:#92242e}
+.policies{max-width:none;gap:0 3vw}
+.policies div{padding:17px 12px}
+.policies dt{font-weight:600}
+.policies dd{font-size:1.1em}
+.report-lead{display:flex;align-items:center;gap:17px;background:linear-gradient(120deg,#233968,#40389b);color:white;border-radius:16px;padding:clamp(18px,2.5vw,36px);flex-wrap:wrap}
+.report-lead>svg{width:48px;height:48px;color:#b9cafa}
+.report-lead h3{margin:4px 0;font-size:1.32em}
+.report-lead small{color:#d8e1fb}
+.report-lead button{margin-left:auto;color:#4337bb}
+.archive-links{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:12px;margin-top:16px}
+.archive-links button{padding:20px;justify-content:flex-start!important;border-left:4px solid var(--region)}
+.archive-links svg{color:var(--region)}
+.chair-log .tools input{flex:1;min-width:150px}
+.chair-log details{border-top:1px solid var(--line)}
+.chair-log summary{cursor:pointer;display:grid;align-items:center;grid-template-columns:8em 1fr auto auto 20px;gap:15px;padding:18px 6px}
+.chair-log summary::after{content:'⌄';text-align:center}
+.chair-log details[open] summary::after{transform:rotate(180deg)}
+.chair-log details[open] summary{color:var(--accent)}
+.chair-log time{color:var(--muted);font-size:.88em}
+.chair-log table{margin-bottom:16px;white-space:normal}
+.log-kind{background:#edebff;color:#4539b5;text-align:center}
+.chair-log td:last-child{color:#076c56;font-weight:700}
+body:has(dialog[open]){overflow:hidden}
+dialog{color:var(--ink);border-radius:20px;box-shadow:0 25px 110px #111a3d40}
+dialog::backdrop{background:#121f41a8;backdrop-filter:blur(5px)}
+#chart-detail{width:min(96%,1330px);padding:0;max-height:94dvh}
+#chart-detail>.chart-heading{position:sticky;top:0;z-index:2;background:#19284e;color:white;padding:14px 22px}
+#chart-detail-title{font-size:clamp(16px,1.45vw,22px)}
+#close-chart{background:#ffffff18;border-color:#ffffff44;color:white;padding:5px 15px;white-space:nowrap}
+#detail-body{padding:18px 22px 26px}
+#detail-body .plot{height:clamp(185px,28dvh,330px);margin:16px 0}
+.detail-graph canvas{cursor:pointer}
+#detail-body .plot.ranking{min-height:calc(var(--count)*32px)}
+.detail-controls,.detail-switch,.detail-heading{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.detail-controls select{margin-left:auto;max-width:45%}
+.detail-switch{gap:3px;background:#e9edf7;border-radius:11px;padding:4px}
+.detail-switch button{background:none;border:0;padding:7px 15px;color:#526582}
+.detail-switch button[aria-pressed=true]{color:#493bcc;background:white;box-shadow:0 1px 5px #28396716}
+.detail-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:14px}
+.detail-kpis>div{background:#f2f5fa;color:#53627c;border-radius:12px;padding:13px 15px;font-size:.9em;min-width:0}
+.detail-kpis>div:first-child{background:#eae7ff;color:#453ab7}
+.detail-kpis strong{display:block;color:#1b2c4c;font-size:clamp(19px,1.62vw,26px);letter-spacing:-.04em;overflow-wrap:anywhere}
+.detail-kpis>div:first-child strong{color:inherit}
+.detail-heading{margin:20px 0 10px;justify-content:space-between}
+.detail-heading h3{margin:0}
+#detail-body td button{border:0;background:#eeecfe;color:#493bbb}
+#detail-body td:nth-child(2){font-weight:700;color:var(--accent)}
+#detail-body td,#detail-body th{padding:9px 10px}
+@media(min-width:1200px) and (max-height:930px){
+ .chart-view #menu{padding:4px}.chart-view #menu button{min-height:30px;padding:4px 11px}
+ .chart-view main>.tools{margin:7px 0}
+}
+@media(max-width:1250px){
+ #menu button{font-size:14px;padding:8px}#menu .dev-label{font-size:12px;padding-left:8px}
+ .area-summary td,.area-summary th{padding:10px 4px;font-size:13px}
+ .budget-actions{flex-direction:column}
+}
+@media(max-width:1100px){
+ #menu{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+ #menu .dev-label{display:none}
+ #menu button:nth-last-child(-n+2){color:#d2ceff}
+ #menu button.active{color:var(--accent)}
+ .area-summary td,.area-summary th{white-space:normal;overflow-wrap:anywhere}
+ #detail-body table{white-space:normal}
+}
+@media(max-width:960px){
+ #menu:has(.dev-label) button:nth-child(7){grid-column:auto}
+ .area-ident{justify-items:end}
+ .area-summary td{padding:6px 3px;font-size:15px}
+ .area-summary td.empty-action{display:none}
+ .budget-actions{flex-direction:row}
+ .chair-log summary{grid-template-columns:1fr auto;gap:8px;padding:14px 0}
+ .chair-log summary b{grid-row:2;grid-column:1/-1}
+ .chair-log time{grid-row:3}
+ .chair-log summary::after{grid-column:2;grid-row:3}
+ .request-item{grid-template-columns:1fr auto}
+ .request-item span{grid-column:1/-1}
+ #detail-body .stack td{padding:5px 0}
+}
+@media(max-width:760px){
+ .indicator .zoom-plot svg{display:none}
+ .zoom-plot{font-size:12px}
+ .chart-view .indicator h2{font-size:13px}
+ #menu:not(:has(.dev-label)) button:last-child:nth-child(7){grid-column:1/-1}
+ header h1{display:block;font-size:19px}header h1 b{margin-right:6px}
+ header small{display:table;padding:2px 5px;font-size:12px}
+ #menu{grid-template-columns:repeat(3,minmax(0,1fr));border-radius:12px;padding:4px}
+ #menu button{padding:7px 2px;gap:4px;font-size:13px;white-space:nowrap;min-height:36px}
+ #menu button svg{display:none}
+ #menu .dev-label{display:block;margin:0;border:0;font-size:12px}
+ #back svg,#reload svg,#report svg{display:none}
+ .chart-view h1{font-size:18px}
+ #output>section:not(.national-metrics){padding:14px}
+ .report-lead>svg{display:none}
+ .report-lead button{margin:0}
+ .overview-panel>.overview-heading h2{width:100%}
+ #detail-body{padding:12px}
+ #chart-detail>.chart-heading{padding:12px}
+ .detail-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ .detail-kpis>div{padding:10px}
+ .detail-kpis strong{font-size:clamp(16px,4.7vw,21px)}
+ .detail-switch button{padding:7px 8px;font-size:14px}
+ .detail-controls select{font-size:14px;max-width:100%}
+ .detail-heading small{font-size:13px}
+ #detail-body .plot{height:300px}
+}
+@media(prefers-reduced-motion:no-preference){
+ #menu .active{animation:open-tab .24s ease-out}
+ #output>section,.detail-kpis,.detail-rows tbody,.chair-log details[open] table,dialog[open]{animation:open-panel .26s ease-out both}
+ .primary:hover,.archive-links button:hover{transform:translateY(-2px)}
+}
+@keyframes open-tab{from{transform:scale(.96)}}
+@keyframes open-panel{from{transform:translateY(5px);opacity:.35}to{transform:none;opacity:1}}

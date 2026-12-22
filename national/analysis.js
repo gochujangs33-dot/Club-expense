@@ -13,7 +13,18 @@ window.RegionalAnalysis = (() => {
     const paid = sum(monthly);
     const people = new Set(Array.from({length:unique}, (_,i) => id+'-sample-'+i));
     const rows = [{count, visits, people, support:paid, prior:0}];
-    return {id,name,limit,monthly,previous,count,visits,unique,self,paid,rows,support:paid,
+    // 예시 전용 월별 분할. 누적 반올림의 차액으로 연간 합계를 보존한다.
+    const keys=[...people];
+    let base=0,offset=0;
+    const periods=monthly.map(amount=>{
+      const part=n=>Math.round(n*(base+amount)/paid)-Math.round(n*base/paid);
+      const attendees=part(visits),num=Math.min(attendees,unique,Math.ceil(attendees*.7));
+      const ids=new Set(Array.from({length:num},(_,i)=>keys[(offset+i)%unique]));
+      const out={count:part(count),visits:attendees,people:ids,unique:num,paid:amount,self:part(self),
+        cost:[amount+part(self)-part(facility)-part(prize),part(facility),part(prize)]};
+      base+=amount;offset+=num;return out
+    });
+    return {id,name,limit,monthly,previous,count,visits,unique,self,paid,rows,periods,support:paid,
       left:limit-paid, cost:[paid+self-facility-prize,facility,prize]};
   }
   const examples = [
@@ -41,6 +52,18 @@ window.RegionalAnalysis = (() => {
     return item;
   }
   const icons={
+    overview:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+    analysis:'M3 3v18h18 M8 16v-4 M13 16V6 M18 16V9',
+    offices:'M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0 M15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
+    requests:'M3 7h18v13H3z M3 8l9 7 9-7 M7 3h10',
+    policies:'M5 4h14v17l-7-4-7 4z M9 8h6 M9 12h4',
+    reports:'M5 2h10l4 4v16H5z M14 2v5h5 M9 17v-3 M12 17v-7 M15 17v-5',
+    audit:'M3 12a9 9 0 1 0 3-6.7L3 8 M3 3v5h5 M12 7v5l4 2',
+    details:'M3 5h18v14H3z M3 10h18 M9 10v9',
+    clubs:'M16 16l5 5 M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0',
+    back:'M20 12H4 M11 5l-7 7 7 7',
+    reload:'M20 9a8.5 8.5 0 1 0 .1 6 M20 3v6h-6',
+    download:'M12 2v13 M7 10l5 5 5-5 M4 16v5h16v-5',
     count:'M5 3h14v18l-3.5-2-3.5 2-3.5-2L5 21z M9 8h6 M9 12h4',
     visits:'M14 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M2.5 20a7.5 6 0 0 1 15 0 M17 4.5a4 4 0 0 1 0 7 M19 14.5a6 6 0 0 1 3 5.5',
     unique:'M14 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M2.5 20a7.5 6 0 0 1 10-5.7 M15 17l2.5 2.5L22 14',
@@ -57,9 +80,9 @@ window.RegionalAnalysis = (() => {
     const marker=el('i','series-dot');marker.style.backgroundColor=color;return marker
   }
   function requestZoom(plot,expand){
-    const b=el('button','zoom-plot');
+    const b=el('button','zoom-plot','상세');
     b.type='button';b.title=plot.title+' 확대';b.setAttribute('aria-label',b.title);
-    b.append(icon('expand'));b.onclick=()=>expand(plot);
+    b.prepend(icon('expand'));b.onclick=()=>expand(plot);
     return b
   }
   function panel(root,cls,title,plot,expand){
@@ -273,5 +296,5 @@ window.RegionalAnalysis = (() => {
     composition(grid,funding,true,expand,charts,motion);
     composition(grid,cost,false,expand,charts,motion);
   }
-  return {render,examples,exampleReport};
+  return {render,examples,exampleReport,icon};
 })();
