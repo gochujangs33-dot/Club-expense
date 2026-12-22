@@ -7,7 +7,7 @@
 <script src="../lib/chart.min.js" defer></script>
 <script src="../lib/jszip.min.js" defer></script>
 <script src="../lib/pptxgen.min.js" defer></script>
-<script src="reports.js" defer></script><script src="dashboard.js" defer></script>
+<script src="reports.js" defer></script><script src="analysis.js" defer></script><script src="dashboard.js" defer></script>
 </head>
 <body>
 <header><h1><b>3M</b> 클럽 통합 관리</h1><button id="back">사용자 페이지</button></header>
@@ -16,6 +16,11 @@
 <nav id="menu"></nav>
 <div class="tools"><label>조회 연도 <select id="year"></select></label>
 <label>지역 <select id="scope"></select></label><button id="reload">새로고침</button>
+<div id="data-mode" role="group" aria-label="분석 데이터 선택" hidden>
+<button id="actual" aria-pressed="true">실제 데이터</button>
+<button id="example" aria-pressed="false">가상 데이터</button>
+</div>
+<strong id="example-notice" role="status" hidden>가상 데이터 · 2026년 예시</strong>
 <button id="expand" hidden aria-pressed="false">차트 전체 화면</button>
 <button class="primary" id="report">연간 결산 PPT</button></div>
 <div id="output"></div>

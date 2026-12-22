@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm');
 const context=vm.createContext({console});
 context.window=context;
-for(const file of ['js/calc-locked.js','national/reports.js']){
+for(const file of ['js/calc-locked.js','national/reports.js','national/analysis.js']){
     vm.runInContext(fs.readFileSync(__dirname+'/../'+file,'utf8'),context);
 }
 const {NationalReport:report}=context;
@@ -56,3 +56,17 @@ assert.ok(report.usage(16899595,16900000)<100);
 assert.equal(report.usage(0,0),null);
 assert.equal(report.usage(1000,1000),100);
 console.log('명세 예시 4건, 지역별 분석 10개, 총참여자·실참여자·잔여 예산·소진율 경계 확인');
+const sample=context.RegionalAnalysis.exampleReport('');
+assert.deepEqual([sample.limit,sample.support,sample.count,sample.visits,sample.unique],[40000000,31231000,124,1291,238]);
+for(const scope of ['',...context.RegionalAnalysis.examples.map(a=>a.id)]){
+    const data=context.RegionalAnalysis.exampleReport(scope);
+    const charts=report.series(data);
+    assert.equal(charts.find(c=>c.trend).series[0].values.at(-1),data.support);
+    assert.equal(charts.filter(c=>c.type==='doughnut').length,2);
+    for(const area of data.areas){
+        assert.equal(area.paid+area.self,area.cost.reduce((n,v)=>n+v,0));
+        assert.equal(area.left+area.support,area.limit);
+        assert.equal(area.monthly.length,12);
+        assert.equal(area.previous.length,12);
+    }
+}

@@ -62,7 +62,7 @@ for (const { dir, ext, optional } of DIRS) {
 const release = require('../js/region-release');
 // 통합 화면은 개발자도 사용한다. 데이터와 쓰기 권한은 DB 규칙에서 별도로 확인한다.
 if (release.national || release.developerAreas) {
-  for (const f of ['index.html','dashboard.js','reports.js','style.css']) copy('national/'+f);
+  for (const f of ['index.html','dashboard.js','analysis.js','reports.js','style.css']) copy('national/'+f);
 }
 
 // sw.js 캐시 목록의 로컬 파일이 모두 포함됐는지 검사 (누락 시 오프라인·설치 실패)

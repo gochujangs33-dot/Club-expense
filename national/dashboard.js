@@ -25,6 +25,8 @@
    requests:'예산 요청',policies:'정산 규정',reports:'연간 결산'};
  if(developer)Object.assign(tabs,{details:'지역 상세',clubs:'클럽별 현황'});
  const report=window.NationalReport;
+ const analysis=window.RegionalAnalysis;
+ let demo=false,demoScope='';
  let year=thisYear,scope='',nav=location.hash==='#offices'?'offices':'overview',model,gen=0,charts=[],sort='support',ascending=false,query='',clubId='';
  const regionStatus={preparing:'준비 중',active:'운영 중',stopped:'운영 중지'};
  let savingArea=false;
@@ -138,6 +140,7 @@
  const shown=()=>available().filter(a=>!scope||scope===a.id);
  function navigate(key,region=scope,id=''){
    if(!Object.hasOwn(tabs,key))return;
+   if(key!=='analysis'){demo=false;demoScope=''}
    nav=key;scope=region;clubId=id;
    render();window.scrollTo(0,0)
  }
@@ -205,7 +208,7 @@
     host.append(node('p',rows.length+'개 클럽 · 사용액 '+won(sum(rows,'support'))+' · 잔액 '+won(sum(rows,'left'))));
   }
   filter();input.oninput=()=>{query=input.value;filter()};
-  chartsView(true)
+  chartsView()
  }
  function officers(){
   if(review){
@@ -421,13 +424,18 @@
    document.body.classList.toggle('chart-view',nav==='analysis');
    $('expand').hidden=nav!=='analysis';
    if(nav!=='analysis')setExpanded(false);
+   $('data-mode').hidden=nav!=='analysis';
+   $('example-notice').hidden=!demo;
+   $('example').setAttribute('aria-pressed',String(demo));
+   $('actual').setAttribute('aria-pressed',String(!demo));
+   $('year').parentElement.hidden=$('reload').hidden=$('report').hidden=demo;
    const global=['overview','policies'].includes(nav);
    $('scope').parentElement.hidden=global;
    const list=available();
    if(global||!list.some(a=>a.id===scope))scope='';
    $('scope').replaceChildren(new Option(developerView()?'전체 지역':'전국',''),
-     ...list.map(a=>new Option(a.name+(r.valid(a.id)||developerView()?'':' · '+regionStatus[r.catalog[a.id].status]),a.id)));
-   $('scope').value=scope;$('year').value=year;
+     ...(demo?analysis.examples:list).map(a=>new Option(a.name+(demo||r.valid(a.id)||developerView()?'':' · '+regionStatus[r.catalog[a.id].status]),a.id)));
+   $('scope').value=demo?demoScope:scope;$('year').value=year;
    $('menu').replaceChildren();
    for(const [key,title] of Object.entries(tabs)){
      if(key==='details')$('menu').append(node('span','개발자 전용','dev-label'));
@@ -436,7 +444,10 @@
      $('menu').append(button)
    }
    if(nav==='overview')overview();
-   if(nav==='analysis')chartsView(false);
+   if(nav==='analysis'){
+     const summary=demo?analysis.exampleReport(demoScope):currentReport();
+     analysis.render({output,summary,expand:expandPlot,charts});
+   }
    if(nav==='offices')officers();
    if(nav==='budgets')budgets();
    if(nav==='policies')policies();
@@ -577,6 +588,7 @@
    return report.describe(model,areas,year===thisYear?month:12,scope)
  }
  function exportReport(){
+   if(demo)return;
    const a=currentReport();
    const options=[['full','지역별 상세본'],['brief','요약본']];
    if(developer)options.push(['clubs','클럽별 내역 포함 · 개발자 전용']);
@@ -705,7 +717,9 @@
  $('close-chart').onclick=()=>detail.close();
  detail.onclose=()=>{enlarged?.destroy();$('detail-body').replaceChildren()};
  function expandPlot(plot){
-   $('chart-detail-title').textContent=year+'년 · '+(r.names[scope]||'전국')+' · '+plot.title;
+   const exampleArea=demo&&analysis.examples.find(a=>a.id===demoScope);
+   const title=demo?'가상 데이터 · 2026년 · '+(exampleArea?.name||'전국'):year+'년 · '+(r.names[scope]||'전국');
+   $('chart-detail-title').textContent=title+' · '+plot.title;
    const body=$('detail-body');
    detail.showModal();
    enlarged=drawPlot(body,plot,true);
@@ -717,14 +731,12 @@
    table(body,[plot.club?'클럽':plot.horizontal?'지역':plot.monthly||plot.comparison||plot.trend?'월':'항목',...plot.series.map(s=>s.name)],
     plot.labels.map((name,i)=>[name,...plot.series.map(s=>valueText(plot,s.values[i]))]))
  }
- function chartsView(byClub){
+ function chartsView(){
    const root=node('div',null,'graphs');output.append(root);
-   const list=byClub?report.clubSeries(currentReport(true)):report.series(currentReport());
+   const list=report.clubSeries(currentReport(true));
    for(const plot of list){
      const card=section(null,root),header=node('div',null,'chart-heading');
      header.append(node('h2',plot.title));card.append(header);
-     if(!byClub)card.className=plot.horizontal?(plot.activity?'activity':'finance'):plot.type==='doughnut'?'donut':plot.comparison?'comparison':'monthly';
-     if(plot.balances)card.classList.add('budget-usage');
      if(!plot.labels.length){card.append(node('p',plot.empty||'해당 기간의 집계 자료가 없습니다.'));continue}
      const more=btn('확대',()=>expandPlot(plot));
      more.setAttribute('aria-label',plot.title+' 확대');header.append(more);
@@ -734,7 +746,16 @@
  }
  for(let y=thisYear+1;y>=Math.min(2026,thisYear);y--)$('year').add(new Option(y+'년',y));
  $('year').onchange=()=>{year=Number($('year').value);load()};
- $('scope').onchange=()=>navigate(nav,$('scope').value);
+ $('scope').onchange=()=>{
+   if(demo){demoScope=$('scope').value;render()}
+   else navigate(nav,$('scope').value)
+ };
+ function changeSource(example){
+   if(nav!=='analysis'||demo===example)return;
+   demo=example;demoScope='';render()
+ }
+ $('actual').onclick=()=>changeSource(false);
+ $('example').onclick=()=>changeSource(true);
  $('report').onclick=exportReport;$('reload').onclick=load;
  window.addEventListener('club-rules-change',()=>{
    if(nav==='policies'&&model&&!main.hidden){output.replaceChildren();policies()}
