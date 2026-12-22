@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm');
 const context=vm.createContext({console});
 context.window=context;
-for(const file of ['js/calc-locked.js','national/reports.js','national/analysis.js','national/insights.js']){
+for(const file of ['js/calc-locked.js','national/reports.js','national/analysis.js','national/insights.js','national/clubs.js']){
     vm.runInContext(fs.readFileSync(__dirname+'/../'+file,'utf8'),context);
 }
 const {NationalReport:report}=context;
@@ -55,6 +55,26 @@ assert.deepEqual(values('비용 항목별 비중'),[440000,150000,0]);
 assert.ok(report.usage(16899595,16900000)<100);
 assert.equal(report.usage(0,0),null);
 assert.equal(report.usage(1000,1000),100);
+const clubs=context.ClubOverview;
+const clubRows=[
+    {...club(['100','101'],10000,2850960,2),label:'동탄 Test',budget:2851365,left:405},
+    {...club(['101'],0,60000),label:'나주 Test',budget:60000,left:0},
+    {...club(['102'],0,500),label:'나주 테니스',budget:400,left:-100},
+    {...club([],0,0),label:'동탄 배구',budget:0,left:0}
+].map(c=>({...c,rate:c.budget?c.support/c.budget:0}));
+const ranked=(filter,query='',sort='rate',asc=false)=>clubs.filtered(clubRows,{query,filter,sort,asc});
+assert.equal(ranked('소진')[0].label,'나주 Test');
+assert.equal(ranked('미배정')[0].label,'동탄 배구');
+assert.equal(ranked('초과')[0].left,-100);
+assert.equal(ranked('잔액 있음')[0].left,405);
+assert.equal(ranked('전체','','rate',true).at(-1).budget,0);
+const found=ranked('전체',' test ','support');
+const totals=clubs.summary(found);
+assert.deepEqual([totals.budget,totals.support,totals.left,totals.count,totals.visits,totals.unique],[2911365,2910960,405,2,5,2]);
+assert.deepEqual(Array.from(report.clubPlot(found,'rate','소진율','%').series[0].values),[99.99,100]);
+const months=clubs.byMonth([{settlementDate:'2026-02-01',finalSupportAmount:30000},
+    {date:'2026-02-24',finalSupportAmount:55000},{settlementDate:'2026-12-01',finalSupportAmount:60000}]);
+assert.deepEqual([months.length,months[0].amount,months[1].amount,months[1].count,months[11].amount],[12,0,85000,2,60000]);
 console.log('명세 예시 4건, 지역별 분석 10개, 총참여자·실참여자·잔여 예산·소진율 경계 확인');
 const sample=context.RegionalAnalysis.exampleReport('');
 assert.deepEqual([sample.limit,sample.support,sample.count,sample.visits,sample.unique],[40000000,31231000,124,1291,238]);

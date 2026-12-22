@@ -22,7 +22,7 @@ async function listen(){
   if(name==='/js/region-release.js'&&demo?.national){
     res.setHeader('Content-Type','text/javascript; charset=utf-8');res.end('window.ClubRelease='+JSON.stringify(demo));return
   }
-  if(demo?.national&&/^\/national\/(index\.html|dashboard\.js|analysis\.js|insights\.js|reports\.js|style\.css)$/.test(name)){
+  if(demo?.national&&/^\/national\/(index\.html|dashboard\.js|analysis\.js|insights\.js|clubs\.js|reports\.js|style\.css)$/.test(name)){
     res.setHeader('Content-Type',mime[path.extname(name)]+'; charset=utf-8');
     fs.createReadStream(path.resolve(root,'..','.'+name)).pipe(res);return
   }

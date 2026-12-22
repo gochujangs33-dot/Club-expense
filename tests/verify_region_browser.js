@@ -409,13 +409,36 @@ async function main(){
   await tab('클럽별 현황');
   console.log('가상 자료 모드, 전년 비교·지역 필터, 실제 자료 복원 및 DB 무변경 확인');
   assert.deepEqual(await view.locator('#scope option').allTextContents(),['전체 지역','동탄','나주','여의도']);
-  assert.equal(await view.locator('.graphs section').count(),5);
+  const clubFields=['사용액','소진율','잔여 예산','배정 예산','정산 건수','총참여자','실참여자'];
+  assert.deepEqual(await view.locator('.club-metrics button').allTextContents(),clubFields);
+  await p.setViewportSize({width:1440,height:900});
+  for(const name of clubFields.slice(1).concat('사용액')){
+    await tab(name);
+    assert.equal(await view.locator('.club-ranks').getAttribute('aria-label'),'클럽별 '+name);
+  }
   await tab('클럽별 사용액 확대');
   assert.match(await view.locator('#detail-body').innerText(),expanded?/85,000원/:/60,000원/);
   await view.locator('#close-chart').click();
+  await view.locator('.club-list input').fill('없는클럽검색');
+  assert.equal(await view.locator('.club-profile').isVisible(),false);
+  await tab('검색 조건 초기화');
   await view.locator('.club-list input').fill('나주 골프');
+  assert.equal(await view.locator('.club-ranks li').count(),1);
+  assert.match(await view.locator('.club-sums').innerText(),expanded?/85,000원/:/60,000원/);
+  await tab('클럽별 사용액 확대');
+  assert.equal(await view.locator('#detail-body tbody tr').count(),1);
+  await view.locator('#close-chart').click();
+  await tab('전체 표');
   assert.equal(await view.locator('.club-list tbody tr').count(),1);
+  await tab('비교 차트');
+  await p.setViewportSize({width:390,height:844});
+  await view.getByLabel('비교 지표').selectOption('visits');
+  assert.equal(await view.locator('.club-ranks').getAttribute('aria-label'),'클럽별 총참여자');
   await tab('나주 골프클럽');
+  assert.match(await view.locator('.profile-header').innerText(),/골프클럽/);
+  assert.equal(await view.locator('.month-bars button').count(),12);
+  assert.ok(await view.locator('body').evaluate(b=>b.scrollWidth<=b.clientWidth));
+  await tab('정산 이력 보기');
   assert.equal(await view.locator('#scope').inputValue(),'naju');
   assert.equal(await view.getByLabel('클럽 선택').inputValue(),'same');
   assert.match(await view.locator('#output').innerText(),expanded?/85,000원/:/60,000원/);
@@ -494,7 +517,9 @@ async function main(){
   assert.doesNotMatch(await details.innerText(),/나주테스트/);
   assert.deepEqual(await call('owner','regionalData'),before);
   assert.deepEqual(await call('owner','nationalAudit'),originalAudit);
-  await tab('연간 결산');await tab('여의도 보관 자료 조회');
+  await tab('연간 결산');
+  assert.equal(await view.getByRole('button',{name:'연간 결산 PPT',exact:true}).count(),1);
+  await tab('여의도 보관 자료 조회');
   assert.equal(await p.locator('#archive-save').count(),0);
   await click('#archive-list');
   await p.getByText('보관한 자료가 없습니다.').waitFor();

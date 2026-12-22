@@ -22,6 +22,14 @@ window.NationalReport = (() => {
         }
         return {visits,people,unique:people.size};
     }
+    function monthBuckets(entries){
+        const buckets=Array.from({length:12},()=>[]);
+        for(const e of entries){
+            const m=Number(String(e.settlementDate||e.date||'').slice(5,7));
+            if(Number.isInteger(m)&&m>=1&&m<=12)buckets[m-1].push(e)
+        }
+        return buckets
+    }
     function settlementFacts(entries){
         let paid=0,self=0;
         const cost=[0,0,0];
@@ -54,11 +62,14 @@ window.NationalReport = (() => {
         }
         return raw
     }
+    function clubPlot(rows,k,name,unit){
+        return {title:'클럽별 '+name,labels:rows.map(c=>c.label),unit,horizontal:true,pct:k==='rate',club:true,rows,
+            series:[{name,values:rows.map(c=>k==='rate'?usage(c.support,c.budget):c[k]),color:rows.map(c=>c.color)}]}
+    }
     function clubSeries(report){
         return [['사용액','support','원'],['소진율','rate','%'],['잔여 예산','left','원'],['정산 건수','count','건'],['실참석 인원','unique','명']].map(([name,k,unit])=>{
             const rows=report.clubs.filter(c=>k!=='rate'||c.budget>0).sort((a,b)=>b[k]-a[k]);
-            return {title:'클럽별 '+name,labels:rows.map(c=>c.label),unit,horizontal:true,pct:k==='rate',club:true,rows,
-                series:[{name,values:rows.map(c=>k==='rate'?usage(c.support,c.budget):c[k]),color:rows.map(c=>c.color)}]}
+            return clubPlot(rows,k,name,unit)
         })
     }
     function series(report){
@@ -170,5 +181,5 @@ window.NationalReport = (() => {
         a.href=URL.createObjectURL(await zip.generateAsync({type:'blob',compression:'DEFLATE',mimeType:'application/vnd.openxmlformats-officedocument.presentationml.presentation'}));
         document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
     }
-    return {describe,series,clubSeries,download,regionColors,participants,attendance,settlementFacts,usage};
+    return {describe,series,clubPlot,clubSeries,download,regionColors,participants,attendance,monthBuckets,settlementFacts,usage};
 })();
