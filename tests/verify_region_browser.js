@@ -412,12 +412,28 @@ async function main(){
   const clubFields=['사용액','소진율','잔여 예산','배정 예산','정산 건수','총참여자','실참여자'];
   assert.deepEqual(await view.locator('.club-metrics button').allTextContents(),clubFields);
   await p.setViewportSize({width:1440,height:900});
+  const checkBudget=async root=>{
+    const rank=view.locator(root+' .budget-ranks').getByRole('button',{name:'나주 골프클럽',exact:true});
+    const rate=100*(expanded?85000:60000)/4500000;
+    assert.equal(await rank.locator('.rank-value').innerText(),'4,500,000원');
+    assert.equal(await rank.locator('.rank-track .usage').innerText(),expanded?'1.9%':'1.3%');
+    assert.ok(Math.abs(await rank.locator('.rank-fill').evaluate(el=>parseFloat(el.style.width))-rate)<0.0001);
+    await rank.locator('.rank-track').hover();
+    const tip=rank.getByRole('tooltip');
+    await tip.waitFor({state:'visible'});
+    assert.match(await tip.innerText(),expanded?/잔여 예산 4,415,000원/:/잔여 예산 4,440,000원/);
+    await p.mouse.move(1,1);
+    await tip.waitFor({state:'hidden'});
+  };
+  await checkBudget('.club-list');
   for(const name of clubFields.slice(1).concat('사용액')){
     await tab(name);
     assert.equal(await view.locator('.club-ranks').getAttribute('aria-label'),'클럽별 '+name);
+    if(name==='소진율')await checkBudget('.club-list');
   }
   await tab('클럽별 사용액 확대');
   assert.match(await view.locator('#detail-body').innerText(),expanded?/85,000원/:/60,000원/);
+  await checkBudget('#detail-body');
   await view.locator('#close-chart').click();
   await view.locator('.club-list input').fill('없는클럽검색');
   assert.equal(await view.locator('.club-profile').isVisible(),false);
@@ -432,6 +448,7 @@ async function main(){
   assert.equal(await view.locator('.club-list tbody tr').count(),1);
   await tab('비교 차트');
   await p.setViewportSize({width:390,height:844});
+  await checkBudget('.club-list');
   await view.getByLabel('비교 지표').selectOption('visits');
   assert.equal(await view.locator('.club-ranks').getAttribute('aria-label'),'클럽별 총참여자');
   await tab('나주 골프클럽');

@@ -121,37 +121,74 @@ window.ClubOverview=(()=>{
     }
     function renderRanks(){
       const field=state.sort,[label,unit]=fields[field];
+      const showBudget=field==='support'||field==='rate';
       plot=report.clubPlot(rows,field,label,unit);
-      const values=plot.series[0].values;
+      if(showBudget)plot.renderComparison=(root,open)=>drawRanks(root,plot,true,i=>open(rows[i]),true);
+      buttons=drawRanks(host,plot,showBudget,i=>select(i,true));
+      select(Math.max(0,rows.findIndex(c=>key(c)===state.selected)))
+    }
+    function drawRanks(root,chart,showBudget,pick,large=false){
+      const {rows,unit}=chart,values=chart.series[0].values;
       // 초과 지출로 잔액이 음수이면 같은 0원 기준선에서 왼쪽으로 표시한다.
       const min=values.reduce((m,n)=>Math.min(m,n),0);
-      const max=values.reduce((m,n)=>Math.max(m,n),field==='rate'?100:0);
+      const max=values.reduce((m,n)=>Math.max(m,n),0);
       const span=max-min||1;
       const list=node('ol',null,'club-ranks');
-      if(min<0)list.style.setProperty('--zero',-100*min/span+'%');
-      list.setAttribute('aria-label','클럽별 '+label);
-      buttons=rows.map((c,i)=>{
-        const line=node('li'),b=btn('',()=>select(i,true));
+      if(showBudget){
+        const guide=div('rank-guide');
+        guide.append(text('',chart.series[0].name+' 순 '+(state.asc?'↑':'↓')),text('','예산 사용률'),text('','배정 예산'));
+        root.append(guide);
+        list.classList.add('budget-ranks')
+      }else if(min<0)list.style.setProperty('--zero',-100*min/span+'%');
+      list.setAttribute('aria-label',chart.title);
+      let currentTip;
+      const items=rows.map((c,i)=>{
+        const line=node('li'),b=btn('',()=>pick(i));
         b.style.setProperty('--club',c.color);
-        b.setAttribute('aria-label',c.label);b.title=c.label+' 상세 보기';
+        b.setAttribute('aria-label',c.label);
         const name=text('rank-name');name.append(node('b',c.name),node('small',regionNames.get(c.region)));
         const track=text('rank-track'),fill=text('rank-fill');
-        fill.style.width=100*Math.abs(values[i])/span+'%';
-        if(min<0)fill.style.left=100*(Math.min(0,values[i])-min)/span+'%';
         fill.style.animationDelay=Math.min(i,12)*24+'ms';
         track.append(fill);
-        const amount=node('strong',null,'rank-value');
-        if(field==='rate')amount.append(usageLabel(c.support,c.budget));
-        else amount.textContent=fmt(values[i])+unit;
-        if(values[i]<0)amount.classList.add('negative');
-        amount.id='club-value-'+i;
-        b.setAttribute('aria-describedby',amount.id);
-        b.append(text('rank-number',String(i+1).padStart(2,'0')),text('rank-dot'),name,track,amount,text('rank-arrow','›'));
+        const amount=node('strong',null,'rank-value'),description=text('');
+        description.hidden=true;
+        if(showBudget){
+          // 막대 한 칸은 해당 클럽의 배정액 100%다. 초과율은 숫자에 그대로 표시한다.
+          fill.style.width=Math.max(0,Math.min(100,c.rate*100))+'%';
+          const rate=usageLabel(c.support,c.budget);
+          if(!c.budget)rate.textContent='미배정';
+          track.append(rate);amount.textContent=won(c.budget);
+          description.textContent='예산 사용률 '+rate.textContent+', 배정 예산 '+amount.textContent
+        }else{
+          fill.style.width=100*Math.abs(values[i])/span+'%';
+          if(min<0)fill.style.left=100*(Math.min(0,values[i])-min)/span+'%';
+          amount.textContent=fmt(values[i])+unit;
+          if(values[i]<0)amount.classList.add('negative');
+          description.textContent=chart.series[0].name+' '+amount.textContent
+        }
+        const tip=text('rank-tip');
+        tip.setAttribute('role','tooltip');tip.hidden=true;
+        tip.id=(large?'zoom-balance-':'club-balance-')+i;
+        tip.append(text('',c.label),node('strong','잔여 예산 '+won(c.left)),text('','사용액 '+won(c.support)));
+        description.id=tip.id+'-value';
+        b.setAttribute('aria-describedby',description.id+' '+tip.id);
+        const showTip=()=>{
+          if(currentTip)currentTip.hidden=true;
+          currentTip=tip;tip.hidden=false;
+          const top=b.getBoundingClientRect().top;
+          const edge=large?root.previousElementSibling.getBoundingClientRect().bottom:0;
+          tip.classList.toggle('below',top-edge<tip.offsetHeight+6)
+        };
+        b.onpointerenter=e=>{if(e.pointerType!=='touch')showTip()};
+        b.onfocus=()=>{if(b.matches(':focus-visible'))showTip()};
+        b.onpointerleave=b.onblur=()=>{tip.hidden=true};
+        b.onkeydown=e=>{if(e.key==='Escape'&&!tip.hidden){e.preventDefault();tip.hidden=true}};
+        b.append(text('rank-number',String(i+1).padStart(2,'0')),text('rank-dot'),name,track,amount,text('rank-arrow','›'),description,tip);
         line.append(b);list.append(line);
         return b
       });
-      host.append(list);
-      select(Math.max(0,rows.findIndex(c=>key(c)===state.selected)))
+      root.append(list);
+      return items
     }
     function showProfile(c,index){
       const group=groups.get(key(c)),inner=div('profile-body');

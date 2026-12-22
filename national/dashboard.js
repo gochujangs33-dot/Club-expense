@@ -755,10 +755,14 @@
      enlarged=window.NationalInsights.open(body,plot,summary,{node,btn,table,drawPlot,demo,title:$('chart-detail-title')});
      return
    }
-   enlarged=drawPlot(body,plot,true);
+   const openClub=c=>{detail.close();navigate('details',c.region,c.id)};
+   if(plot.renderComparison){
+     plot.renderComparison(body,openClub);
+     enlarged=null
+   }else enlarged=drawPlot(body,plot,true);
    body.append(node('small','클럽명을 선택하면 해당 클럽의 정산 이력으로 이동합니다.'));
    table(body,['클럽','정산 건수','총참여자','실참여자','배정 예산','사용액','잔여 예산','소진율'],
-     plot.rows.map(c=>[btn(c.label,()=>{detail.close();navigate('details',c.region,c.id)}),
+     plot.rows.map(c=>[btn(c.label,()=>openClub(c)),
        fmt(c.count)+'건',fmt(c.visits)+'명',fmt(c.unique)+'명',won(c.budget),won(c.support),won(c.left),usageLabel(c.support,c.budget)]))
  }
  for(let y=thisYear+1;y>=Math.min(2026,thisYear);y--)$('year').add(new Option(y+'년',y));
