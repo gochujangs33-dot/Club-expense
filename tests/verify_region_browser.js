@@ -272,6 +272,23 @@ async function main(){
     await call(people.member.token,'nationalAudit/'+year,{[Object.keys(audit)[0]]:null},401);
     await call(people.dev.token,'nationalAudit/'+year,{fake:{by:people.dev.uid}},401);
     await portal.getByRole('button',{name:'전국 현황·예산'}).click();
+    await p.setViewportSize({width:1440,height:900});
+    await portal.getByLabel('미배정 예산을 지역에 배정').dragTo(portal.locator('.area-summary tbody tr').filter({hasText:'나주'}));
+    await portal.locator('#editor').waitFor({state:'visible'});
+    assert.match(await portal.locator('#editor h2').innerText(),/나주 추가 배정/);
+    await portal.locator('input[name=amount]').fill('500000');
+    await portal.locator('#editor [type=submit]').click();
+    await portal.locator('#editor').waitFor({state:'hidden'});
+    assert.equal(await call('owner','regionalData/naju/clubTotalBudget'),31500000);
+    await portal.locator('.area-summary tbody tr').filter({hasText:'나주'}).getByRole('button',{name:'배정액 입력'}).click();
+    await portal.locator('input[name=amount]').fill('31750000');
+    await portal.locator('#editor [type=submit]').click();
+    await portal.locator('#editor').waitFor({state:'hidden'});
+    assert.equal(await call('owner','regionalData/naju/clubTotalBudget'),31750000);
+    assert.match(await portal.locator('.budget-log tbody tr').first().innerText(),/나주 배정 예산 변경/);
+    const logged=Object.values(await call(people.member.token,'nationalAudit/'+year));
+    assert.ok(logged.some(e=>e.summary?.includes('나주 추가 배정 500,000원')));
+    assert.ok(logged.some(e=>e.summary?.includes('나주 배정 예산 변경')));
     console.log('전사 총예산, 지역 추가 배정 및 지역 간 이동 검증 통과');
     await portal.locator('#report').click();
     assert.equal(await portal.locator('#editor option[value=clubs]').count(),0);
@@ -298,7 +315,7 @@ async function main(){
     await p.locator('#national-console').waitFor({state:'detached'});
     await call(people.member.token,'nationalAudit/'+year,null,401);
     const inherited=Object.values(await call(people.chair.token,'nationalAudit/'+year));
-    assert.equal(inherited.length,5);
+    assert.equal(inherited.length,7);
     assert.equal(inherited.filter(e=>e.kind==='transfer'&&e.by===people.member.uid).length,1);
     console.log('총회장 로그 개발자 읽기 전용, 이관, 전임자 접근 차단 통과');
    }finally{
@@ -338,9 +355,9 @@ async function main(){
   if(expanded){
     await view.locator('.chair-log details').nth(4).waitFor();
     await view.getByLabel('변경 유형').selectOption('budget');
-    assert.equal(await view.locator('.chair-log details').count(),3);
+    assert.equal(await view.locator('.chair-log details').count(),5);
     await view.locator('.chair-log summary').first().click();
-    assert.match(await view.locator('.chair-log details[open]').innerText(),/41,000,000원/);
+    assert.match(await view.locator('.chair-log details[open]').innerText(),/31,750,000원/);
   }else await view.getByText('이 연도에 기록된 총회장 변경 내역이 없습니다.').waitFor();
   await call('owner','regionMembers/dongtan',{[people.chair.key]:null,[people.admin.key]:null});
   await tab('지역·권한 관리');
@@ -494,7 +511,7 @@ async function main(){
   await local.locator('#admin-setting-limit1').fill('30000');
   await local.click('#admin-save-rules-btn');
   await local.locator('#confirm-modal-msg').filter({hasText:/저장했습니다/}).waitFor({timeout:5000});
-  await view.locator('[data-rule=limit1] dd').filter({hasText:'30,000원'}).waitFor({timeout:5000});
+  await view.locator('[data-rule=limit1] dd').filter({hasText:'30,000원'}).waitFor({state:'attached',timeout:5000});
   const settings=await call('owner','globalSettings');
   assert.equal(settings.rules.limit1,30000);
   assert.deepEqual(settings.rules,settings.yearlyRules[year]);
@@ -507,7 +524,7 @@ async function main(){
   assert.deepEqual(await call('owner','globalSettings/rules'),settings.rules);
   assert.equal(await local.locator('#admin-setting-rate2').inputValue(),'20');
   await view.locator('#year').selectOption(String(year));
-  await view.locator('[data-rule=rate2] dd').filter({hasText:'20%'}).waitFor();
+  await view.locator('[data-rule=rate2] dd').filter({hasText:'20%'}).waitFor({state:'attached'});
   await local.close();
   console.log('기존 운영진·이관·해제, 규정 입력 검증·두 브라우저 실시간 동기화·연도별 분리 통과');
   for(const [label,forbidden] of [['지역·권한 관리',/총회장 권한 이관/],['전국 현황·예산',/추가 배정|예산 이동|총예산 설정|예산 요청/]]){

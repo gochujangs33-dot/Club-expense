@@ -163,6 +163,16 @@
        ['미배정 예산',won(a.limit-model.assigned)],['예산 소진율',usageLabel(a.support,a.limit)]]){
      const item=node('div',label),amount=node('strong');amount.append(value);item.append(amount);totals.append(item)
    }
+   if(editable){
+     const unallocated=totals.children[3];
+     const drag=btn('지역에 배정',()=>allocateChoice());
+     drag.className='unallocated-drag';drag.draggable=model.total>model.assigned;
+     drag.setAttribute('aria-label','미배정 예산을 지역에 배정');
+     unallocated.draggable=drag.draggable;
+     unallocated.ondragstart=e=>{e.dataTransfer.setData('text/plain','unallocated');e.dataTransfer.effectAllowed='move'};
+     unallocated.ondragend=()=>document.querySelectorAll('.budget-drop-active').forEach(el=>el.classList.remove('budget-drop-active'));
+     unallocated.append(drag,node('small','끌어 놓거나 버튼을 선택하세요'));
+   }
    totals.querySelector('.usage').closest('div').classList.add('total-usage');
    const box=section(null),head=node('div',null,'overview-heading');
    box.className='overview-panel';
@@ -183,6 +193,13 @@
    });
    const grid=table(box,['지역','배정 예산','클럽 배정','이동 가능액','사용액','잔여 예산','소진율','정산 건수','총참여자','실참여자',...(editable?['예산 조정']:[])],rows);
    grid.classList.add('area-summary');
+   if(editable)group.forEach((area,i)=>{
+     if(!r.valid(area.id))return;
+     const row=grid.tBodies[0].rows[i];
+     row.ondragover=e=>{e.preventDefault();e.dataTransfer.dropEffect='move';row.classList.add('budget-drop-active')};
+     row.ondragleave=()=>row.classList.remove('budget-drop-active');
+     row.ondrop=e=>{e.preventDefault();row.classList.remove('budget-drop-active');if(e.dataTransfer.getData('text/plain')==='unallocated')allocate(area)};
+   });
    for(const [id,name] of Object.entries(r.names)){
      if(scope||model.areas.some(a=>a.id===id))continue;
      const tr=grid.tBodies[0].insertRow();tr.className='preparing';
@@ -485,7 +502,7 @@
  const options=()=>model.areas.filter(a=>r.valid(a.id)).map(a=>[a.id,a.name]);
  function budgetControls(a){
       const tools=node('div',null,'budget-actions');
-      if(r.isNational&&r.valid(a.id))tools.append(btn('추가 배정',()=>allocate(a)),btn('예산 이동',()=>{
+      if(r.isNational&&r.valid(a.id))tools.append(btn('추가 배정',()=>allocate(a)),btn('배정액 입력',()=>setAllocation(a)),btn('예산 이동',()=>{
         promptFields(a.name+'에서 이동',[['to','받는 지역',options().filter(([id])=>id!==a.id)],['amount','이동 금액 (원)',0]],async v=>{
           const n=Number(v.amount);if(!Number.isSafeInteger(n)||n<=0||n>a.limit-a.allocated)throw Error('이동 가능액을 확인하세요.');
           const receiver=model.areas.find(b=>b.id===v.to&&b.id!==a.id);
@@ -549,6 +566,23 @@
     await apply(model.total,{[a.id]:a.limit+n},a.name+' 추가 배정 '+won(n))
    },'전사 미배정 '+won(model.total-model.assigned))
  }
+ function allocateChoice(){
+   const choices=options();
+   if(!choices.length){status.textContent='운영 중인 지역이 없습니다.';return}
+   promptFields('미배정 예산 배정',[['to','받는 지역',choices],['amount','배정액 (원)',0]],async v=>{
+     const a=model.areas.find(x=>x.id===v.to&&r.valid(x.id)),n=Number(v.amount);
+     if(!a||!Number.isSafeInteger(n)||n<=0||n>model.total-model.assigned)throw Error('지역과 미배정 예산을 확인하세요.');
+     await apply(model.total,{[a.id]:a.limit+n},a.name+' 추가 배정 '+won(n))
+   },'전사 미배정 '+won(model.total-model.assigned))
+ }
+ function setAllocation(a){
+   promptFields(a.name+' 배정액 입력',[['amount','변경할 배정 예산 (원)',a.limit]],async v=>{
+     const amount=Number(v.amount);
+     if(!Number.isSafeInteger(amount)||amount<0)throw Error('배정 예산을 확인하세요.');
+     if(amount===a.limit)throw Error('현재 배정 예산과 같습니다.');
+     await apply(model.total,{[a.id]:amount},a.name+' 배정 예산 변경 '+won(a.limit)+' → '+won(amount))
+   },'현재 배정 '+won(a.limit)+' · 클럽 배정 '+won(a.allocated)+' · 전사 미배정 '+won(model.total-model.assigned))
+ }
  function budgetUpdates(total,changes,summary,createdId,key=db.ref('national').push().key){
     if(year<thisYear||!Number.isSafeInteger(total)||total<0||!r.isNational)throw Error('연도와 총예산을 확인하세요.');
     const prefix='national/years/'+year+'/';
@@ -589,12 +623,28 @@
     const rules=parent.AppState.getRulesForYear(year);
     const labels={limit1:'가 한도',limit2:'나 한도',rate2:'나 자부담 비율',limit3:'다 한도',rate3:'다 초과분 비율',deduction4:'라 공제액',facilityLimit:'시설·장비 한도',prizeLimit:'상품비 한도'};
     const fields=Object.entries(labels).map(([k,label])=>[k,label+(k.startsWith('rate')?' (%)':' (원)'),k.startsWith('rate')?Math.round(rules[k]*100):rules[k]]);
-    const list=node('dl',null,'policies');
+    box.classList.add('policy-guide');
+    box.append(node('p','행사비를 참석 인원으로 나눈 1인당 금액을 기준으로 해당 구간의 자부담 참고값을 계산합니다.'));
+    const list=node('div',null,'policy-steps');
+    const entries=[
+      ['가',won(rules.limit1)+' 이하','자부담 0원','행사비 전액 지원 기준'],
+      ['나',won(rules.limit1)+' 초과 ~ '+won(rules.limit2)+' 이하','인당 행사비 × '+fmt(rules.rate2*100)+'%','인당 행사비 전체에 비율 적용'],
+      ['다',won(rules.limit2)+' 초과 ~ '+won(rules.limit3)+' 이하',won(rules.limit2)+' × '+fmt(rules.rate2*100)+'% + 초과분 × '+fmt(rules.rate3*100)+'%','나 구간 기준액과 초과분을 합산'],
+      ['라',won(rules.limit3)+' 초과','인당 행사비 − '+won(rules.deduction4),'인당 행사비에서 공제액을 뺌']
+    ];
+    entries.forEach(([name,range,formula,note])=>{
+      const item=node('article',null,'policy-step'),heading=node('div',null,'policy-step-head');
+      heading.append(node('b',name,'policy-badge'),node('strong',range));item.append(heading,node('small','인당 자부담 참고값'),node('p',formula,'policy-formula'),node('small',note));list.append(item)
+    });
+    box.append(list);
+    const limits=node('dl',null,'policies policy-limits');
     for(const [key,label,v] of fields){
       const item=node('div');item.dataset.rule=key;
-      item.append(node('dt',labels[key]),node('dd',fmt(v)+(key.startsWith('rate')?'%':'원')));list.append(item)
+      item.append(node('dt',labels[key]),node('dd',fmt(v)+(key.startsWith('rate')?'%':'원')));limits.append(item)
     }
-    box.append(list);
+    const details=node('details',null,'policy-details');details.append(node('summary','설정된 기준값 전체 보기'),limits);box.append(details);
+    box.append(node('p','시설·장비 법인카드 한도는 인당 '+won(rules.facilityLimit)+' × 참석 인원입니다. 정산 1건의 시설·장비 항목을 합산합니다. 상품비 한도 '+won(rules.prizeLimit)+'은 클럽별 연간 기준입니다.','policy-note'),
+      node('p','위 구간은 행사비 인당 자부담 참고값입니다. 실제 지원금과 자부담은 정산에 입력된 법인카드·개인카드 금액과 최종 수정값으로 결정됩니다.','policy-note'));
     if(!r.canSetRules()||year<thisYear)return;
     const save=async next=>{
       const latest=parent.AppState.getRulesForYear(year);
