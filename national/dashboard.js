@@ -177,6 +177,8 @@
    if(rate!=null)label.style.color=parent.getUsageRiskColor(rate,true);
    return label
  }
+ // 예산 이동 후에는 해당 지역의 클럽 배정액과 기존 사용액을 모두 유지해야 한다.
+ const transferable=area=>Math.max(0,area.limit-Math.max(area.allocated,area.support));
  function overview(){
    const a=report.describe(model,model.areas,year===thisYear?month:12);
    const editable=r.isNational&&year>=thisYear;
@@ -216,7 +218,7 @@
      link.className='region-link';link.style.setProperty('--region',report.regionColors[area.id]);
      link.title=area.name+' 지역별 분석';link.setAttribute('aria-label',area.name);
      const title=node('div',null,'area-ident');title.append(link,node('small','클럽 '+fmt(area.rows.length)+'개'));
-     return [title,won(area.limit),won(area.allocated),won(area.limit-area.allocated),won(area.support),won(area.left),usageLabel(area.support,area.limit),
+     return [title,won(area.limit),won(area.allocated),won(transferable(area)),won(area.support),won(area.left),usageLabel(area.support,area.limit),
        fmt(area.count)+'건',fmt(area.visits)+'명',fmt(area.unique)+'명',...(editable?[budgetControls(area)]:[])]
    });
    const grid=table(box,['지역','배정 예산','클럽 배정','이동 가능액','사용액','잔여 예산','소진율','정산 건수','총참여자','실참여자',...(editable?['예산 조정']:[])],rows);
@@ -236,13 +238,13 @@
    }
    const totalRow=grid.createTFoot().insertRow(),allocated=sum(model.areas,'allocated');
    const label=node('div',null,'area-ident');label.append('전국 배정 합계',node('small','클럽 '+fmt(a.clubs.length)+'개'));
-   [label,won(model.assigned),won(allocated),won(model.assigned-allocated),won(a.support),won(model.assigned-a.support),
+   [label,won(model.assigned),won(allocated),won(model.areas.reduce((total,area)=>total+transferable(area),0)),won(a.support),won(model.assigned-a.support),
      usageLabel(a.support,model.assigned),fmt(a.count)+'건',fmt(a.visits)+'명',fmt(a.unique)+'명'].forEach((v,i)=>{
        const cell=totalRow.insertCell();cell.dataset.label=grid.tHead.rows[0].cells[i].textContent;cell.append(v)
    });
    if(editable)totalRow.insertCell().className='empty-action';
    box.append(node('small','총참여자는 비회원을 포함한 행사별 참석 인원의 합계입니다. 실참여자는 사번으로 중복을 제외하며, 전국 합계에서는 지역 간 중복도 제외합니다.'),
-     node('small','표는 지역 배정액 기준입니다. 상단의 전국 잔여 예산에는 미배정 예산이 포함됩니다.'));
+     node('small','이동 가능액은 지역 배정액에서 클럽 배정액과 사용액 중 큰 금액을 뺀 금액입니다. 상단의 전국 잔여 예산에는 미배정 예산이 포함됩니다.'));
    const foot=node('div',null,'overview-links');
    foot.append(btn('전체 지역 비교',()=>navigate('analysis','')));
    if(developer)foot.append(btn('클럽별 현황 보기',()=>navigate('clubs','')));
@@ -532,13 +534,13 @@
       const tools=node('div',null,'budget-actions');
       if(r.isNational&&r.valid(a.id))tools.append(btn('추가 배정',()=>allocate(a)),btn('배정액 입력',()=>setAllocation(a)),btn('예산 이동',()=>{
         promptFields(a.name+'에서 이동',[['to','받는 지역',options().filter(([id])=>id!==a.id)],['amount','이동 금액 (원)',0]],async v=>{
-          const n=Number(v.amount);if(!Number.isSafeInteger(n)||n<=0||n>a.limit-a.allocated)throw Error('이동 가능액을 확인하세요.');
+          const n=Number(v.amount);if(!Number.isSafeInteger(n)||n<=0||n>transferable(a))throw Error('이동 가능액을 확인하세요.');
           const receiver=model.areas.find(b=>b.id===v.to&&b.id!==a.id);
           if(!receiver)throw Error('다른 지역을 선택하세요.');
           await apply(model.total,{[a.id]:a.limit-n,[receiver.id]:receiver.limit+n},a.name+' → '+receiver.name+' '+won(n))
-        },'이동 가능액 '+won(a.limit-a.allocated),'national',v=>budgetPreview('transfer',a,v))
+        },'이동 가능액 '+won(transferable(a)),'national',v=>budgetPreview('transfer',a,v))
       }));
-      if(tools.lastChild)tools.lastChild.disabled=a.limit<=a.allocated||options().length<2;
+      if(tools.lastChild)tools.lastChild.disabled=transferable(a)===0||options().length<2;
       return tools
  }
  function budgetHistory(){
@@ -619,7 +621,7 @@
    if(!target)error='받는 지역을 선택하세요.';
    else if(!Number.isSafeInteger(n)||n<0)error='0원 이상의 정수를 입력하세요.';
    else if(type==='allocate'&&n>available)error='미배정 예산을 초과합니다.';
-   else if(type==='transfer'&&n>area.limit-area.allocated)error='이동 가능액을 초과합니다.';
+   else if(type==='transfer'&&n>transferable(area))error='이동 가능액을 초과합니다.';
    else if(type==='set'&&(n<area.allocated||n<area.support))error='클럽 배정액 또는 사용액보다 적게 설정할 수 없습니다.';
    else if(type==='set'&&n-area.limit>available)error='미배정 예산을 초과합니다.';
    const valid=!error,lines=[];

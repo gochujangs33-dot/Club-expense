@@ -305,6 +305,25 @@ async function main(){
     const transfer=logged.find(e=>e.summary?.includes('동탄 → 나주 1,000,000원'));
     assert.ok(transfer.changes.some(x=>x.label==='동탄 배정액'&&x.from==='42,000,000원'&&x.to==='41,000,000원'));
     assert.ok(transfer.changes.some(x=>x.label==='나주 배정액'&&x.from==='30,000,000원'&&x.to==='31,000,000원'));
+    // 사용액이 클럽 배정액보다 큰 경우에도 화면과 입력창의 이동 가능액은 저장 검증과 같아야 한다.
+    await call('owner','globalHistory',{'budget-boundary':{id:'budget-boundary',clubId:'same',clubName:'골프클럽',
+      settlementDate:year+'-10-01',finalSupportAmount:38000000,totalCost:38000000,memberCount:1,attendees:[{employeeId:'87652'}]}});
+    await portal.locator('#reload').click();
+    const dongtanRow=portal.locator('.area-summary tbody tr').filter({hasText:'동탄'});
+    await dongtanRow.locator('td[data-label="이동 가능액"]').filter({hasText:'3,000,000원'}).waitFor();
+    assert.equal(await portal.locator('.area-summary tfoot td[data-label="이동 가능액"]').innerText(),'29,250,000원');
+    await dongtanRow.getByRole('button',{name:'예산 이동'}).click();
+    assert.match(await portal.locator('#editor').innerText(),/이동 가능액 3,000,000원/);
+    await portal.locator('input[name=amount]').fill('4000000');
+    assert.match(await portal.locator('.budget-preview').innerText(),/이동 가능액을 초과/);
+    await portal.locator('#editor [type=submit]').click();
+    assert.match(await portal.locator('#error').innerText(),/이동 가능액/);
+    assert.equal(await call('owner','clubTotalBudget'),41000000);
+    await portal.locator('#cancel').click();
+    await call('owner','globalHistory',{'budget-boundary':null});
+    await portal.locator('#reload').click();
+    await dongtanRow.locator('td[data-label="이동 가능액"]').filter({hasText:'35,000,000원'}).waitFor();
+    console.log('사용액이 클럽 배정액보다 큰 경우 이동 가능액과 입력 제한 검증 통과');
     console.log('전사 총예산, 지역 추가 배정 및 지역 간 이동 검증 통과');
     await portal.locator('#report').click();
     assert.equal(await portal.locator('#editor option[value=clubs]').count(),0);
