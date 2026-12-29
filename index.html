@@ -1312,8 +1312,7 @@
                         <div class="card-body">
                             <div class="input-row" style="align-items:flex-end;">
                                 <div class="input-group flex-2">
-                                    <label for="club-total-budget-input" data-i18n="admin.total_club_budget_label">올해 사용
-                                        가능한 총 클럽비용 (원)</label>
+                                    <label for="club-total-budget-input" data-i18n="admin.total_club_budget_label">조회 연도 총 클럽비용 (원)</label>
                                     <div style="display:flex; gap:0.4rem;">
                                         <input type="text" inputmode="numeric" id="club-total-budget-input"
                                             placeholder="예: 50,000,000" style="flex:1; min-width:0;">
@@ -1323,6 +1322,7 @@
                                     <small id="club-total-budget-status" class="input-hint"
                                         data-i18n="state.saved_check"
                                         style="display:none; color: var(--color-secondary);">✔️ 저장되었습니다.</small>
+                                    <small class="input-hint" data-i18n="admin.year_budget_hint">조회 연도가 ‘전체’면 올해가 기준입니다. 해당 연도에 저장된 값이 없으면 기존 예산이 표시될 수 있으니 확인 후 저장하세요.</small>
                                 </div>
                                 <div class="input-group flex-1" style="margin:0;">
                                     <span id="club-budget-summary-label"

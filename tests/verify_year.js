@@ -52,3 +52,26 @@ sample.clubRegistry.demo.usedBudget++;
 const issues = inspect(sample,2027,[{employeeId:'10',email:'other@mmm.com'}]).alerts;
 assert.ok(issues.includes('인증 메일·사번 불일치') && issues.includes('연도 누적 불일치 usedBudget'));
 console.log('연도 전환, 예산 및 인증 메일 대조 통과');
+// 다음 연도에 표시된 승계 금액을 그대로 저장해도 해당 연도 경로에 명시적으로 기록되어야 한다.
+(async()=>{
+    ctx.ClubRegions={canSetTotal:()=>true};
+    ctx.showAlertModal=()=>{throw Error('예산 입력이 거부되었습니다.')};
+    state.clubRegistry={demo:{budget:800000}};
+    state.yearlyClubTotalBudget={2027:1000000};
+    state.clubTotalBudget=1000000;
+    state.appendAuditUpdate=()=>{};
+    let saved=[],reject=false;
+    state.firebaseDb={ref:()=>({update:async values=>{if(reject)throw Error('가상 저장 실패');saved.push({...values})}})};
+    ctx._selectedQueryYear='2028';
+    assert.equal(await state.saveClubTotalBudget(1000000),true);
+    assert.equal(saved.length,1);
+    assert.equal(saved[0]['yearlyClubTotalBudget/2028'],1000000);
+    assert.equal(saved[0].clubTotalBudget,undefined);
+    assert.equal(await state.saveClubTotalBudget(1000000),true);
+    assert.equal(saved.length,1);
+    ctx._selectedQueryYear='2029';reject=true;
+    await assert.rejects(state.saveClubTotalBudget(1000000));
+    assert.equal(Object.hasOwn(state.yearlyClubTotalBudget,'2029'),false);
+    assert.equal(state.clubTotalBudget,1000000);
+    console.log('다음 연도 동일 금액 저장과 저장 실패 복원 통과');
+})().catch(e=>{console.error(e);process.exitCode=1});

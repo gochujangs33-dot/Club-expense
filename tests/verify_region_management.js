@@ -43,12 +43,12 @@ async function main(){
    await login(p,manager);await p.click('#national-open');
    await f.getByRole('button',{name:'지역·권한 관리'}).click();
    await f.locator('#add-region').click();
-   assert.equal(await f.locator('#region-budget').isEditable(),national);
+   assert.equal(await f.locator('#region-budget').count(),0);
+   assert.match(await f.locator('#region-editor').innerText(),/예산은 총회장이 전국 현황·예산에서 설정/);
    await f.locator('#region-name').fill(' 동탄 ');
    await f.locator('#region-save').click();
    await f.locator('#region-error').filter({hasText:'같은 이름'}).waitFor();
    await f.locator('#region-name').fill('부산');await f.locator('#region-color').fill('#237eae');
-   if(national)await f.locator('#region-budget').fill('2500000');
    await save();
    const catalog=await call('owner','regionCatalog');
    const id=Object.keys(catalog.items).find(k=>catalog.items[k].name==='부산');
@@ -64,10 +64,8 @@ async function main(){
    await call(manager.token,'regionCatalog',{version:2,['items/'+id+'/color']:'red'},401);
    await call(manager.token,'regionCatalog',{version:1,['items/'+id+'/name']:'충돌'},401);
    await call(accounts.dev.token,root.slice(0,-1),{clubTotalBudget:999},401);
-   if(national){
-     assert.equal(await call('owner',root+'clubTotalBudget'),2500000);
-     assert.equal(await call('owner',root+'yearlyClubTotalBudget/'+year),2500000)
-   }
+   assert.equal(await call('owner',root+'clubTotalBudget'),null);
+   assert.equal(await call('owner',root+'yearlyClubTotalBudget/'+year),null);
    console.log('지역 등록·중복명·동시 수정·예산 권한·비공개 데이터 차단 통과');
    await edit('부산');await f.locator('#region-name').fill('부산센터');
    await f.locator('#region-status').selectOption('active');await save();

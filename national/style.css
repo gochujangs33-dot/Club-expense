@@ -114,6 +114,12 @@ section{padding:15px}nav button{padding:10px 7px}h1{font-size:20px}.tools{gap:6p
 .usage{font-weight:700}
 .overview-heading,.overview-links{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .overview-heading{justify-content:space-between;margin-bottom:18px}
+.budget-guide{background:#f3f5ff;border-color:#d9dff4}
+.budget-guide h2{font-size:1.08em;margin-bottom:8px!important}
+.budget-guide ol{display:flex;flex-wrap:wrap;gap:8px 26px;padding-left:24px;margin:0 0 8px;color:#304465}
+.budget-guide li{max-width:32em}
+.budget-guide p{margin:0;color:#304465}
+.region-budget-note{grid-column:1/-1}
 .overview-heading h2{margin:0}
 .overview-links{margin-top:18px;justify-content:flex-end}
 .area-summary{margin-bottom:14px}
@@ -370,7 +376,7 @@ main>.tools select{min-width:94px;color:var(--ink)}
 .national-metrics>div+div{border-color:#ffffff30}
 .national-metrics strong,.national-metrics>div:first-child strong{color:white}
 .national-metrics>div:nth-child(3) strong{color:#69eddb}
-.national-metrics .usage{background:white;border-radius:8px;display:inline-block;padding:0 .38em;font-size:.88em}
+.national-metrics .usage{background:white;color:#405271;border-radius:8px;display:inline-block;padding:0 .38em;font-size:.88em}
 .overview-panel>.overview-heading h2{margin-right:auto}
 .area-ident{display:grid;gap:1px;justify-items:start}
 .area-ident small{color:#647590;font-weight:500}

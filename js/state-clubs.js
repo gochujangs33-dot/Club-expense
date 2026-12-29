@@ -145,10 +145,11 @@ Object.assign(AppState, {
         }
         const previousValue = this.clubTotalBudget || 0;
         const targetY = this.getActiveQueryYear();
+        const hadYearlyBudget = this.yearlyClubTotalBudget && Object.hasOwn(this.yearlyClubTotalBudget, String(targetY));
         this.clubTotalBudget = Math.max(0, value || 0);
         if (!this.yearlyClubTotalBudget) this.yearlyClubTotalBudget = {};
         this.yearlyClubTotalBudget[String(targetY)] = this.clubTotalBudget;
-        if (previousValue === this.clubTotalBudget) return Promise.resolve(true);
+        if (hadYearlyBudget && previousValue === this.clubTotalBudget) return Promise.resolve(true);
         if (this.firebaseDb) {
             const updates = { [`yearlyClubTotalBudget/${targetY}`]: this.clubTotalBudget };
             if (targetY === new Date().getFullYear()) {
@@ -164,7 +165,8 @@ Object.assign(AppState, {
             return this.firebaseDb.ref().update(updates)
                 .then(() => true)
                 .catch(err => {
-                    this.yearlyClubTotalBudget[String(targetY)] = previousValue;
+                    if (hadYearlyBudget) this.yearlyClubTotalBudget[String(targetY)] = previousValue;
+                    else delete this.yearlyClubTotalBudget[String(targetY)];
                     this.clubTotalBudget = previousValue;
                     window.reportSaveFailure?.('지역 예산 저장',err);
                     throw err;
