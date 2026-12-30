@@ -54,6 +54,14 @@ const open = release.national ? "root.child('nationalControl/enabled').val() == 
 const national = `(${M} && ${open} && auth.uid == root.child('nationalControl/uid').val())`;
 const dev = `(${M} && (${R} == 'developer' || (${P} == '002531' && !root.child('users/002531/roleUpdatedAt').exists())))`;
 const nationalViewer = `(${national} || ${dev})`;
+// 비공개 운영 중 개발자에게는 전국 예산 관련 경로만 추가로 허용한다.
+const privateBudget=`(!(${open}) && ${dev})`;
+const wonValue="newData.isNumber() && newData.val() >= 0 && newData.val() <= 9007199254740991 && newData.val() % 1 == 0";
+// KST 기준 조회 연도와 그 다음 연도만 저장 가능하다. 보관 화면의 연도 범위와 일치한다.
+const budgetYears=Array.from({length:2100-2026+1},(_,i)=>{
+  const y=2026+i;
+  return `($year == '${y}' && now >= ${Date.UTC(y-1,0,1)-32400000} && now < ${Date.UTC(y+1,0,1)-32400000})`
+}).join(' || ');
 const D = "'dongtan'";
 const builtIn = (r, regions) => '('+regions.map(id=>r+" == '"+id+"'").join(' || ')+')';
 const catalog = r => `root.child('regionCatalog/items').child(${r})`;
@@ -119,11 +127,13 @@ function section(r) {
   const clubs=clubsFor(r), manage=admin(r);
   const registry=r===D?"root.child('clubRegistry')":`root.child('regionalData').child(${r}).child('clubRegistry')`;
   const activeRecord=s=>`(!${s}.child('clubId').isString() || ${s}.child('clubId').val()=='' || ${registry}.child(${s}.child('clubId').val()).child('closed').val()!=true)`;
+  const cap="newData.parent().parent().child('national/years').child($year).child('dongtanLimit')";
+  const checkCap=r===D?` && (!${cap}.exists() || newData.val() <= ${cap}.val())`:'';
   return {
     clubRegistry: clubs,
     yearlyClubRegistry:{'.read':M,$year:{'.write':grant(r),$clubId:clubs.$clubId}},
     clubTotalBudget:{'.read':M,'.write':total(r),'.validate':'newData.isNumber() && newData.val() >= 0'},
-    yearlyClubTotalBudget:{'.read':M, $year:{'.write':total(r),'.validate':'newData.isNumber() && newData.val() >= 0'}},
+    yearlyClubTotalBudget:{'.read':M, $year:{'.write':total(r),'.validate':wonValue+checkCap}},
     globalHistory:{'.read':M,$id:{'.write':`${M} && ${activeRecord('data')} && ${activeRecord('newData')}`}},
     settlementRevision:{
       '.read': M, '.write': M,
@@ -165,11 +175,20 @@ function regionalSection(r){
     }
     if(node['.write']){
       let allowed=`(${active} && (${node['.write']}))`;
-      // 총회장은 등록과 동시에 예산을 배정할 수 있고, 중지한 지역의 기존 배정액도 유지한다.
+      // 준비 중인 지역도 예산만 배정할 수 있다. 정산 및 회원 권한은 운영 상태를 따른다.
       if(extra&&['clubTotalBudget','yearlyClubTotalBudget','settlementRevision'].includes(top)){
         const after='newData'+'.parent()'.repeat(depth+2);
         const registered=`(${known(r)} || ${after}.child('regionCatalog/items').child($region).exists())`;
         allowed=`(${allowed} || (${national} && ${registered} && newData.exists()))`;
+        const marker=`${after}.child('national/budgetWrite')`;
+        const y=`${marker}.child('year').val()`,event=`${marker}.child('event').val()`;
+        const item=`${after}.child('national/years').child(${y}).child('changes').child(${event})`;
+        const changed=`${item}.child('changes').child($region)`;
+        const region=`${after}.child('regionalData').child($region)`;
+        const previous="root.child('regionalData').child($region).child('settlementRevision')";
+        const valid=`${privateBudget} && ${known(r)} && ${catalog(r)}.child('status').val() != 'stopped' && newData.exists() && ${marker}.child('year').isString() && ${marker}.child('event').isString() && ${event} != root.child('national/budgetWrite/event').val() && ${item}.child('by').val() == auth.uid && ${changed}.isNumber() && ${changed}.val() == ${region}.child('yearlyClubTotalBudget').child(${y}).val() && ${region}.child('settlementRevision').val() != ${previous}.val()`;
+        const match=top==='yearlyClubTotalBudget'?` && $year == ${y}`:top==='clubTotalBudget'?` && newData.val() == ${changed}.val()`:'';
+        allowed=`(${allowed} || (${valid}${match}))`;
       }
       node['.write']=scope+allowed;
     }
@@ -178,7 +197,7 @@ function regionalSection(r){
   for(const [key,v] of Object.entries(branch))guard(v,key,1);
   return branch;
 }
-// national과 별도의 추가 전용 경로. 개발자는 조회만 가능하며 이관 직전의 총회장이 실제 변경과 함께 추가한다.
+// 총회장 전용 로그는 개발자가 예산을 변경해도 쓸 수 없다.
 const afterRoot='newData.parent().parent().parent()';
 const eventKind="newData.child('kind').val()";
 const eventSources=[
@@ -197,6 +216,20 @@ const matchesNationalUpdate=eventSources.map(([kind,path,actor])=>{
   }[kind];
   return `(${eventKind} == '${kind}' && ${check} && ${companion})`
 }).join(' || ');
+const marker="newData.parent().parent().child('budgetWrite')";
+const markedId=`${marker}.child('event').val()`;
+const markedEntry=`newData.child('changes').child(${markedId})`;
+const devYearUpdate=`(${budgetYears}) && ${marker}.child('year').val() == $year && ${marker}.child('event').isString() && !data.child('changes').child(${markedId}).exists() && ${markedEntry}.child('by').val() == auth.uid && ${markedEntry}.child('total').val() == newData.child('total').val() && newData.hasChildren(['total','revision','dongtanLimit']) && newData.child('revision').val() != data.child('revision').val()`;
+const budgetLeaf=`${privateBudget} && newData.exists()`;
+// 동탄 관리자 저장과 전국 예산 편집이 엇갈려도 저장 시점의 연도별 배정액을 보전한다.
+const savedDongtan="newData.parent().parent().parent().child('yearlyClubTotalBudget').child($year)";
+const coversDongtan=`(!newData.child('dongtanLimit').exists() || (!${savedDongtan}.exists() || ${savedDongtan}.val() <= newData.child('dongtanLimit').val()))`;
+// 변경 내역의 지역별 금액은 같은 요청으로 실제 저장되는 배정액과 같아야 한다.
+const changeRoot='newData'+'.parent()'.repeat(7);
+const amountFor=base=>`${base}.child('yearlyClubTotalBudget').child($year)`;
+const regionalAfter=`${changeRoot}.child('regionalData').child($region)`;
+const afterYear='newData.parent().parent().parent().parent()';
+const matchesAllocation=`(${wonValue} && ${known('$region')} && ${catalog('$region')}.child('status').val() != 'stopped' && ($region == 'dongtan' ? newData.val() == ${amountFor(changeRoot)}.val() : (newData.val() == ${amountFor(regionalAfter)}.val() && newData.val() <= ${afterYear}.child('total').val() - ${afterYear}.child('dongtanLimit').val())))`;
 const rules = {
   rules: {
     '.read':false,'.write':false,
@@ -217,8 +250,22 @@ const rules = {
       uid:{'.read':nationalViewer,'.write':`${national} && newData.isString() && root.child('users').child(newData.val()).child('status').val() == 'approved'`}
     },
     national:{'.read':nationalViewer,'.write':national,
-      years:{$year:{revision:{'.validate':'newData.isNumber() && newData.val() == (data.exists() ? data.val()+1 : 1)'},
-        total:{'.validate':'newData.isNumber() && newData.val() >= 0'}}}
+      budgetWrite:{
+        '.write':budgetLeaf,
+        '.validate':"newData.hasChildren(['year','event']) && newData.child('year').isString() && newData.child('year').val().matches(/^[0-9]{4}$/) && newData.child('event').isString() && newData.child('event').val().matches(/^[-_A-Za-z0-9]{20}$/) && !root.child('national/years').child(newData.child('year').val()).child('changes').child(newData.child('event').val()).exists() && newData.parent().child('years').child(newData.child('year').val()).child('changes').child(newData.child('event').val()).child('by').val() == auth.uid",
+        year:{'.validate':'newData.isString()'},event:{'.validate':'newData.isString()'},$other:{'.validate':false}
+      },
+      years:{$year:{
+        '.validate':`${coversDongtan} && (${national} || (${devYearUpdate}))`,
+        revision:{'.write':budgetLeaf,'.validate':'newData.isNumber() && newData.val() == (data.exists() ? data.val()+1 : 1)'},
+        total:{'.write':budgetLeaf,'.validate':wonValue},
+        dongtanLimit:{'.read':chair(D),'.write':budgetLeaf,'.validate':wonValue+" && newData.val() <= newData.parent().child('total').val()"},
+        changes:{$event:{
+          '.write':`${budgetLeaf} && !data.exists() && newData.parent().parent().parent().parent().child('budgetWrite/event').val() == $event`,
+          '.validate':`${national} || (newData.child('role').val() == 'developer' && newData.child('at').val() == now && newData.child('by').val() == auth.uid && newData.child('summary').isString())`,
+          changes:{$region:{'.validate':`${national} || ${matchesAllocation}`}}
+        }}
+      }}
     },
     regionOffices:{$region:regionOffice},
     regionMembers:{$region:{

@@ -413,14 +413,14 @@ async function main(){
   const tab=label=>view.getByRole('button',{name:label,exact:true}).click();
   await view.locator('main').waitFor({state:'visible'});
   assert.equal(await view.getByRole('button',{name:'총회장 로그'}).count(),1);
-  assert.match(await view.locator('h1').innerText(),/개발자.*지역 및 정산 규정 관리/);
+  assert.match(await view.locator('h1').innerText(),/개발자.*예산 및 정산 규정 관리/);
   assert.equal(await view.locator('#scope').isVisible(),true);
   assert.equal(await view.locator('#scope').inputValue(),'');
-  assert.equal(await view.locator('.area-summary .preparing').count(),expanded?0:2);
+  assert.equal(await view.locator('.area-summary tr[data-status="preparing"]').count(),expanded?0:2);
   assert.equal(await view.locator('.national-metrics strong').count(),5);
-  assert.equal(await view.getByLabel('미배정 예산을 지역에 배정').isDisabled(),true);
-  assert.match(await view.locator('.national-metrics').innerText(),/총회장 계정에서 배정/);
-  assert.equal(await view.locator('.area-summary tfoot td').last().innerText(),expanded?'1명':'0명');
+  assert.equal(await view.getByLabel('미배정 예산을 지역에 배정').isDisabled(),!expanded);
+  assert.equal(await view.getByRole('button',{name:'총예산 설정'}).isVisible(),true);
+  assert.equal(await view.locator('.area-summary tfoot td[data-label="실참여자"]').innerText(),'1명');
   assert.equal(await view.getByText(/예산 요청/).count(),0);
   await tab('총회장 로그');
   await view.getByText(/개발자는 조회만 가능합니다/).waitFor();
@@ -645,7 +645,7 @@ async function main(){
   await view.locator('[data-rule=rate2] dd').filter({hasText:'20%'}).waitFor({state:'attached'});
   await local.close();
   console.log('기존 운영진·이관·해제, 규정 입력 검증·두 브라우저 실시간 동기화·연도별 분리 통과');
-  for(const [label,forbidden] of [['지역·권한 관리',/총회장 권한 이관/],['전국 현황·예산',/추가 배정|예산 이동|총예산 설정|예산 요청/]]){
+  for(const [label,forbidden] of [['지역·권한 관리',/총회장 권한 이관|총예산 설정|배정액 입력|예산 이동/],['전국 현황·예산',/예산 요청/]]){
     await tab(label);
     assert.equal(await view.getByRole('button',{name:forbidden}).count(),0);
   }
@@ -730,6 +730,59 @@ async function main(){
   assert.equal(await view.locator('#year').inputValue(),String(year));
   assert.equal(await view.locator('#base-year').isVisible(),false);
   console.log('비연속 연도·기준 및 비교 연도 맞바꾸기·기본값·다른 탭 연도 복원 검증 통과');
+  if(!expanded){
+    await tab('전국 현황·예산');
+    await view.locator('#year').selectOption(String(year+1));
+    const totalButton=view.getByRole('button',{name:'총예산 설정'});
+    const submitBudget=async amount=>{
+      await view.locator('#editor input[name=amount]').fill(String(amount));
+      await view.locator('#editor [type=submit]').click();
+      await view.locator('#editor').waitFor({state:'hidden'});
+    };
+    const targetRow=name=>view.locator('.area-summary tbody tr').filter({hasText:name});
+    await view.locator('#scope').selectOption('naju');
+    await totalButton.click();
+    await view.locator('#editor input[name=amount]').fill('45000000');
+    assert.match(await view.locator('.budget-preview-error').innerText(),/46,000,000원/);
+    await submitBudget(60000000);
+    await view.getByLabel('미배정 예산을 지역에 배정').click();
+    assert.equal(await view.locator('#editor select[name=to]').inputValue(),'naju');
+    await submitBudget(9000000);
+    assert.equal(await targetRow('나주').locator('[data-label="배정 예산"]').innerText(),'9,000,000원');
+    await targetRow('나주').getByRole('button',{name:'예산 이동'}).click();
+    await view.locator('#editor select[name=to]').selectOption('yeouido');
+    await submitBudget(2000000);
+    await view.locator('#scope').selectOption('');
+    assert.equal(await view.locator('.national-metrics strong').nth(3).innerText(),'5,000,000원');
+    assert.equal(await targetRow('여의도').locator('[data-label="배정 예산"]').innerText(),'2,000,000원');
+    await targetRow('동탄').getByRole('button',{name:'예산 이동'}).click();
+    await view.locator('#editor select[name=to]').selectOption('naju');
+    await submitBudget(1000000);
+    const budgetYear=await call('owner','national/years/'+(year+1));
+    assert.equal(budgetYear.total,60000000);
+    assert.equal(budgetYear.dongtanLimit,50000000);
+    assert.equal(Object.keys(budgetYear.changes).length,4);
+    assert.ok(Object.values(budgetYear.changes).every(x=>x.by===people.dev.uid&&x.role==='developer'));
+    assert.equal(await call('owner','yearlyClubTotalBudget/'+(year+1)),45000000);
+    assert.equal(await call('owner','regionalData/naju/yearlyClubTotalBudget/'+(year+1)),8000000);
+    assert.equal(await call('owner','regionalData/naju/clubTotalBudget'),30000000);
+    assert.equal(await call('owner','clubTotalBudget'),41000000);
+    assert.deepEqual(await call('owner','nationalAudit'),originalAudit);
+    assert.equal(await call('owner','regionCatalog'),null);
+    await view.locator('#reload').click();
+    await targetRow('나주').locator('[data-label="배정 예산"]').filter({hasText:'8,000,000원'}).waitFor();
+    await view.locator('#year').selectOption(String(year));
+    await totalButton.click();
+    await submitBudget(80000000);
+    await targetRow('나주').getByRole('button',{name:'배정액 입력'}).click();
+    await submitBudget(32000000);
+    assert.equal(await call('owner','regionalData/naju/clubTotalBudget'),32000000);
+    assert.equal(await call('owner','regionalData/naju/yearlyClubTotalBudget/'+year),32000000);
+    assert.equal(await call('owner','national/years/'+(year+1)+'/total'),60000000);
+    await call(people.chair.token,'', {['yearlyClubTotalBudget/'+year]:49000000,clubTotalBudget:49000000},401);
+    assert.deepEqual(await call('owner','nationalAudit'),originalAudit);
+    console.log('비공개 개발자 총예산·준비 지역 배정·이동·동탄 연동 한도·연도별 기록 분리 통과');
+  }
   await call('owner','users/'+people.dev.key,{role:'member',isAdmin:false,roleUpdatedAt:Date.now()});
   await p.locator('#national-console').waitFor({state:'detached'});
   await p.locator('.region-dialog').waitFor({state:'detached'});

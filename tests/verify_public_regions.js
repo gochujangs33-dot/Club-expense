@@ -30,7 +30,35 @@ async function main(){
     await call(u.token,'regionOffices/'+area,{chair:u.key},401);
    }
   }
-  const path='nationalAudit/'+new Date().getFullYear();
+  const year=new Date().getFullYear(),path='nationalAudit/'+year;
+  // 개발자도 준비 지역의 예산만 단독 수정하거나 기존 기록을 덮어쓸 수 없다.
+  const edit=(y,by,event='-devbudgettest123456')=>{
+    const prefix='national/years/'+y+'/',base='regionalData/naju/';
+    return {
+      'national/budgetWrite':{year:String(y),event},
+      [prefix+'revision']:1,[prefix+'total']:90000000,[prefix+'dongtanLimit']:55000000,
+      [prefix+'changes/'+event]:{role:'developer',by,at:{'.sv':'timestamp'},summary:'나주 추가 배정',total:90000000,changes:{naju:35000000}},
+      [base+'yearlyClubTotalBudget/'+y]:35000000,[base+'clubTotalBudget']:35000000,[base+'settlementRevision']:1
+    }
+  };
+  for(const user of [member,chair,admin,naju])await call(user.token,'',edit(year,user.uid),401);
+  await call(dev.token,'regionalData/naju',{clubTotalBudget:35000000},401);
+  await call(dev.token,'national/years/'+year,{total:90000000},401);
+  await call(dev.token,'',edit(year-1,dev.uid),401);
+  await call(dev.token,'',edit(year,member.uid),401);
+  await call(dev.token,'',{...edit(year,dev.uid),'regionalData/naju/clubTotalBudget':30000001},401);
+  await call(dev.token,'',{...edit(year,dev.uid),['national/years/'+year+'/dongtanLimit']:39000000},401);
+  await call(dev.token,'',{...edit(year,dev.uid),['national/years/'+year+'/dongtanLimit']:56000000},401);
+  await call(dev.token,'',{...edit(year,dev.uid),'regionalData/naju/clubRegistry/same/budget':1},401);
+  assert.equal(await call('owner','national/years/'+year),null);
+  await call(dev.token,'',edit(year,dev.uid));
+  assert.equal(await call(chair.token,'national/years/'+year+'/dongtanLimit'),55000000);
+  await call(admin.token,'national/years/'+year+'/dongtanLimit',null,401);
+  await call(dev.token,'national/years/'+year+'/changes/-devbudgettest123456',{summary:'덮어쓰기'},401);
+  await call(dev.token,'national/years/'+year+'/changes',{'-devbudgettest123456':null},401);
+  await call(dev.token,'',edit(year,dev.uid),401);
+  assert.equal(await call('owner',path),null);
+  assert.equal(await call('owner','regionCatalog'),null);
   await call('owner',path,{old:{kind:'budget',summary:'기존 총회장 변경'}});
   assert.equal((await call(dev.token,path)).old.summary,'기존 총회장 변경');
   for(const u of [member,chair,admin])await call(u.token,path,null,401);
@@ -53,7 +81,8 @@ async function main(){
   await call(dev.token,path,null,401);
   await call(dev.token,'national',null,401);
   await call(dev.token,'regionalData/naju/globalHistory',null,401);
-  console.log('동탄 전용 공개 · 개발자 전국 조회, 미공개 지역 쓰기 차단 및 권한 회수 통과');
+  await call(dev.token,'',edit(year+1,dev.uid,'-devbudgettest654321'),401);
+  console.log('비공개 예산 권한·변경 기록 검증과 미공개 지역 정산 차단 및 권한 회수 통과');
  }finally{await call('owner','nationalControl',{enabled:false})}
 }
 main().catch(e=>{console.error(e);process.exitCode=1});

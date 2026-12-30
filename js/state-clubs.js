@@ -138,13 +138,25 @@ Object.assign(AppState, {
 
     // 연도별 정산 구간·비율 설정(getRulesForYear / saveGlobalRules / updateRules / resetRules)은 js/rules-manager.js 로 분리됨 (v1.7.70)
 
-    saveClubTotalBudget(value) {
+    async saveClubTotalBudget(value) {
+        const targetY = this.getActiveQueryYear();
+        if (ClubRegions.active === 'dongtan' && this.firebaseDb && ClubRegions.canSetTotal()) {
+            const cap = (await ClubRegions.raw.ref('national/years/' + targetY + '/dongtanLimit').once('value')).val();
+            if (targetY !== this.getActiveQueryYear()) {
+                showAlertModal('조회 연도가 바뀌었습니다. 연도와 금액을 다시 확인해 주세요.');
+                return false;
+            }
+            if (cap != null && value > cap) {
+                showAlertModal(targetY + '년 동탄에 배정 가능한 최대 금액은 ' + SettlementCalculator.formatCurrency(cap) +
+                    '입니다. 전국 현황·예산에서 총예산이나 다른 지역 배정액을 먼저 조정해 주세요.');
+                return false;
+            }
+        }
         if (!Number.isSafeInteger(value) || !ClubRegions.canSetTotal() || value < Object.values(this.clubRegistry).reduce((s,c)=>s+(c.budget||0),0)) {
             showAlertModal('총예산 변경 권한 또는 이미 배정한 금액을 확인해 주세요.');
             return Promise.resolve(false);
         }
         const previousValue = this.clubTotalBudget || 0;
-        const targetY = this.getActiveQueryYear();
         const hadYearlyBudget = this.yearlyClubTotalBudget && Object.hasOwn(this.yearlyClubTotalBudget, String(targetY));
         this.clubTotalBudget = Math.max(0, value || 0);
         if (!this.yearlyClubTotalBudget) this.yearlyClubTotalBudget = {};

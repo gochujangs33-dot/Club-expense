@@ -13,7 +13,7 @@
  }
  if(review){
    $('back').textContent=parent.AppState.isAdminMode?'관리자 페이지':'사용자 페이지';
-   document.querySelector('h1').append(node('small','개발자 · 지역 및 정산 규정 관리'));
+   document.querySelector('h1').append(node('small',r.enabled?'개발자 · 지역 및 정산 규정 관리':'개발자 · 지역·예산 및 정산 규정 관리'));
  }
  if(r.consoleOnly)$('back').textContent='닫기';
  const db=r.raw,uid=parent.AppState.firebaseAuth.currentUser.uid;
@@ -24,6 +24,9 @@
  const tabs={overview:'전국 현황·예산',analysis:'지역별 분석',compare:'연도별 비교',offices:'지역·권한 관리',
    policies:'정산 규정',reports:'연간 결산'};
  const canReadAudit=()=>r.consoleMode===mode&&(r.isNational||r.developer());
+ const canManageBudget=()=>r.consoleMode===mode&&(r.isNational||(review&&r.developer()&&!r.enabled));
+ const editableBudget=()=>nav==='overview'&&canManageBudget()&&year>=thisYear&&year<=thisYear+1;
+ const budgetRegion=id=>['active','preparing'].includes(r.catalog[id]?.status);
  if(canReadAudit())tabs.audit='총회장 로그';
  if(developer)Object.assign(tabs,{details:'지역 상세',clubs:'클럽별 현황'});
  const report=window.NationalReport;
@@ -58,7 +61,7 @@
   return t
  }
  function promptFields(title,fields,save,description='',action='national',preview){
-  const allowed=()=>r.consoleMode===mode&&(action==='report'||(action==='rules'?r.canSetRules():r.isNational));
+  const allowed=()=>r.consoleMode===mode&&(action==='report'||(action==='rules'?r.canSetRules():action==='budget'?editableBudget():r.isNational));
   if(!allowed())return;
   const form=dialog.querySelector('form'),area=$('fields');
   dialog.querySelector('h2').textContent=title;
@@ -124,7 +127,7 @@
  }
  // 비공개 통합 화면에서는 지역 관리자가 저장한 총액을 동탄 배정액으로 바로 사용한다.
  // 같은 연결을 쓰는 관리자 페이지의 구독은 그대로 두고, 이 화면의 연도별 구독만 해제한다.
- let stopBudgetSync;
+ let stopBudgetSync,savingBudget=false;
  window.addEventListener('pagehide',()=>{++gen;stopBudgetSync?.()});
  function watchDongtanBudget(version){
    if(!review||r.enabled)return;
@@ -138,9 +141,14 @@
      const request=++sequence;
      try{
        const value=await parent.RegionArchive.resolveTotal(area.id,selected,snapshot.val());
-       if(!active()||request!==sequence)return;
+       if(!active()||request!==sequence||savingBudget)return;
        const limit=value??0;
        if(area.limit===limit&&area.hasBudget===(value!=null))return;
+       // 지역 관리자가 예산을 저장하면 지역 버전도 갱신된다. 이전 미리보기로 저장하지 않는다.
+       const revision=(await r.ref(area.id,'settlementRevision').once('value')).val()??0;
+       if(!active()||request!==sequence||savingBudget)return;
+       if(revision===area.revision+1)area.revision=revision;
+       if(nav==='overview'&&dialog.open)dialog.close();
        area.hasBudget=value!=null;
        area.limit=limit;
        area.left=limit-area.support;
@@ -172,7 +180,7 @@
     const chairName=review&&chairUid ? await get('users/'+chairUid+'/name') : null;
     if(latest!==gen||r.consoleMode!==mode)return;
     // 운영 중지로 배정액과 확정 이력이 사라지거나 미배정액으로 되돌아가면 안 된다.
-    const areas=allAreas.filter(a=>r.valid(a.id)||r.catalog[a.id].status==='stopped'||(r.enabled&&a.limit>0));
+    const areas=allAreas.filter(a=>r.valid(a.id)||r.catalog[a.id].status==='stopped'||a.limit>0);
     Object.assign(report.regionColors,r.colors);
     const assigned=sum(areas,'limit'),total=account.total??assigned;
     const colors={};
@@ -190,7 +198,7 @@
  }
  const developerView=()=>developer&&['details','clubs'].includes(nav);
  const available=()=>{
-   if(nav==='offices'||developer&&['analysis','compare','details','clubs','reports'].includes(nav))return model.allAreas;
+   if(nav==='offices'||editableBudget()||developer&&['analysis','compare','details','clubs','reports'].includes(nav))return model.allAreas;
    if(review&&nav==='overview')return model.allAreas;
    return model.areas
  };
@@ -217,18 +225,14 @@
  const transferable=area=>Math.max(0,area.limit-Math.max(area.allocated,area.support));
  function overview(){
    const a=report.describe(model,model.areas,year===thisYear?month:12);
-   const editable=r.isNational&&year>=thisYear;
+   const editable=editableBudget(),free=model.total-model.assigned;
    const guide=section(null);guide.className='budget-guide';
    guide.append(node('h2',year+'년 예산 관리 안내'));
    if(editable){
-     const steps=node('ol');
-     for(const step of ['조회 연도에서 '+year+'년을 선택합니다.','총예산 설정을 눌러 전국 총예산을 입력합니다.','운영 중인 지역에 미배정 예산을 배정합니다.','지역 간 이동은 보내는 지역의 예산 이동 버튼을 선택합니다.']){
-       steps.append(node('li',step))
-     }
-     guide.append(steps,node('small','입력 전후 금액을 확인한 뒤 저장합니다. '+year+'년 예산은 다른 연도와 구분해 저장됩니다.'));
-   }else if(review){
-     guide.append(node('p',r.enabled?'전국 예산 설정과 지역 간 이동은 총회장 계정에서 진행합니다.':
-       '동탄 관리자 페이지의 클럽 관리에서 '+year+'년 총 클럽비용을 저장하면 동탄 배정 예산에 자동으로 반영됩니다. 전국 예산 설정과 지역 간 이동은 현재 잠겨 있습니다.'));
+     guide.append(node('p','전국 총예산을 설정한 뒤 지역별로 배정하세요. 준비 중인 지역에도 미리 배정할 수 있습니다. 지역 간 이동은 보내는 지역의 ‘예산 이동’을 누르세요.'));
+     if(review)guide.append(node('small','동탄 관리자 페이지에서 저장한 같은 연도 총 클럽비용은 동탄 배정 예산에 반영됩니다.'));
+   }else if(review&&year>=thisYear){
+     guide.append(node('p','전국 예산 설정과 지역 간 이동은 총회장 계정에서 진행합니다.'));
    }else guide.append(node('p','과거 연도 예산은 조회만 가능합니다.'));
    const totals=section(null);totals.className='metrics national-metrics';
    for(const [label,value] of [['전국 총예산',won(a.limit)],['총 사용액',won(a.support)],['잔여 예산',won(a.limit-a.support)],
@@ -236,14 +240,18 @@
      const item=node('div',label),amount=node('strong');amount.append(value);item.append(amount);totals.append(item)
    }
    if(editable){
+     const setTotal=btn('총예산 설정',editTotal);
+     setTotal.className='budget-total-edit';
+     totals.firstElementChild.append(setTotal);
      const unallocated=totals.children[3];
      const drag=btn('지역에 배정',()=>allocateChoice());
-     drag.className='unallocated-drag';drag.draggable=model.total>model.assigned;
+     drag.className='unallocated-drag';drag.draggable=free>0;
+     drag.disabled=free<=0||!options().length;
      drag.setAttribute('aria-label','미배정 예산을 지역에 배정');
      unallocated.draggable=drag.draggable;
      unallocated.ondragstart=e=>{e.dataTransfer.setData('text/plain','unallocated');e.dataTransfer.effectAllowed='move'};
      unallocated.ondragend=()=>document.querySelectorAll('.budget-drop-active').forEach(el=>el.classList.remove('budget-drop-active'));
-     unallocated.append(drag,node('small',model.total>model.assigned?'끌어 놓거나 버튼을 선택하세요':'미배정 예산이 0원입니다.'));
+     unallocated.append(drag,node('small',free<=0?'총예산을 늘리거나 지역 배정액을 줄이세요.':!options().length?'배정 가능한 지역이 없습니다.':'지역 행에 끌어 놓아도 됩니다.'));
    }else if(review&&year>=thisYear){
      const unallocated=totals.children[3],button=btn('지역에 배정',()=>{});
      button.className='unallocated-drag';button.disabled=true;
@@ -255,12 +263,8 @@
    const box=section(null),head=node('div',null,'overview-heading');
    box.className='overview-panel';
    head.append(node('h2',year+'년 지역별 집행 현황'));
-   if(editable){
-     const setTotal=btn('총예산 설정',()=>promptFields('전사 총예산 설정',[['amount','총예산 (원)',model.total]],v=>apply(Number(v.amount),{},'전사 총예산 설정')));
-     setTotal.className='primary';head.append(setTotal)
-   }
    box.append(head);
-   const group=scope?shown():model.areas;
+   const group=scope?shown():editable?model.allAreas:model.areas;
    const rows=group.map(area=>{
      const link=btn(area.name+(r.valid(area.id)?'':' · '+regionStatus[r.catalog[area.id].status]),()=>navigate('analysis',area.id));
      link.className='region-link';link.style.setProperty('--region',report.regionColors[area.id]);
@@ -272,14 +276,16 @@
    const grid=table(box,['지역','배정 예산','클럽 배정','이동 가능액','사용액','잔여 예산','소진율','정산 건수','총참여자','실참여자',...(editable?['예산 조정']:[])],rows);
    grid.classList.add('area-summary');
    if(editable)group.forEach((area,i)=>{
-     if(!r.valid(area.id))return;
+     if(!budgetRegion(area.id))return;
      const row=grid.tBodies[0].rows[i];
+     row.dataset.status=r.catalog[area.id].status;
+     if(free<=0)return;
      row.ondragover=e=>{e.preventDefault();e.dataTransfer.dropEffect='move';row.classList.add('budget-drop-active')};
      row.ondragleave=()=>row.classList.remove('budget-drop-active');
      row.ondrop=e=>{e.preventDefault();row.classList.remove('budget-drop-active');if(e.dataTransfer.getData('text/plain')==='unallocated')allocate(area)};
    });
    for(const [id,name] of Object.entries(r.names)){
-     if(scope||model.areas.some(a=>a.id===id))continue;
+     if(scope||group.some(a=>a.id===id))continue;
      const tr=grid.tBodies[0].insertRow();tr.className='preparing';
      tr.insertCell().append(developer?btn(name,()=>navigate('details',id)):name);
      const cell=tr.insertCell();cell.colSpan=grid.tHead.rows[0].cells.length-1;cell.textContent='운영 준비 중';
@@ -560,32 +566,53 @@
    if(developer&&nav==='details')regionDetails();
    if(developer&&nav==='clubs')clubList()
  }
- const options=()=>model.areas.filter(a=>r.valid(a.id)).map(a=>[a.id,a.name]);
+ const budgetAreas=()=>model.allAreas.filter(a=>budgetRegion(a.id));
+ const options=()=>budgetAreas().map(a=>[a.id,a.name+(r.valid(a.id)?'':' · 준비 중')]);
+ function editTotal(){
+   const floor=model.assigned;
+   promptFields(year+'년 전국 총예산 설정',[['amount','전국 총예산 (원)',model.total]],async v=>{
+     const amount=Number(v.amount);
+     if(amount<floor)throw Error('이미 지역에 배정한 '+won(floor)+' 이상으로 입력하세요.');
+     if(amount===model.account.total)throw Error('현재 전국 총예산과 같습니다.');
+     await apply(amount,{},'전국 총예산 설정 '+won(model.total)+' → '+won(amount))
+   },'지역 배정 합계 '+won(floor)+' · 차액은 미배정 예산이 됩니다.','budget',v=>{
+     const n=Number(v.amount),valid=v.amount!==''&&Number.isSafeInteger(n)&&n>=floor;
+     return {lines:[['전국 총예산',model.total,valid?n:null],['미배정 예산',model.total-floor,valid?n-floor:null]],
+       error:valid?'':'지역 배정 합계 '+won(floor)+' 이상의 정수를 입력하세요.'}
+   })
+ }
  function budgetControls(a){
-      const tools=node('div',null,'budget-actions');
-      if(r.isNational&&r.valid(a.id))tools.append(btn('추가 배정',()=>allocate(a)),btn('배정액 입력',()=>setAllocation(a)),btn('예산 이동',()=>{
-        promptFields(a.name+'에서 이동',[['to','받는 지역',options().filter(([id])=>id!==a.id)],['amount','이동 금액 (원)',0]],async v=>{
-          const n=Number(v.amount);if(!Number.isSafeInteger(n)||n<=0||n>transferable(a))throw Error('이동 가능액을 확인하세요.');
-          const receiver=model.areas.find(b=>b.id===v.to&&b.id!==a.id);
-          if(!receiver)throw Error('다른 지역을 선택하세요.');
-          await apply(model.total,{[a.id]:a.limit-n,[receiver.id]:receiver.limit+n},a.name+' → '+receiver.name+' '+won(n))
-        },'이동 가능액 '+won(transferable(a)),'national',v=>budgetPreview('transfer',a,v))
-      }));
-      if(tools.lastChild)tools.lastChild.disabled=transferable(a)===0||options().length<2;
-      return tools
+   const tools=node('div',null,'budget-actions');
+   if(!editableBudget()||!budgetRegion(a.id))return node('small','운영 중지');
+   const add=btn('추가 배정',()=>allocate(a));
+   add.disabled=model.assigned>=model.total;
+   if(add.disabled)add.title='미배정 예산이 없습니다.';
+   const move=btn('예산 이동',()=>{
+     promptFields(year+'년 · '+a.name+'에서 이동',[['to','받는 지역',options().filter(([id])=>id!==a.id)],['amount','이동 금액 (원)',0]],async v=>{
+       const n=Number(v.amount);if(!Number.isSafeInteger(n)||n<=0||n>transferable(a))throw Error('이동 가능액을 확인하세요.');
+       const receiver=budgetAreas().find(b=>b.id===v.to&&b.id!==a.id);
+       if(!receiver)throw Error('다른 지역을 선택하세요.');
+       await apply(model.total,{[a.id]:a.limit-n,[receiver.id]:receiver.limit+n},a.name+' → '+receiver.name+' '+won(n))
+     },'이동 가능액 '+won(transferable(a)),'budget',v=>budgetPreview('transfer',a,v))
+   });
+   const reason=!transferable(a)?'이동 가능액이 0원입니다.':options().length<2?'받는 지역이 없습니다.':'';
+   move.disabled=!!reason;move.title=reason;
+   tools.append(add,btn('배정액 입력',()=>setAllocation(a)),move);
+   if(reason)tools.append(node('small',reason));
+   return tools
  }
  function budgetHistory(){
     const log=section('최근 예산 변경 내역');
     log.className='budget-log';
     const changes=Object.values(model.account.changes||{}).sort((a,b)=>b.at-a.at).slice(0,30);
-    log.append(node('small',year+'년 총회장 페이지에서 저장한 총예산 설정, 추가 배정, 지역 간 이동을 전국 기준으로 최근 30건까지 표시합니다. 지역 관리자 페이지의 변경은 해당 지역 작업 로그에 남습니다.'));
+    log.append(node('small',year+'년 전국 예산 변경을 최근 30건까지 표시합니다. 지역 관리자 페이지에서 변경한 내역은 해당 지역 작업 로그에 남습니다.'));
     if(!changes.length){
       log.append(node('p','이 연도에 저장된 전국 예산 변경 내역이 없습니다.'));
       return
     }
-    table(log,['변경 일시','변경 내용','변경 후 전국 총예산','변경 후 지역 예산'],changes.map(entry=>{
+    table(log,['변경 일시','변경 내용','변경 후 전국 총예산','변경 후 지역 예산','작업자'],changes.map(entry=>{
       const areas=Object.entries(entry.changes||{}).map(([id,n])=>(r.names[id]||id)+' '+won(n));
-      return [new Date(entry.at).toLocaleString('ko-KR'),entry.summary,entry.total==null?'–':won(entry.total),areas.join(' · ')||'–']
+      return [new Date(entry.at).toLocaleString('ko-KR'),entry.summary,entry.total==null?'–':won(entry.total),areas.join(' · ')||'–',entry.role==='developer'?'개발자':'총회장']
     }))
  }
  async function nationalHistory(){
@@ -625,16 +652,16 @@
     const n=Number(v.amount);
     if(!Number.isSafeInteger(n)||n<=0||n>model.total-model.assigned)throw Error('미배정 예산을 확인하세요.');
     await apply(model.total,{[a.id]:a.limit+n},a.name+' 추가 배정 '+won(n))
-   },'전사 미배정 '+won(model.total-model.assigned),'national',v=>budgetPreview('allocate',a,v))
+   },year+'년 미배정 '+won(model.total-model.assigned),'budget',v=>budgetPreview('allocate',a,v))
  }
  function allocateChoice(){
-   const choices=options();
-   if(!choices.length){status.textContent='운영 중인 지역이 없습니다.';return}
+   const choices=options().sort(([a],[b])=>Number(b===scope)-Number(a===scope));
+   if(!choices.length){status.textContent='배정 가능한 지역이 없습니다.';return}
    promptFields('미배정 예산 배정',[['to','받는 지역',choices],['amount','배정액 (원)',0]],async v=>{
-     const a=model.areas.find(x=>x.id===v.to&&r.valid(x.id)),n=Number(v.amount);
+     const a=budgetAreas().find(x=>x.id===v.to),n=Number(v.amount);
      if(!a||!Number.isSafeInteger(n)||n<=0||n>model.total-model.assigned)throw Error('지역과 미배정 예산을 확인하세요.');
      await apply(model.total,{[a.id]:a.limit+n},a.name+' 추가 배정 '+won(n))
-   },'전사 미배정 '+won(model.total-model.assigned),'national',v=>budgetPreview('allocate',model.areas.find(x=>x.id===v.to),v))
+   },year+'년 미배정 '+won(model.total-model.assigned),'budget',v=>budgetPreview('allocate',budgetAreas().find(x=>x.id===v.to),v))
  }
  function setAllocation(a){
    promptFields(a.name+' 배정액 입력',[['amount','변경할 배정 예산 (원)',a.limit]],async v=>{
@@ -642,12 +669,12 @@
      if(!Number.isSafeInteger(amount)||amount<0)throw Error('배정 예산을 확인하세요.');
      if(amount===a.limit)throw Error('현재 배정 예산과 같습니다.');
      await apply(model.total,{[a.id]:amount},a.name+' 배정 예산 변경 '+won(a.limit)+' → '+won(amount))
-   },'현재 배정 '+won(a.limit)+' · 클럽 배정 '+won(a.allocated)+' · 전사 미배정 '+won(model.total-model.assigned),'national',v=>budgetPreview('set',a,v))
+   },year+'년 현재 배정 '+won(a.limit)+' · 클럽 배정 '+won(a.allocated)+' · 미배정 '+won(model.total-model.assigned),'budget',v=>budgetPreview('set',a,v))
  }
  function budgetPreview(type,area,values){
    const available=model.total-model.assigned;
    const raw=values.amount,n=raw===''?NaN:Number(raw);
-   const target=type==='transfer'?model.areas.find(x=>x.id===values.to&&x.id!==area?.id&&r.valid(x.id)):area;
+   const target=type==='transfer'?budgetAreas().find(x=>x.id===values.to&&x.id!==area?.id):area;
    let error='';
    if(!target)error='받는 지역을 선택하세요.';
    else if(!Number.isSafeInteger(n)||n<0)error='0원 이상의 정수를 입력하세요.';
@@ -667,34 +694,45 @@
    return {lines,error}
  }
  function budgetUpdates(total,changes,summary,key=db.ref('national').push().key){
-    if(year<thisYear||!Number.isSafeInteger(total)||total<0||!r.isNational)throw Error('연도와 총예산을 확인하세요.');
+    if(!editableBudget()||model.year!==year||!Number.isSafeInteger(total)||total<0)throw Error('연도와 총예산을 확인하세요.');
+    if(Object.keys(changes).some(id=>!budgetRegion(id)))throw Error('지역 운영 상태가 변경되었습니다. 새로고침해 주세요.');
     const prefix='national/years/'+year+'/';
     const updates={[prefix+'total']:total,[prefix+'revision']:(model.account.revision||0)+1};
-    let allocated=0;
+    let allocated=0,outsideDongtan=0;
     for(const a of model.allAreas){
      const v=changes[a.id]??a.limit;
      if(!Number.isSafeInteger(v)||v<a.allocated||v<a.support)throw Error(a.name+' 지역의 배정액 또는 사용액보다 적습니다.');
      allocated+=v;
+     if(a.id!=='dongtan')outsideDongtan+=v;
      if(v===a.limit)continue;
      updates[r.path(a.id,'yearlyClubTotalBudget/'+year)]=v;
      if(year===thisYear)updates[r.path(a.id,'clubTotalBudget')]=v;
      updates[r.path(a.id,'settlementRevision')]=a.revision+1
     }
     if(allocated>total)throw Error('전사 총예산을 초과합니다.');
-    updates[prefix+'changes/'+key]={summary,by:uid,at:Date.now(),total,changes};
+    updates[prefix+'dongtanLimit']=total-outsideDongtan;
+    updates[prefix+'changes/'+key]={summary,by:uid,role:review?'developer':'national',at:parent.firebase.database.ServerValue.TIMESTAMP,total,changes};
+    if(review)updates['national/budgetWrite']={year:String(year),event:key};
     return updates
  }
  async function apply(total,changes,summary){
     const key=db.ref('national').push().key;
     const updates=budgetUpdates(total,changes,summary,key);
-    const delta=Object.entries(changes).reduce((n,[id,amount])=>n+amount-model.areas.find(a=>a.id===id).limit,0);
+    const delta=Object.entries(changes).reduce((n,[id,amount])=>n+amount-model.allAreas.find(a=>a.id===id).limit,0);
     const diff=[['전국 총예산',won(model.total),won(total)],
       ['미배정 예산',won(model.total-model.assigned),won(total-model.assigned-delta)]];
     for(const [id,amount] of Object.entries(changes)){
-      diff.push([r.names[id]+' 배정액',won(model.areas.find(a=>a.id===id).limit),won(amount)])
+      diff.push([r.names[id]+' 배정액',won(model.allAreas.find(a=>a.id===id).limit),won(amount)])
     }
     r.appendNationalAudit(updates,year,key,'budget',summary,diff);
-    await db.ref().update(updates);await load()
+    savingBudget=true;
+    try{
+      await db.ref().update(updates);
+      await load()
+    }catch(error){
+      parent.reportSaveFailure?.('전국 예산 저장',error,{notify:false});
+      throw Error('저장하지 못했습니다. 새로고침 후 최신 예산과 권한을 확인해 주세요.')
+    }finally{savingBudget=false}
  }
  function policies(){
     const box=section(year+'년 전사 공통 정산 규정');

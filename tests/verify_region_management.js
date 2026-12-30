@@ -44,7 +44,7 @@ async function main(){
    await f.getByRole('button',{name:'지역·권한 관리'}).click();
    await f.locator('#add-region').click();
    assert.equal(await f.locator('#region-budget').count(),0);
-   assert.match(await f.locator('#region-editor').innerText(),/예산은 총회장이 전국 현황·예산에서 설정/);
+   assert.match(await f.locator('#region-editor').innerText(),/지역 예산은 ‘전국 현황·예산’에서 설정/);
    await f.locator('#region-name').fill(' 동탄 ');
    await f.locator('#region-save').click();
    await f.locator('#region-error').filter({hasText:'같은 이름'}).waitFor();
