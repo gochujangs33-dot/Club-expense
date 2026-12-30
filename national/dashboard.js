@@ -30,10 +30,12 @@
  const analysis=window.RegionalAnalysis;
  for(const [id,symbol] of [['back','back'],['report','download'],['reload','reload']])$(id).prepend(analysis.icon(symbol));
  if(!review)document.querySelector('h1').append(node('small','총회장'));
- let demo=false,demoScope='',comparisonOpened=false,regularYear=thisYear;
+ const adminYear=review&&!r.enabled&&r.active==='dongtan'&&parent.AppState.isAdminMode
+   ?parent.AppState.getActiveQueryYear():thisYear;
+ let demo=false,demoScope='',comparisonOpened=false,regularYear=adminYear>=Math.min(2026,thisYear)&&adminYear<=thisYear+1?adminYear:thisYear;
  const comparisonYears={actual:{base:thisYear-1,target:thisYear},example:{base:2025,target:2026}};
  const selectedYears=()=>demo?comparisonYears.example:comparisonYears.actual;
- let year=thisYear,scope='',nav=location.hash==='#offices'?'offices':'overview',model,gen=0,charts=[],clubId='';
+ let year=regularYear,scope='',nav=location.hash==='#offices'?'offices':'overview',model,gen=0,charts=[],clubId='';
  const regionStatus={preparing:'준비 중',active:'운영 중',stopped:'운영 중지'};
  let savingArea=false;
  function node(tag,label,cls){const el=document.createElement(tag);if(label!=null)el.textContent=label;if(cls)el.className=cls;return el}
@@ -120,8 +122,41 @@
      hasBudget:b.hasBudget,otherYears:Object.fromEntries(Object.entries(b.otherYears).map(([y,items])=>[y,window.YearComparison.facts(items)])),
      left:b.total-support,revision:b.revision,allocated:sum(rows,'budget'),office:office||{},members:members||{}}
  }
+ // 비공개 통합 화면에서는 지역 관리자가 저장한 총액을 동탄 배정액으로 바로 사용한다.
+ // 같은 연결을 쓰는 관리자 페이지의 구독은 그대로 두고, 이 화면의 연도별 구독만 해제한다.
+ let stopBudgetSync;
+ window.addEventListener('pagehide',()=>{++gen;stopBudgetSync?.()});
+ function watchDongtanBudget(version){
+   if(!review||r.enabled)return;
+   const area=model.allAreas.find(a=>a.id==='dongtan');
+   if(!area)return;
+   const selected=model.year,ref=r.ref(area.id,'yearlyClubTotalBudget/'+selected);
+   let sequence=0;
+   const active=()=>version===gen&&year===selected&&r.consoleMode===mode&&!r.enabled;
+   const failed=()=>{if(active())status.textContent='동탄 예산을 동기화할 수 없습니다. 새로고침해 주세요.'};
+   const changed=async snapshot=>{
+     const request=++sequence;
+     try{
+       const value=await parent.RegionArchive.resolveTotal(area.id,selected,snapshot.val());
+       if(!active()||request!==sequence)return;
+       const limit=value??0;
+       if(area.limit===limit&&area.hasBudget===(value!=null))return;
+       area.hasBudget=value!=null;
+       area.limit=limit;
+       area.left=limit-area.support;
+       model.assigned=sum(model.areas,'limit');
+       model.total=model.account.total??model.assigned;
+       if(demo||!['overview','analysis','compare','reports','offices'].includes(nav))return;
+       render();
+       if(detail.open&&nav==='analysis')enlarged?.refreshBudget?.(currentReport());
+     }catch(error){if(request===sequence)failed()}
+   };
+   ref.on('value',changed,failed);
+   stopBudgetSync=()=>ref.off('value',changed)
+ }
  async function load(){
    const latest=++gen;
+   stopBudgetSync?.();stopBudgetSync=null;
    main.hidden=true;status.className='';status.textContent='정산 자료를 확인하고 있습니다.';
    try{
     const chairUid=await get('nationalControl/uid');
@@ -147,6 +182,7 @@
     }
     model={areas,allAreas,assigned,total,account,year,colors,chairUid,chairName,version:r.version};
     status.textContent='';main.hidden=false;render();
+    watchDongtanBudget(latest);
    }catch(e){
     if(latest!==gen)return;
     fail(e);status.append(btn('다시 시도',load))
@@ -192,7 +228,7 @@
      guide.append(steps,node('small','입력 전후 금액을 확인한 뒤 저장합니다. '+year+'년 예산은 다른 연도와 구분해 저장됩니다.'));
    }else if(review){
      guide.append(node('p',r.enabled?'전국 예산 설정과 지역 간 이동은 총회장 계정에서 진행합니다.':
-       '현재 총회장 기능이 잠겨 있어 전국 예산과 지역 간 이동은 사용할 수 없습니다. 동탄 회장 또는 개발자는 관리자 페이지에서 조회 연도를 선택해 동탄 총예산과 클럽별 배정을 관리할 수 있습니다. 클럽 간 예산 이동은 해당 연도가 올해일 때 가능합니다.'));
+       '동탄 관리자 페이지의 클럽 관리에서 '+year+'년 총 클럽비용을 저장하면 동탄 배정 예산에 자동으로 반영됩니다. 전국 예산 설정과 지역 간 이동은 현재 잠겨 있습니다.'));
    }else guide.append(node('p','과거 연도 예산은 조회만 가능합니다.'));
    const totals=section(null);totals.className='metrics national-metrics';
    for(const [label,value] of [['전국 총예산',won(a.limit)],['총 사용액',won(a.support)],['잔여 예산',won(a.limit-a.support)],
@@ -727,7 +763,7 @@
    if(developer)options.push(['clubs','클럽별 내역 포함 · 개발자 전용']);
    promptFields('연간 결산 PPT',[['detail','보고서 구성',options]],async v=>{
     const includeClubs=v.detail==='clubs'&&r.developer();
-    await report.download(a,v.detail!=='brief',parent.AppState.getRulesForYear(year),includeClubs)
+    await report.download(currentReport(),v.detail!=='brief',parent.AppState.getRulesForYear(year),includeClubs)
    },a.title+' · '+a.clubs.length+'개 클럽 · 정산 '+a.count+'건 · 지원금 '+won(a.paid)+' · 개인 명단 제외','report')
  }
  function setExpanded(on){

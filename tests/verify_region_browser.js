@@ -570,6 +570,52 @@ async function main(){
   await local.goto(url);await local.click('#na-login-email');await local.keyboard.type(people.chair.email);
   await local.click('#na-login-password');await local.keyboard.type(people.chair.password);await local.click('#na-login-submit');
   await local.click('#header-admin-mode-btn');await local.click('#admin-tab-btn');
+  if(!expanded){
+    // 동탄 회장이 다른 브라우저에서 저장한 금액을 개발자용 비공개 통합 창에 즉시 반영한다.
+    const next=String(year+1),nationalBefore=await call('owner','national');
+    const localYear=async y=>{
+      await local.click('#global-year-picker-btn');
+      await local.locator('.year-picker-item-btn[data-year="'+y+'"]').click();
+    };
+    const saveTotal=async amount=>{
+      await local.locator('#club-total-budget-input').fill(String(amount));
+      await local.click('#save-club-total-budget-btn');
+    };
+    const assigned=view.locator('.area-summary tbody tr').filter({hasText:'동탄'}).locator('td[data-label="배정 예산"]');
+    await localYear(next);
+    await tab('전국 현황·예산');
+    await view.locator('#year').selectOption(next);
+    await view.locator('.budget-guide h2').filter({hasText:next+'년'}).waitFor();
+    assert.equal(await assigned.innerText(),'0원');
+    await saveTotal(43210000);
+    await assigned.filter({hasText:'43,210,000원'}).waitFor();
+    assert.equal(await call('owner','yearlyClubTotalBudget/'+next),43210000);
+    assert.equal(await view.locator('.national-metrics strong').first().innerText(),'43,210,000원');
+    assert.equal(await view.locator('.area-summary tfoot td[data-label="잔여 예산"]').innerText(),'43,210,000원');
+    await tab('지역별 분석');
+    await tab('지역별 예산 소진율·잔여 예산 확대');
+    await saveTotal(45000000);
+    await view.locator('#detail-body').getByText('45,000,000원',{exact:true}).first().waitFor();
+    await view.locator('#close-chart').click();
+    await tab('전국 현황·예산');
+    await view.locator('#year').selectOption(String(year));
+    await assigned.filter({hasText:'40,000,000원'}).waitFor();
+    await saveTotal(46000000);
+    await local.locator('#club-total-budget-status').waitFor({state:'visible'});
+    await localYear(year);
+    await saveTotal(41000000);
+    await assigned.filter({hasText:'41,000,000원'}).waitFor();
+    assert.equal(await call('owner','clubTotalBudget'),41000000);
+    assert.equal(await call('owner','yearlyClubTotalBudget/'+next),46000000);
+    await view.locator('#year').selectOption(next);
+    await assigned.filter({hasText:'46,000,000원'}).waitFor();
+    assert.deepEqual(await call('owner','national'),nationalBefore);
+    assert.deepEqual(await call('owner','nationalAudit'),originalAudit);
+    await view.locator('#year').selectOption(String(year));
+    await assigned.filter({hasText:'41,000,000원'}).waitFor();
+    await tab('정산 규정');
+    console.log('비공개 통합 화면 동탄 연도별 예산 실시간 연동·확대창·연도 분리·총회장 로그 보존 통과');
+  }
   await tab('구간과 비율 설정');
   await view.locator('input[name=limit1]').fill('61000');
   await view.locator('#editor [type=submit]').click();

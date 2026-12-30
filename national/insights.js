@@ -137,7 +137,10 @@ window.NationalInsights=(()=>{
         btn(row.label+' ›',()=>selectRow(row)),...visible.map(k=>display(row,k))]));
       body.closest('dialog').scrollTop=0
     }
-    render();return {destroy:()=>instance?.destroy()}
+    render();return {
+      destroy:()=>instance?.destroy(),
+      refreshBudget(next){if(key==='budget'){summary=next;render()}}
+    }
   }
   return {detail,open};
 })();

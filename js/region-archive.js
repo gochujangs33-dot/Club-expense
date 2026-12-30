@@ -39,6 +39,12 @@ window.RegionArchive = (() => {
         if(Object.values(out).some(x=>typeof x==='number'&&!Number.isSafeInteger(x)))throw Error('금액을 확인하세요.');
         return out;
     }
+    // 연도별 총액이 0원이어도 저장된 값이 우선이다. 다음 연도에는 올해 총액을 대신 쓰지 않는다.
+    async function resolveTotal(area,year,annual){
+        if(annual!=null)return annual;
+        if(year!==new Date().getFullYear()&&year!==2026)return null;
+        return (await ClubRegions.ref(area,'clubTotalBudget').once('value')).val();
+    }
     async function fetchYear(area,year,overview=false){
         const db=ClubRegions.raw;
         const get=async path=>(await ClubRegions.ref(area,path).once('value')).val();
@@ -51,7 +57,7 @@ window.RegionArchive = (() => {
         const live=year===new Date().getFullYear();
         const legacy=year===2026;
         const registry=reg||((live||legacy)?await get('clubRegistry'):null)||{};
-        const total=budget??((live||legacy)?await get('clubTotalBudget'):null);
+        const total=await resolveTotal(area,year,budget);
         if(!overview&&total==null)throw Error('해당 연도에 등록된 총예산이 없습니다.');
         const groups=new Map(Object.entries(registry).map(([id,club])=>[id,{id,club,entries:[]}]));
         const seen=new Set();
@@ -181,5 +187,5 @@ window.RegionArchive = (() => {
         panel.onclose=()=>panel.remove();
         document.body.append(panel);panel.showModal();
     }
-    return {open,fetchYear,encode,verify,summary};
+    return {open,fetchYear,resolveTotal,encode,verify,summary};
 })();
