@@ -18,7 +18,7 @@ section,dialog{background:white;border:1px solid #e0e6f1;border-radius:16px;padd
 dialog{margin:auto;width:min(94%,490px);max-height:92dvh}
 dialog::backdrop{background:#1f2b4a55;backdrop-filter:blur(3px)}
 #fields label{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:8px;margin:9px 0;font-weight:550}
-#fields input[type=number]{text-align:right}
+#fields input[type=number],#fields input[name=amount]{text-align:right;font-variant-numeric:tabular-nums}
 form .tools{justify-content:end}
 .metrics,.graphs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 .metrics{grid-template-columns:repeat(4,minmax(0,1fr));font-size:1em}
@@ -416,14 +416,21 @@ main>.tools select{min-width:94px;color:var(--ink)}
 .unallocated-drag:active{cursor:grabbing}
 .budget-preview{margin-top:16px;padding:14px;border-radius:12px;background:#f3f6fc;color:#243556}
 .budget-preview h3{margin:0 0 9px;font-size:16px}
-.budget-preview-list{display:grid;gap:7px}
-.budget-preview-row{display:grid;grid-template-columns:minmax(85px,1fr) auto 20px auto;align-items:center;gap:8px;font-size:14px}
+.budget-preview-list{display:grid;grid-template-columns:minmax(0,1fr) auto 20px auto;align-items:center;gap:7px 8px;font-size:14px;font-variant-numeric:tabular-nums}
+.budget-preview-row{display:contents}
+.budget-preview-row span:first-child{overflow-wrap:anywhere}
+.budget-preview-row span:nth-child(2){text-align:right}
 .budget-preview-row span:nth-child(3){text-align:center;color:#6a7893}
 .budget-preview-row strong{color:#4438be;text-align:right}
 .budget-preview-heading{color:#53647e;font-size:13px;font-weight:600}
 .budget-preview-heading span:nth-child(2),.budget-preview-heading span:last-child{text-align:right}
 .budget-preview-error{margin:9px 0 0!important;color:#b42318!important;font-weight:600;font-size:14px}
-@media(max-width:430px){.budget-preview-row{grid-template-columns:minmax(0,1fr) auto 14px auto;gap:4px;font-size:13px}}
+@media(max-width:430px){
+ #editor:has(.budget-preview){padding:14px}
+ #fields:has(.budget-preview) label{grid-template-columns:40% minmax(0,1fr)}
+ .budget-preview{padding:10px}
+ .budget-preview-list{grid-template-columns:minmax(0,1fr) auto 14px auto;gap:7px 4px;font-size:13px}
+}
 .national-metrics small{display:block;color:#d8e3fa;font-size:12px;margin-top:4px}
 .budget-drop-active{outline:3px dashed #6458e7;outline-offset:-3px;background:#eeeaff!important}
 .policy-guide>p{color:#526580;line-height:1.6}

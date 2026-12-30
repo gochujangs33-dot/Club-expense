@@ -60,6 +60,27 @@
   root.append(t)
   return t
  }
+ // 예산 입력칸에는 천 단위 쉼표를 표시하고 숫자를 중간에서 고칠 때도 커서 위치를 유지한다.
+ function setupBudgetAmount(control,initial){
+   control.type='text';control.inputMode='numeric';control.autocomplete='off';control.required=true;
+   control.value=fmt(initial);
+   control.addEventListener('input',event=>{
+     const raw=control.value,digits=raw.replace(/,/g,'');
+     const valid=/^\d+$/.test(digits)&&Number.isSafeInteger(Number(digits));
+     control.setCustomValidity(raw&&!valid?'금액은 원 단위 정수로 입력하세요.':'');
+     if(!valid)return;
+     const formatted=fmt(Number(digits));
+     if(raw===formatted)return;
+     const right=raw.slice(control.selectionStart).replace(/,/g,'').length;
+     let pos=formatted.length;
+     for(let remaining=right;remaining&&pos>0;){
+       if(formatted[--pos]!==',')remaining--;
+     }
+     if(event.inputType==='deleteContentBackward'&&formatted[pos-1]===',')pos--;
+     control.value=formatted;
+     control.setSelectionRange(pos,pos)
+   })
+ }
  function promptFields(title,fields,save,description='',action='national',preview){
   const allowed=()=>r.consoleMode===mode&&(action==='report'||(action==='rules'?r.canSetRules():action==='budget'?editableBudget():r.isNational));
   if(!allowed())return;
@@ -69,17 +90,25 @@
   fields.forEach(([key,label,v])=>{
     const select=Array.isArray(v),control=node(select?'select':'input');
     if(select)v.forEach(([k,txt])=>control.add(new Option(txt,k)));
+    else if(action==='budget'&&key==='amount')setupBudgetAmount(control,v);
     else {control.type='number';control.value=v;control.min=0;control.step=1;control.required=true}
     control.name=key;
     const field=node('label',label);field.append(control);area.append(field);
   });
+  const readFields=()=>{
+    const values=Object.fromEntries(new FormData(form));
+    if(action==='budget'){
+      const digits=values.amount.replace(/,/g,'');
+      values.amount=/^\d+$/.test(digits)?digits:NaN
+    }
+    return values
+  };
   if(preview){
     const panel=node('div',null,'budget-preview');
     panel.setAttribute('aria-live','polite');
     const draw=()=>{
       $('error').textContent='';
-      const values=Object.fromEntries(new FormData(form));
-      const {lines,error}=preview(values);
+      const {lines,error}=preview(readFields());
       panel.replaceChildren(node('h3','변경 전후'));
       const list=node('div',null,'budget-preview-list');
       const headings=node('div',null,'budget-preview-row budget-preview-heading');
@@ -101,7 +130,7 @@
     submit.disabled=true;
     try{
       if(!allowed())throw Error('조회 및 변경 권한을 확인하세요.');
-      await save(Object.fromEntries(new FormData(form)));
+      await save(readFields());
       dialog.close();
     }catch(e){$('error').textContent=e.message}
     finally{submit.disabled=false}

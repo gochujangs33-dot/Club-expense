@@ -282,7 +282,19 @@ async function main(){
     await portal.locator('#editor').waitFor({state:'hidden'});
     assert.equal(await call('owner','clubTotalBudget'),42000000);
     await portal.getByRole('button',{name:'예산 이동',exact:true}).first().click();
-    await portal.locator('select[name=to]').selectOption('naju');await portal.locator('input[name=amount]').fill('1000000');
+    await portal.locator('select[name=to]').selectOption('naju');
+    const transferInput=portal.locator('input[name=amount]');
+    await transferInput.fill('');
+    await transferInput.pressSequentially('1000');
+    assert.equal(await transferInput.inputValue(),'1,000');
+    await transferInput.pressSequentially('000');
+    assert.equal(await transferInput.inputValue(),'1,000,000');
+    await transferInput.press('Home');
+    await transferInput.press('ArrowRight');
+    await transferInput.press('2');
+    assert.equal(await transferInput.inputValue(),'12,000,000');
+    await transferInput.press('Backspace');
+    assert.equal(await transferInput.inputValue(),'1,000,000');
     assert.match(await portal.locator('.budget-preview').innerText(),/동탄 배정 예산[\s\S]*42,000,000원[\s\S]*41,000,000원/);
     assert.match(await portal.locator('.budget-preview').innerText(),/나주 배정 예산[\s\S]*30,000,000원[\s\S]*31,000,000원/);
     await portal.locator('#editor [type=submit]').click();await portal.locator('#editor').waitFor({state:'hidden'});
@@ -735,13 +747,16 @@ async function main(){
     await view.locator('#year').selectOption(String(year+1));
     const totalButton=view.getByRole('button',{name:'총예산 설정'});
     const submitBudget=async amount=>{
-      await view.locator('#editor input[name=amount]').fill(String(amount));
+      const input=view.locator('#editor input[name=amount]');
+      await input.fill(String(amount));
+      assert.equal(await input.inputValue(),Number(String(amount).replaceAll(',','')).toLocaleString('ko-KR'));
       await view.locator('#editor [type=submit]').click();
       await view.locator('#editor').waitFor({state:'hidden'});
     };
     const targetRow=name=>view.locator('.area-summary tbody tr').filter({hasText:name});
     await view.locator('#scope').selectOption('naju');
     await totalButton.click();
+    assert.equal(await view.locator('#editor input[name=amount]').inputValue(),'46,000,000');
     await view.locator('#editor input[name=amount]').fill('45000000');
     assert.match(await view.locator('.budget-preview-error').innerText(),/46,000,000원/);
     await submitBudget(60000000);
@@ -751,7 +766,7 @@ async function main(){
     assert.equal(await targetRow('나주').locator('[data-label="배정 예산"]').innerText(),'9,000,000원');
     await targetRow('나주').getByRole('button',{name:'예산 이동'}).click();
     await view.locator('#editor select[name=to]').selectOption('yeouido');
-    await submitBudget(2000000);
+    await submitBudget('2,000,000');
     await view.locator('#scope').selectOption('');
     assert.equal(await view.locator('.national-metrics strong').nth(3).innerText(),'5,000,000원');
     assert.equal(await targetRow('여의도').locator('[data-label="배정 예산"]').innerText(),'2,000,000원');
