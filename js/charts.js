@@ -560,22 +560,6 @@
     let overallMonthlyChartInstance = null;
 
     // ── 월별 클럽 지출 현황 (막대 그래프) ────────────────────────────────
-    // 필터 적용 뒤 실제로 그릴 값이 없는 차트만 안내한다. 차트 크기와 렌더링 순서는 유지한다.
-    function chartEmptyState(canvas, empty, message) {
-        const wrap = canvas.parentElement;
-        let note = wrap.querySelector('.chart-empty-note');
-        if (!empty) {
-            note?.remove();
-            return;
-        }
-        if (!note) {
-            note = document.createElement('p');
-            note.className = 'chart-empty-note';
-            wrap.append(note);
-        }
-        note.textContent = message;
-    }
-
     // 전체 클럽 선택 시: 월별 x축, 클럽별 막대로 그룹화하여 비교
     // 특정 클럽 선택 시: 해당 클럽의 월별 지출액만 표시
     function renderOverallMonthlyChart(historyList, animateEntrance = false) {
@@ -659,7 +643,6 @@
         const maxTotal = Math.max(0, ...monthTotals);
 
         if (overallMonthlyChartInstance) overallMonthlyChartInstance.destroy();
-        chartEmptyState(canvas, !labels.length || !sortedClubs.length, '선택한 연도와 클럽에 표시할 월별 지출이 없습니다.');
         overallMonthlyChartInstance = new Chart(canvas.getContext('2d'), {
             type: 'bar',
             data: { labels, datasets },
@@ -964,7 +947,6 @@
         });
 
         if (categoryPieChartInstance) categoryPieChartInstance.destroy();
-        chartEmptyState(canvas, eventCost + facilityCost + prizeCost === 0, '비용 항목이 등록되면 항목별 비중이 표시됩니다.');
         if (eventCost + facilityCost + prizeCost === 0) return;
 
         const total = eventCost + facilityCost + prizeCost;
@@ -1102,7 +1084,6 @@
         if (selfPayTrendChartInstance) {
             selfPayTrendChartInstance.destroy();
         }
-        chartEmptyState(canvas, !labels.length, '선택한 조건에 해당하는 월별 정산 내역이 없습니다.');
         if (labels.length === 0) return;
 
         selfPayTrendChartInstance = new Chart(canvas.getContext('2d'), {
@@ -1202,7 +1183,6 @@
         const clubColorMap = getClubColorMap();
 
         if (clubActivityChartInstance) clubActivityChartInstance.destroy();
-        chartEmptyState(canvas, !labels.length, '클럽을 선택하면 정산 횟수를 확인할 수 있습니다.');
         if (labels.length === 0) return;
 
         clubActivityChartInstance = new Chart(canvas.getContext('2d'), {
@@ -1314,7 +1294,6 @@
             .sort((a, b) => b[1] - a[1]);
 
         if (clubUniqueAttendeesChartInstance) clubUniqueAttendeesChartInstance.destroy();
-        chartEmptyState(canvas, !sorted.length, '선택한 조건에 표시할 참석자 정보가 없습니다.');
         if (sorted.length === 0) return;
 
         const labels = sorted.map(([name]) => name);

@@ -37,12 +37,6 @@ async function main(){
   const email='join'+Date.now()+'@mmm.com', employee='X'+Date.now(),sample='가입검증'+Date.now();
   await call('owner','settlements/000000/directory',{[sample]:{id:employee,ids:[employee]}});
   await p.goto(url);
-  await click('[data-view=login] .layout-switch');
-  await p.reload();
-  await p.locator('[data-view=login] .layout-switch').waitFor();
-  assert.equal(await p.locator('[data-view=login] .layout-switch').innerText(),'새 화면');
-  await click('[data-view=login] .layout-switch');
-  await p.locator('html.refined').waitFor();
   await click('[data-goto=new]');
   await p.locator('#na-new-name').fill(sample);
   await p.waitForFunction(()=>document.getElementById('na-new-empid').value!=='');
@@ -70,39 +64,8 @@ async function main(){
   await login({email,password:people.member.password});
   assert.match(await p.locator('h1').first().innerText(),expanded?/나주/:/동탄/);
   await login(people.chair,true);
-  // 화면 전환은 폼을 다시 만들거나 정산 계산을 다시 시작하지 않는다.
-  const layoutToggle=p.locator('.app-header .layout-switch');
-  assert.equal(await layoutToggle.innerText(),'기존 화면');
-  await click('[data-jump=add-expense-card]');
-  assert.equal(await p.evaluate(()=>document.activeElement.closest('.card')?.id),'add-expense-card');
-  await p.fill('#expense-desc-input','전환 중 입력 유지');
-  await layoutToggle.click();
-  assert.equal(await p.locator('#tab-settlement .work-links').isVisible(),false);
-  assert.equal(await p.inputValue('#expense-desc-input'),'전환 중 입력 유지');
-  await layoutToggle.click();
-  assert.equal(await p.inputValue('#expense-desc-input'),'전환 중 입력 유지');
-  await p.fill('#expense-desc-input','');
-  await click('[data-jump=add-attendee-card]');
-  assert.ok(await p.locator('#tab-attendees').isVisible());
-  await click('#settlement-tab-btn');
   await click('#header-admin-mode-btn');await click('#admin-tab-btn');
   await p.waitForTimeout(600);
-  await click('[data-jump=club-management-card]');
-  await click('#club-management-card .card-collapse-btn');
-  await click('[data-jump=club-management-card]');
-  assert.ok(await p.locator('#club-total-budget-input').isVisible());
-  for(const width of [320,390,768,1440]){
-    await p.setViewportSize({width,height:844});
-    for(const id of ['.app-header','#club-table-wrapper','#users-management-card']){
-      const delta=await p.locator(id).evaluate(el=>el.scrollWidth-el.clientWidth);
-      assert.ok(delta<=1,id+' '+width+'px에서 '+delta+'px 넘침');
-    }
-  }
-  await p.setViewportSize({width:1440,height:900});
-  await click('#charts-tab-btn');
-  await p.locator('#category-pie-chart + .chart-empty-note').waitFor();
-  await click('#admin-tab-btn');
-  console.log('정산 입력 유지, 기존 화면 복귀, 관리자 바로가기 및 모바일 클럽 예산표 검증 통과');
   console.log(await p.locator('#regional-office').innerText());
   assert.ok(await p.locator('#regional-office').isVisible());
   await p.getByRole('button',{name:'연도별 보관 · 백업'}).click();
@@ -467,18 +430,6 @@ async function main(){
   assert.equal(await view.locator('#scope').inputValue(),'');
   assert.equal(await view.locator('.area-summary tr[data-status="preparing"]').count(),expanded?0:2);
   assert.equal(await view.locator('.national-metrics strong').count(),5);
-  const guideText=view.locator('.budget-guide p');
-  assert.equal(await guideText.isVisible(),false);
-  await view.locator('.guide-toggle').click();
-  assert.ok(await guideText.isVisible());
-  await view.locator('.guide-toggle').click();
-  const sameMetrics=await view.locator('.national-metrics strong').allTextContents();
-  await view.locator('.layout-switch').click();
-  await p.locator('html:not(.refined)').waitFor();
-  assert.ok(await guideText.isVisible());
-  await view.locator('.layout-switch').click();
-  await p.locator('html.refined').waitFor();
-  assert.deepEqual(await view.locator('.national-metrics strong').allTextContents(),sameMetrics);
   assert.equal(await view.getByLabel('미배정 예산을 지역에 배정').isDisabled(),!expanded);
   assert.equal(await view.getByRole('button',{name:'총예산 설정'}).isVisible(),true);
   assert.equal(await view.locator('.area-summary tfoot td[data-label="실참여자"]').innerText(),'1명');
