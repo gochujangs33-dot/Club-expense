@@ -1,0 +1,471 @@
+/* 공통 화면 선택. 기존 화면에서는 전환 버튼 외에 개편 스타일과 바로가기를 사용하지 않는다. */
+.work-links, .guide-toggle { display:none }
+button.layout-switch {
+    cursor:pointer; font-family:inherit; font-size:13px; font-weight:600; line-height:1.35;
+    color:var(--text-secondary,#425473); border:1px solid var(--card-border,#ced7e6);
+    background:var(--card-bg,#fff); padding:7px 11px; border-radius:8px; white-space:nowrap;
+}
+.layout-switch[hidden] { display:none }
+[data-view=login] .layout-switch { float:right }
+header:has(#back) .layout-switch { margin-left:auto }
+@media(max-width:600px) {
+    header:has(#back) { gap:6px }
+    header:has(#back) .layout-switch, header #back { font-size:12px; padding:8px }
+}
+
+/* 같은 기기에서 다크·라이트 테마와 화면 배치를 독립적으로 고른다. */
+html.refined {
+    --ui-blue:#255ad7;
+    --ui-blue-hover:#1847b8;
+    --ui-ink:#152644;
+    --ui-soft:#eff4ff;
+    --ui-line:#d9e2f0;
+    --ui-panel:#fff;
+    --ui-muted:#526580;
+    --ui-action:#204eba;
+    --ui-good:#00755f;
+    --ui-focus:#2970e0;
+    --ui-shadow:0 2px 5px #1c335307,0 7px 18px #1c335304;
+    --ui-ease-out:cubic-bezier(.23,1,.32,1);
+    --ui-font:"Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+}
+html.refined[data-app-theme=dark] {
+    color-scheme:dark;
+    --ui-ink:#edf3ff;
+    --ui-soft:#1a3153;
+    --ui-panel:#142137;
+    --ui-line:#2e415c;
+    --ui-muted:#b3c4dd;
+    --ui-action:#92bdff;
+    --ui-good:#63e2c3;
+    --ui-focus:#87b9ff;
+    --ui-shadow:0 5px 14px #040b141a;
+    --bg-dark:#0b1425;
+    --bg-darker:#0e192c;
+}
+html.refined[data-app-theme=light] {
+    --bg-dark:#f3f6fb;
+    --bg-darker:#fff;
+}
+html.refined[data-app-theme] {
+    --card-bg:var(--ui-panel);
+    --card-border:var(--ui-line);
+    --text-primary:var(--ui-ink);
+    --text-secondary:var(--ui-muted);
+    --text-muted:var(--ui-muted);
+    --color-primary:var(--ui-blue);
+    --color-primary-light:var(--ui-action);
+    --color-secondary:var(--ui-action);
+    --shadow-premium:var(--ui-shadow);
+    --font-heading:var(--ui-font);
+    --font-body:var(--ui-font);
+}
+html.refined body {
+    font-family:var(--ui-font);
+    font-variant-numeric:tabular-nums;
+    letter-spacing:-.015em;
+    word-break:keep-all;
+    overflow-wrap:anywhere;
+}
+html.refined[data-app-theme] body { background:var(--bg-dark) }
+.refined .background-decor { display:none }
+.refined :is(button,input,select,textarea) { font-variant-numeric:tabular-nums }
+.refined :is(input,textarea)::placeholder { color:var(--ui-muted); opacity:1 }
+.refined :is(button,select,input,a,textarea,summary,[tabindex]):focus-visible {
+    outline:3px solid var(--ui-focus) !important; outline-offset:2px;
+}
+.refined :is(input,textarea) { caret-color:var(--ui-action) }
+.refined ::selection { color:white; background:#2457bb }
+.refined button { transition:background-color 150ms ease,border-color 150ms ease,color 150ms ease,scale 120ms var(--ui-ease-out) }
+.refined button:disabled { cursor:not-allowed }
+.refined .app-container { max-width:1240px }
+@media(min-width:1024px) {
+    .refined .app-container:has(:is(#tab-admin,#tab-directory,#tab-club-history,#tab-charts):not(.hidden)) {
+        max-width:min(1840px,calc(100vw - 2.5rem));
+    }
+}
+
+/* 계정과 업무 범위를 분리하고 클럽 선택과 연도를 항상 함께 보여 준다. */
+.refined .app-header {
+    display:grid; grid-template-columns:auto minmax(0,1fr) auto;
+    grid-template-areas:"brand brand account" "year club last";
+    text-align:left; align-items:center; gap:14px 12px;
+    margin:0 0 16px;
+}
+.refined .logo-area { grid-area:brand; margin:0; min-width:0; gap:9px }
+.refined .logo-area .logo-icon { font:900 25px/1 var(--ui-font) !important; letter-spacing:-.06em; color:#f63747 !important }
+.refined .app-header h1 {
+    font-size:24px; color:var(--ui-ink); -webkit-text-fill-color:currentColor;
+    background:none; white-space:normal !important; letter-spacing:-.04em; line-height:1.3;
+}
+.refined #login-status-wrapper { grid-area:account; margin:0 !important; gap:6px !important; justify-content:flex-end !important }
+.refined #last-login-info { grid-area:last; margin:0 !important; font-size:13px !important; text-align:right !important }
+.refined .app-header :is(#header-admin-mode-btn,#feedback-open-btn,#national-open,#header-logout-btn,.layout-switch),
+.refined .header-theme-control {
+    background:var(--ui-panel) !important; color:var(--ui-ink) !important;
+    border:1px solid var(--ui-line) !important; border-radius:8px !important;
+    box-shadow:none !important; padding:6px 10px !important; font:600 13px/1.4 var(--ui-font) !important;
+    min-height:35px;
+}
+.refined .app-header :is(#header-admin-mode-btn,#national-open) { color:var(--ui-action) !important }
+.refined .header-theme-control { padding:3px !important }
+.refined .header-theme-control .admin-theme-btn { border-radius:5px; color:var(--ui-muted); font-size:12px; padding:5px 9px }
+.refined .header-theme-control .admin-theme-btn.active { color:#fff; background:var(--ui-blue); box-shadow:none }
+.refined #login-status-badge { background:none; border:0; color:var(--ui-muted); padding:4px; font-size:13px }
+.refined .header-year-control-row { grid-area:year; margin:0 }
+html.refined .app-header .header-year-selector { padding:0; border:0; background:none; gap:10px }
+html.refined .app-header .header-year-label { font-size:14px; color:var(--ui-muted) }
+.refined .club-name-wrapper { grid-area:club; margin:0; justify-content:start; min-width:0; flex-wrap:wrap }
+.refined .app-header :is(#club-name-select,#global-year-picker-btn) {
+    background:var(--ui-panel) !important; border-radius:9px; border:1px solid var(--ui-line);
+    box-shadow:none; font:700 16px/1.3 var(--ui-font); color:var(--ui-ink) !important;
+    padding:8px 14px !important; height:44px; text-align:left; text-align-last:auto; letter-spacing:-.01em;
+}
+.refined #club-name-select { appearance:auto; -webkit-appearance:menulist; max-width:100%; width:min(100%,320px) }
+.refined .new-club-input-row { max-width:100%; flex-basis:100% }
+.refined .new-club-input-row input { min-width:0 }
+.refined .tab-nav {
+    display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:5px;
+    padding:5px; margin:0 0 18px; border:1px solid var(--ui-line);
+    background:var(--ui-panel); border-radius:13px; box-shadow:var(--ui-shadow);
+}
+html.refined .tab-nav .tab-btn {
+    color:var(--ui-muted); background:transparent; border:0; box-shadow:none;
+    font:650 15px/1.35 var(--ui-font); border-radius:9px; min-height:43px;
+    letter-spacing:-.025em; padding:8px 5px; transform:none;
+}
+html.refined .tab-nav .tab-btn.active { color:white; background:var(--ui-blue) }
+.refined .tab-btn span { color:inherit }
+.refined .work-links { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin:0 0 14px }
+.refined .work-links button {
+    color:var(--ui-action); border:1px solid var(--ui-line); border-radius:8px; background:var(--ui-panel);
+    padding:7px 12px; font:650 14px/1.45 var(--ui-font); cursor:pointer; min-height:37px;
+}
+.refined .work-links button::after { content:"↘"; font-size:.94em; margin-left:8px }
+.refined .work-links button[data-tab-target]::after { content:"→" }
+.refined .card { scroll-margin-top:16px }
+.refined .card h2[tabindex="-1"]:focus { outline:none !important; color:var(--ui-action) }
+@media(max-width:1179px) {
+    .refined .app-header { grid-template-areas:"brand brand last" "account account account" "year club club"; gap:10px 8px }
+    .refined #login-status-wrapper { justify-content:flex-start !important }
+}
+@media(max-width:760px) {
+    .refined .app-header { grid-template-columns:auto minmax(0,1fr); grid-template-areas:"brand brand" "account account" "year club" "last last"; gap:8px; margin-bottom:10px }
+    .refined .logo-area { width:100% }
+    .refined .logo-area #feedback-open-btn { margin-left:auto !important }
+    .refined .app-header h1 { font-size:20px !important }
+    .refined .logo-area .logo-icon { font-size:21px !important }
+    .refined .app-header .header-year-label { display:none }
+    .refined .app-header #global-year-picker-btn { padding-inline:10px !important }
+    .refined #last-login-info { text-align:left !important; font-size:12px !important }
+    .refined .tab-nav { grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px; margin-bottom:12px }
+    html.refined .tab-nav .tab-btn { font-size:14px }
+    .refined .work-links { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; margin-bottom:12px }
+    .refined .work-links button { padding:6px 2px; font-size:14px; min-height:42px }
+    .refined .work-links button::after { margin-left:4px }
+}
+@media(max-width:360px) {
+    .refined .work-links button::after { display:none }
+    html.refined .tab-nav .tab-btn { font-size:13px }
+}
+
+/* 정산, 명부, 이력, 관리자와 로그인 */
+.refined .app-container .card:not(.chart-card-glow),
+.refined .modal-content-card.card,
+.refined #tab-charts .chart-card-glow {
+    background:var(--ui-panel); border:1px solid var(--ui-line);
+    border-radius:15px; box-shadow:var(--ui-shadow); transition:border-color 150ms ease;
+}
+.refined .app-container .card-header { gap:9px; border-color:var(--ui-line); margin-bottom:16px; padding-bottom:12px }
+.refined .app-container .card-header h2 { color:var(--ui-ink); font:700 18px/1.4 var(--ui-font); letter-spacing:-.035em }
+.refined .card-header .card-icon { display:none }
+.refined .card-header .header-left { gap:0 }
+.refined .app-container .card-header .card-collapse-btn { margin-left:auto; color:var(--ui-action); background:var(--ui-soft); border-color:var(--ui-line); min-width:35px; min-height:35px }
+.refined .app-container .card.collapsed .card-header { padding-bottom:0; margin:0 }
+.refined .app-container .input-group label,
+.refined .app-container .input-group > label { font-size:14px; line-height:1.45; color:var(--ui-ink); font-weight:600 }
+.refined .app-container .input-hint,.refined #event-photo-status {
+    font-size:13px !important; line-height:1.55; color:var(--ui-muted);
+}
+.refined #event-photo-status { margin:0 0 14px !important }
+.refined .app-container .input-group :is(input:not([type=checkbox],[type=radio],[type=file],[type=hidden]),select),
+.refined .app-container textarea {
+    background-color:var(--bg-darker); color:var(--ui-ink); border:1px solid var(--ui-line);
+    font-size:16px; border-radius:9px; min-height:44px; min-width:0;
+    transition:border-color 150ms ease,box-shadow 150ms ease;
+}
+.refined .app-container .input-group input[readonly] { background-color:var(--bg-dark); opacity:1 }
+.refined .input-group :is(input,select):focus { border-color:var(--ui-action) }
+.refined :is(#expense-amount-input,#club-total-budget-input,#prev-prize-input) { font-weight:700 }
+.refined .app-container :is(.btn-primary,.btn-primary-sm),
+.refined .nat-btn-primary { background:var(--ui-blue); color:white; font-weight:700; border:0; border-radius:9px; box-shadow:none; font-size:15px }
+.refined .app-container :is(.btn-primary,.btn-primary-sm):disabled { opacity:.56 }
+.refined .app-container .btn-secondary,
+.refined #tab-admin .admin-mode-header-actions button {
+    border-color:var(--ui-line) !important; color:var(--ui-action) !important; background:var(--ui-soft) !important;
+    font-size:14px !important; border-radius:8px; box-shadow:none;
+}
+.refined #tab-admin .admin-mode-header-actions button { min-height:38px }
+.refined .app-container .empty-state { padding:26px 10px; color:var(--ui-muted); font-size:15px }
+.refined .app-container .empty-state .empty-icon { display:none }
+.refined #list-card .empty-state { border-radius:10px; border:1px dashed var(--ui-line); background:var(--bg-dark) }
+.refined #list-card .empty-state p { font-size:15px; color:var(--ui-muted); margin:0 }
+.refined #result-card .summary-label,.refined #result-card .detail-row { font-size:15px }
+.refined #result-card .summary-item { gap:10px; flex-wrap:wrap }
+.refined #result-final-support,
+.refined #result-per-person-box #result-per-person-self-pay {
+    font-size:24px !important; color:var(--ui-action); background:none !important;
+    -webkit-text-fill-color:currentColor !important; letter-spacing:-.025em;
+}
+.refined #result-card #result-per-person-box {
+    background:var(--ui-soft) !important; border:1px solid var(--ui-line) !important; box-shadow:none !important;
+}
+.refined #result-card #result-per-person-box :is(.summary-label,#result-per-person-self-pay) { color:var(--ui-action) !important }
+.refined #result-card #result-per-person-box.no-self-pay :is(.summary-label,#result-per-person-self-pay) { color:var(--ui-good) !important }
+.refined #result-card #result-per-person-policy-note { color:var(--ui-muted) !important; font-size:14px !important }
+.refined #result-card .result-details .detail-row.sub { font-size:14px; color:var(--ui-muted) }
+.refined .app-container :is(.history-stat,.expense-row,.club-usage-card) { border-color:var(--ui-line); box-shadow:none }
+.refined .app-container :is(.history-stat,.expense-row) { font-size:14px }
+.refined #new-auth-modal .nat-card { border:1px solid var(--ui-line); background:var(--ui-panel); color:var(--ui-ink); max-height:94dvh; width:min(446px,94vw) }
+.refined #new-auth-modal .nat-title { letter-spacing:-.04em; margin:0 0 6px; color:var(--ui-ink) }
+.refined #new-auth-modal .nat-lock { background:var(--ui-soft); color:var(--ui-action); border-radius:12px; margin-bottom:16px }
+.refined #new-auth-modal :is(.nat-input,.nat-email) { font-size:16px; border-color:var(--ui-line); background:var(--bg-darker) }
+.refined #new-auth-modal :is(.nat-desc,.nat-check small,.nat-cache-btn,.nat-version) { color:var(--ui-muted) }
+.refined #new-auth-modal .nat-cache-btn { border:0; background:transparent; margin-top:12px; font-size:13px }
+.refined #new-auth-modal .nat-check { align-items:center; line-height:1.5 }
+.refined #new-auth-modal .nat-check input { accent-color:var(--ui-blue) }
+
+/* 지역 요약은 클럽 배정 합계가 기준이다. 음수·한도 경고는 원래 표시 색상을 우선한다. */
+.refined .admin-themed-pane[data-admin-theme] {
+    --dashboard-text:var(--ui-ink); --dashboard-subtext:var(--ui-muted); --dashboard-muted:var(--ui-muted);
+    --dashboard-bg:var(--bg-dark); --dashboard-panel:var(--ui-panel); --dashboard-border:var(--ui-line);
+    --dashboard-shadow:var(--ui-shadow);
+}
+.refined .app-container #tab-admin, .refined #tab-charts .charts-dashboard-shell {
+    border:0; background:none; padding:0; box-shadow:none;
+}
+.refined #tab-admin .admin-mode-title { color:var(--ui-ink); background:none; -webkit-text-fill-color:currentColor; font:750 22px/1.4 var(--ui-font) }
+.refined #tab-admin > .admin-stats-grid {
+    background:var(--ui-panel); border:1px solid var(--ui-line); border-radius:14px;
+    gap:0; padding:16px 0; box-shadow:var(--ui-shadow); margin:14px 0;
+}
+.refined #tab-admin > .admin-stats-grid .stat-card {
+    border:0; border-radius:0; background:none; box-shadow:none;
+    padding:2px 20px; min-width:0;
+}
+.refined #tab-admin > .admin-stats-grid .stat-card + .stat-card { border-left:1px solid var(--ui-line) }
+.refined #tab-admin .stat-label { font-size:15px; font-weight:600; color:var(--ui-muted) }
+.refined #tab-admin > .admin-stats-grid .stat-val {
+    font-size:25px; letter-spacing:-.025em; line-height:1.35; color:var(--ui-ink);
+    margin-top:2px; white-space:normal; overflow-wrap:anywhere;
+}
+.refined #tab-admin #admin-remaining-budget { color:var(--ui-good) }
+.refined #tab-admin #club-management-card .card-body > .input-row:first-child {
+    background:var(--ui-soft); border:1px solid var(--ui-line);
+    margin:0 0 16px; padding:14px; border-radius:11px; align-items:center !important;
+}
+.refined #tab-admin #club-budget-summary-label { font-size:14px !important }
+.refined #tab-admin #club-budget-summary { font-size:16px !important; white-space:normal }
+.refined #tab-admin #save-club-total-budget-btn { padding:8px 18px; white-space:nowrap }
+.refined #tab-admin #club-total-budget-status { color:var(--ui-good) !important }
+.refined #tab-admin .club-th { font-size:13px }
+.refined #tab-admin :is(.club-item-row,.users-table) button { min-height:32px; font-size:13px }
+.refined #tab-charts :is(.charts-kpi-card,.charts-filter-card) { border-radius:12px; border-color:var(--ui-line); background:var(--ui-panel); box-shadow:none }
+.refined #tab-charts .charts-kpi-label { font-size:14px; color:var(--ui-muted) }
+.refined #tab-charts .charts-kpi-val { color:var(--ui-ink); letter-spacing:-.02em }
+.refined #tab-charts .chart-card-glow h3 { color:var(--ui-ink); font-size:16px }
+.refined #tab-charts .chart-card-glow::before { display:none }
+@media(max-width:868px) {
+    .refined #tab-admin > .admin-stats-grid { grid-template-columns:repeat(2,minmax(0,1fr)); row-gap:16px; padding:14px 0 }
+    .refined #tab-admin > .admin-stats-grid .stat-card { padding:0 12px }
+    .refined #tab-admin > .admin-stats-grid .stat-card:nth-child(odd) { border-left:0 }
+    .refined #tab-admin > .admin-stats-grid .stat-val { font-size:19px }
+    .refined #tab-admin .stat-label { font-size:14px }
+    .refined .app-container .card-header h2 { font-size:17px }
+    .refined .app-container .card:not(.chart-card-glow) { padding:16px 14px; margin-bottom:14px }
+    .refined .app-container .card-header .header-split { gap:8px; flex-wrap:wrap }
+    .refined #tab-admin .admin-mode-header-actions { flex-wrap:wrap; gap:6px }
+    .refined #tab-admin .admin-mode-header-actions button { font-size:13px !important }
+    .refined #new-auth-modal .nat-body { padding:20px 18px }
+    .refined #tab-admin :is(.club-item-row,.users-table) button { min-height:38px }
+}
+@media(max-width:480px) {
+    .refined #tab-admin #club-management-card .card-body > .input-row:first-child { align-items:stretch !important }
+    .refined .app-container .card-header .card-toggle-label { font-size:13px }
+    .refined #tab-admin #save-club-total-budget-btn { padding-inline:12px }
+}
+
+/* 전국 현황과 모든 분석·결산 메뉴 */
+.refined body[data-page] { background:#f3f6fb; color:var(--ui-ink); letter-spacing:-.025em }
+.refined body[data-page] header h1 { letter-spacing:-.04em }
+.refined body[data-page] header small { background:#e6eefc; color:#28539c }
+.refined body[data-page] #menu { background:#172b4a; border-radius:12px; box-shadow:var(--ui-shadow) }
+.refined body[data-page] #menu button.active { color:#15499f }
+.refined body[data-page] button.primary { background:var(--ui-blue); border-color:var(--ui-blue); box-shadow:none }
+.refined body[data-page] main>.tools :is(button,select) { border-radius:9px }
+.refined body[data-page] #output > section:not(.national-metrics) { border-radius:15px; box-shadow:var(--ui-shadow); border-color:var(--ui-line) }
+.refined body #output > section.budget-guide {
+    padding:7px 15px; background:var(--ui-soft); border-color:#ccdbf9; margin:12px 0;
+}
+.refined .budget-guide h2 { display:flex; align-items:center; justify-content:space-between; font-size:16px; margin:0 !important }
+.refined .guide-toggle { display:inline-block; min-height:35px; padding:4px 10px; font-size:14px; color:var(--ui-action); background:transparent; border-color:transparent }
+.refined .guide-toggle::after { content:"⌄"; margin-left:6px }
+.refined .guide-toggle[aria-expanded=true]::after { content:"⌃" }
+.refined .budget-guide h2:has([aria-expanded=false]) ~ * { display:none }
+.refined .budget-guide :is(p,small) { margin:6px 0; line-height:1.65 }
+.refined .national-metrics {
+    background:#192e50; border-radius:14px; box-shadow:0 4px 10px #243b6014;
+    margin:12px 0 16px; padding-block:20px;
+}
+.refined .national-metrics strong { letter-spacing:-.025em }
+.refined .national-metrics .usage { background:#f6f9ff; font-size:.85em }
+.refined .national-metrics :is(.budget-total-edit,.unallocated-drag) { min-height:39px; font-weight:700; padding-inline:14px }
+.refined .national-metrics .budget-total-edit { color:#1a4289 }
+.refined .national-metrics .unallocated-drag:enabled { color:#073e38; background:#88f1df; border-color:#88f1df }
+.refined .national-metrics .unallocated-drag:disabled { color:#d4deee; background:#ffffff0a; border-color:#617395; opacity:1 }
+.refined .national-metrics small { font-size:13px; color:#d6e3f7 }
+.refined .overview-panel .area-summary tfoot { background:#eaf1ff }
+.refined .overview-panel .area-summary td:nth-child(6) { color:var(--ui-action) }
+.refined .overview-panel .area-summary td:nth-child(2) { font-weight:700 }
+.refined .overview-panel .area-summary .budget-actions button { min-height:37px; border-radius:8px; font-weight:650 }
+.refined .overview-panel .budget-actions button:disabled { background:#f3f5f8; color:#667489; border-color:#e9ecf2; opacity:1 }
+.refined .overview-panel .budget-actions button:first-child:enabled { background:#e8efff; border-color:#cddffd; color:#174eab }
+.refined .overview-panel .budget-actions button:last-of-type:enabled { color:#fff; background:var(--ui-blue); border-color:var(--ui-blue) }
+.refined .overview-panel .area-summary .budget-drop-active { background:#e4faf4 !important; outline:3px dashed #0b816c }
+.refined #editor:has(.budget-preview) { width:min(95%,580px) }
+.refined #editor input[name=amount] { font-size:20px; font-weight:700; color:var(--ui-action); border-color:#89afea; background:#f8faff }
+.refined .budget-preview { background:#eff5ff }
+.refined .budget-preview-row strong { color:var(--ui-action) }
+.refined #editor .tools button { min-height:43px; min-width:88px }
+.refined #editor #error:empty { margin:0 }
+@media(min-width:1280px) {
+    .refined .overview-panel .area-summary :is(td,th) { font-size:15px; letter-spacing:-.025em }
+    .refined .overview-panel .area-summary th { font-size:14px }
+    .refined .overview-panel .area-summary .budget-actions button { font-size:14px }
+}
+@media(min-width:600px) {
+    .refined .budget-preview-list { font-size:16px; row-gap:12px }
+}
+@media(max-width:960px) {
+    .refined .overview-panel .area-summary .budget-actions button { min-height:42px; padding:7px 9px }
+    .refined .overview-panel .budget-actions { justify-content:flex-end }
+}
+@media(max-width:600px) {
+    .refined body[data-page] header h1 { flex:auto; margin:10px 0; font-size:18px }
+    .refined body[data-page] header small { background:none; padding:0; margin-top:3px; font-size:12px }
+    .refined body[data-page] header :is(.layout-switch,#back) { min-height:37px }
+    .refined body[data-page] #menu button { min-height:38px }
+    .refined body[data-page] main>.tools { margin:10px 0; row-gap:7px }
+    .refined .national-metrics { padding-block:14px; row-gap:14px }
+    .refined .budget-guide h2 { font-size:15px }
+    .refined .national-metrics small { font-size:12px }
+    .refined .national-metrics :is(.budget-total-edit,.unallocated-drag) { min-height:42px }
+    .refined #editor input[name=amount] { font-size:18px; padding-inline:7px }
+}
+@media(max-width:379px) {
+    .refined body[data-page] header {
+        display:grid; grid-template-columns:1fr auto; gap:4px 8px; padding-bottom:8px;
+    }
+    .refined body[data-page] header h1 { grid-column:1/-1; margin:8px 0 2px }
+}
+@media(hover:hover) and (pointer:fine) {
+    .refined .app-header :is(button.layout-switch,#feedback-open-btn,#header-admin-mode-btn,#national-open,#header-logout-btn):hover,
+    .refined .work-links button:hover, .refined .tab-nav .tab-btn:not(.active):hover {
+        background:var(--ui-soft) !important; color:var(--ui-action) !important; border-color:var(--ui-action) !important;
+    }
+    .refined button.primary:enabled:hover,.refined .app-container :is(.btn-primary,.btn-primary-sm):enabled:hover,
+    .refined .overview-panel .budget-actions button:last-of-type:enabled:hover { background:var(--ui-blue-hover) }
+    .refined .guide-toggle:hover { text-decoration:underline }
+    .refined .national-metrics .unallocated-drag:enabled:hover { background:#baffef }
+}
+@media(prefers-reduced-motion:no-preference) {
+    .refined button:enabled:active:not(:focus-visible) { scale:.98 }
+    .refined :is(dialog[open],.modal-content-card) { animation:ui-open 220ms var(--ui-ease-out) }
+    @keyframes ui-open { from { opacity:0; translate:0 6px; scale:.985 } }
+}
+@media(prefers-reduced-motion:reduce) {
+    .refined *, .refined *::before, .refined *::after { transition-duration:0s !important; animation-duration:.01ms !important; animation-iteration-count:1 !important; scroll-behavior:auto !important }
+}
+
+/* 관리자 표가 좁아지는 경우에도 정렬·필터 및 승인·예산 작업을 모두 유지한다. */
+.refined #club-table-wrapper { container:clubs / inline-size }
+.refined #club-list-container .club-item-row button { font-size:13px !important; white-space:normal !important; line-height:1.3 }
+.refined #club-list-container .club-cell-btn { min-width:0 }
+.refined #club-list-container .club-cell-btn .btn-secondary { padding-inline:2px !important }
+.refined #club-list-container .club-amount-cell { min-width:0; white-space:normal; overflow-wrap:anywhere }
+.refined #club-list-container .club-cell-actions { flex-wrap:wrap }
+.refined #club-list-container .club-cell-actions .btn-secondary { padding-inline:5px !important }
+.refined #club-list-container .club-cell-actions .is-registered { border-color:var(--ui-good) !important; color:var(--ui-good) !important }
+@container clubs (width > 955px) {
+    .refined #club-list-header, .refined #club-list-container .expense-row.club-item-row {
+        grid-template-columns:minmax(118px,1.35fr) repeat(3,minmax(96px,1fr)) 144px 62px 64px 186px !important;
+    }
+    .refined #club-list-container .club-item-row button { white-space:nowrap !important; letter-spacing:-.025em }
+}
+.refined #tab-admin :is(#rules-management-card,#users-management-card) .card-header { display:grid; grid-template-columns:minmax(0,1fr) auto }
+.refined #tab-admin #users-management-card .card-header { grid-template-columns:minmax(0,1fr) auto auto }
+.refined #tab-admin #admin-rules-year-hint { font-size:13px !important; line-height:1.6 }
+.refined #tab-admin #legacy-cleanup-btn { white-space:normal !important }
+@container clubs (max-width:955px) {
+    .refined #club-table-wrapper .club-table-content { min-width:0 }
+    .refined #club-list-header { grid-template-columns:repeat(4,minmax(0,1fr)); padding:5px; gap:5px }
+    .refined #club-list-header .club-th:not(.club-th-filterable) { display:none }
+    .refined #club-list-header .club-th-filterable { min-height:36px; padding:4px 6px; justify-content:space-between; gap:3px }
+    .refined #club-list-container { max-height:65dvh !important }
+    .refined #club-list-container .expense-row.club-item-row {
+        grid-template-columns:repeat(6,minmax(0,1fr)) !important;
+        gap:10px; padding:12px; border:1px solid var(--ui-line); background:var(--ui-panel);
+    }
+    .refined #club-list-container .club-cell-name { grid-column:1/-1 }
+    .refined #club-list-container .club-name-text { font-size:16px !important; white-space:normal; overflow-wrap:anywhere }
+    .refined #club-list-container .club-amount-cell { grid-column:span 2; flex-direction:column; font-size:15px; padding:6px; gap:4px }
+    .refined #club-list-container .club-cell-add,.refined #club-list-container .club-cell-actions { grid-column:1/-1; gap:8px }
+    .refined #club-list-container .club-cell-actions button { flex:1; margin:0; min-width:0 }
+    .refined #club-list-container .club-cell-overlimit,.refined #club-list-container .club-cell-facility-full { grid-column:span 3; gap:6px; flex-direction:column }
+    .refined #club-list-container .club-cell-budget::before { content:"배정 예산" }
+    .refined #club-list-container .club-cell-remaining::before { content:"잔여 예산" }
+    .refined #club-list-container .club-cell-prize::before { content:"상품비 사용액" }
+    .refined #club-list-container .club-cell-overlimit::before { content:"85,000원 초과 지원" }
+    .refined #club-list-container .club-cell-facility-full::before { content:"시설·장비 전액 지원" }
+    .refined #club-list-container .club-item-row > div::before { font:500 13px/1.4 var(--ui-font); color:var(--ui-muted) }
+    .refined #club-list-container .club-item-row button { min-height:40px; font-size:14px !important }
+    .refined #club-list-container .btn-move-club-budget { background:var(--ui-blue) !important; color:white !important }
+}
+@container clubs (max-width:500px) {
+    .refined #club-list-header { grid-template-columns:repeat(2,minmax(0,1fr)) }
+    .refined #club-list-container .expense-row.club-item-row .club-amount-cell {
+        grid-column:1/-1; flex-direction:row; justify-content:space-between; text-align:right; padding:5px 8px;
+    }
+}
+@media(max-width:700px) {
+    .refined #tab-admin #users-management-card .card-header { grid-template-columns:minmax(0,1fr) auto }
+    .refined #tab-admin #users-management-card .card-collapse-btn { grid-column:2; grid-row:1 }
+    .refined #tab-admin #legacy-cleanup-btn { grid-column:1/-1; margin:0 !important; justify-self:start; min-height:35px }
+    .refined #users-management-card .admin-users-table :is(td,button) { font-size:14px !important }
+    .refined #users-management-card .admin-users-table button { min-height:36px }
+}
+@media(min-width:380px) and (max-width:760px) {
+    .refined .app-header { position:relative }
+    .refined .app-header .logo-area { padding-right:83px; min-height:35px }
+    .refined .app-header .layout-switch { position:absolute; top:0; right:0; padding-inline:7px !important }
+}
+.refined #attendee-form > .input-group, .refined #directory-form > .input-group { margin-bottom:14px }
+.refined #new-auth-modal :is(.nat-input,.nat-email-input)::placeholder { color:var(--ui-muted) }
+.refined[data-app-theme=light] .app-container .btn-text-danger { color:#af263b }
+.refined #tab-charts .charts-kpi-card::after, .refined #tab-charts .charts-dashboard-eyebrow { display:none }
+.refined #tab-charts .charts-dashboard-badge { background:var(--ui-soft); box-shadow:none; color:var(--ui-action); border-radius:10px }
+.refined #tab-charts .charts-premium-grid > .card .card-header h2 { font-size:16px }
+.refined #tab-charts .charts-premium-grid > .card .chart-subtitle, .refined #tab-charts .charts-kpi-foot { color:var(--ui-muted); font-size:13px; line-height:1.4 }
+.refined #tab-charts .chart-canvas-wrap { position:relative }
+.refined #club-gathering-cartoon:empty { display:none }
+.refined #tab-charts .trend-total-card.support strong { color:var(--ui-good) }
+.refined[data-app-theme=light] #tab-charts .trend-total-card.selfpay strong { color:#b02c42 }
+.chart-empty-note { display:none }
+.refined #tab-charts .chart-canvas-wrap:has(.chart-empty-note) canvas { visibility:hidden }
+.refined .chart-empty-note {
+    position:absolute; inset:0; display:grid; place-items:center; margin:0; padding:12px;
+    border-radius:10px; color:var(--ui-muted); background:var(--bg-dark); font-size:14px; text-align:center; line-height:1.6;
+}
+@media(prefers-reduced-motion:reduce) {
+    .refined #club-gathering-cartoon { display:none !important }
+}

@@ -1,8 +1,8 @@
 /**
  * Club Expense Settlement App - Main JavaScript Logic
  */
-const APP_VERSION      = '1.7.220';
-const APP_VERSION_DATE = '2026.12.30';
+const APP_VERSION      = '1.7.221';
+const APP_VERSION_DATE = '2026.12.31';
 
 // 전역 조회 연도 상태 (기본값: 현재 연도, 'ALL'이면 전체 연도)
 let _selectedQueryYear = String(new Date().getFullYear());
@@ -768,7 +768,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let cachedDeletedIds = {}; // tombstone 캐시 — 어떤 경로로도 삭제된 항목이 보이지 않도록
     let selectedOverallClubs = null; // null = 전체 표시, Set이면 해당 클럽만 표시
     let adminHistoryViewMode = 'detail';
-    const { renderAdminDashboard, renderClubFilters, syncHeaderAdminButton } = window.__initAdminRest({
+    const { renderAdminDashboard, renderClubFilters, syncHeaderAdminButton, syncAdminStartActionState } = window.__initAdminRest({
         get renderFeedbackList() { return renderFeedbackList; },
         get changeAdminUserRole() { return changeAdminUserRole; },
         get deleteAdminUser() { return deleteAdminUser; },

@@ -256,7 +256,17 @@
    const a=report.describe(model,model.areas,year===thisYear?month:12);
    const editable=editableBudget(),free=model.total-model.assigned;
    const guide=section(null);guide.className='budget-guide';
-   guide.append(node('h2',year+'년 예산 관리 안내'));
+   const guideTitle=node('h2',year+'년 예산 관리 안내');
+   const disclosure=btn('펼치기',()=>{
+     const expanded=disclosure.getAttribute('aria-expanded')==='true';
+     disclosure.setAttribute('aria-expanded',String(!expanded));
+     disclosure.textContent=expanded?'펼치기':'접기'
+   });
+   disclosure.className='guide-toggle';
+   disclosure.setAttribute('aria-expanded','false');
+   disclosure.setAttribute('aria-label','예산 관리 안내');
+   guideTitle.append(disclosure);
+   guide.append(guideTitle);
    if(editable){
      guide.append(node('p','전국 총예산을 설정한 뒤 지역별로 배정하세요. 준비 중인 지역에도 미리 배정할 수 있습니다. 지역 간 이동은 보내는 지역의 ‘예산 이동’을 누르세요.'));
      if(review)guide.append(node('small','동탄 관리자 페이지에서 저장한 같은 연도 총 클럽비용은 동탄 배정 예산에 반영됩니다.'));
@@ -310,7 +320,7 @@
      row.dataset.status=r.catalog[area.id].status;
      if(free<=0)return;
      row.ondragover=e=>{e.preventDefault();e.dataTransfer.dropEffect='move';row.classList.add('budget-drop-active')};
-     row.ondragleave=()=>row.classList.remove('budget-drop-active');
+     row.ondragleave=e=>{if(!row.contains(e.relatedTarget))row.classList.remove('budget-drop-active')};
      row.ondrop=e=>{e.preventDefault();row.classList.remove('budget-drop-active');if(e.dataTransfer.getData('text/plain')==='unallocated')allocate(area)};
    });
    for(const [id,name] of Object.entries(r.names)){

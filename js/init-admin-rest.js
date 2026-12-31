@@ -175,6 +175,7 @@ window.__initAdminRest = function (ctx) {
     const {
         renderAdminDashboard,
         renderClubFilters,
+        syncAdminStartActionState,
         renderAdminHistory
     } = window.__installAdminDashboard({
         get firebaseDb() { return firebaseDb; },
@@ -208,5 +209,5 @@ window.__initAdminRest = function (ctx) {
     if (!firebaseDb) {
         switchToOfflineMode();
     }
-    return { renderAdminDashboard, renderClubFilters, syncHeaderAdminButton };
+    return { renderAdminDashboard, renderClubFilters, syncHeaderAdminButton, syncAdminStartActionState };
 };

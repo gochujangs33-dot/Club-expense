@@ -50,6 +50,8 @@
     <link rel="stylesheet" href="css/07-selfpay-splitter.css?v=1.7.116">
     <link rel="stylesheet" href="css/08-modals-popups.css?v=1.7.116">
     <link rel="stylesheet" href="css/09-mobile-wide-extras.css?v=1.7.116">
+    <link rel="stylesheet" href="css/10-interface.css">
+    <script src="js/interface.js" defer></script>
     <script src="./lib/i18n.js"></script>
     <style>
         .settle-date-btn {
@@ -291,7 +293,7 @@
                     요청</button>
             </div>
             <div class="club-name-wrapper">
-                <select id="club-name-select" class="club-name-input">
+                <select id="club-name-select" class="club-name-input" aria-label="정산 클럽">
                     <option value="" data-i18n="header.club_placeholder">클럽을 선택하세요</option>
                     <option value="__new__" data-i18n="header.club_new">+ 새 클럽 직접 등록</option>
                 </select>
@@ -319,13 +321,14 @@
                     <button type="button" class="admin-theme-btn" data-admin-theme-value="light" aria-pressed="false"
                         title="라이트 테마">Light</button>
                 </div>
+                <button type="button" class="layout-switch" hidden>기존 화면</button>
             </div>
             <div id="last-login-info"
                 style="display:none; text-align:center; color:var(--text-muted); font-size:0.7rem; margin-top:0.25rem;">
             </div>
         </header>
         <!-- Tab Navigation -->
-        <nav class="tab-nav">
+        <nav class="tab-nav" aria-label="주요 메뉴">
             <button id="settlement-tab-btn" class="tab-btn active" data-tab="tab-settlement"
                 data-i18n="tab.settlement">📊 비용 정산</button>
             <button id="attendees-tab-btn" class="tab-btn" data-tab="tab-attendees">👥 현재 참석자 (<span
@@ -354,6 +357,11 @@
             </div>
             <!-- 지난 연도 조회 전용 배너 (v1.7.160) -->
             <div id="past-year-readonly-banner" class="past-year-readonly-banner hidden" role="status" aria-live="polite"></div>
+            <div class="work-links" role="group" aria-label="정산 바로가기">
+                <button type="button" data-jump="add-attendee-card" data-tab-target="attendees-tab-btn" data-i18n="jump.attendees">참석자 관리</button>
+                <button type="button" data-jump="add-expense-card" data-i18n="jump.expense">비용 입력</button>
+                <button type="button" data-jump="result-card" data-i18n="jump.results">결과 확인</button>
+            </div>
             <div class="layout-grid">
                 <!-- Left Panel: Inputs -->
                 <section class="panel-left">
@@ -383,7 +391,7 @@
                                     <label for="member-count-input" data-i18n="label.member_count">정회원 참석자 수</label>
                                     <input type="number" id="member-count-input" min="0" placeholder="예: 20" value="0"
                                         readonly class="readonly-input">
-                                    <small class="input-hint" data-i18n="hint.member_count">💡 '참석자 명부' 탭 인원 자동 반영</small>
+                                    <small class="input-hint" data-i18n="hint.member_count">‘현재 참석자’에서 자동 반영됩니다.</small>
                                 </div>
                                 <div class="input-group" style="margin-bottom:0;">
                                     <label for="non-member-count-input">비회원 참석자 수</label>
@@ -1180,7 +1188,7 @@
                     <span class="stat-val" id="admin-total-clubs">0개</span>
                 </div>
                 <div class="stat-card">
-                    <span class="stat-label" data-i18n="stat.club_total_budget">💰 클럽 총 예산</span>
+                    <span class="stat-label" data-i18n="stat.club_total_budget">클럽 배정 합계</span>
                     <span class="stat-val" id="admin-total-budget">0원</span>
                 </div>
                 <div class="stat-card">
@@ -1188,11 +1196,16 @@
                     <span class="stat-val" id="admin-total-support">0원</span>
                 </div>
                 <div class="stat-card">
-                    <span class="stat-label" data-i18n="stat.remaining_amount">💵 잔여 금액</span>
+                    <span class="stat-label" data-i18n="stat.remaining_amount">클럽 배정 잔액</span>
                     <span class="stat-val" id="admin-remaining-budget">0원</span>
                 </div>
             </div>
 
+            <div class="work-links" role="group" aria-label="관리 바로가기">
+                <button type="button" data-jump="club-management-card" data-i18n="jump.clubs">클럽·예산</button>
+                <button type="button" data-jump="rules-management-card" data-i18n="jump.rules">정산 규정</button>
+                <button type="button" data-jump="users-management-card" data-i18n="jump.members">회원 관리</button>
+            </div>
             <div class="admin-dashboard-layout">
                 <div class="admin-col-left">
                     <section id="regional-office" class="card" hidden></section>
@@ -1906,6 +1919,7 @@
 
                 <!-- 로그인 -->
                 <div class="auth-view hidden" data-view="login">
+                    <button type="button" class="layout-switch" hidden>기존 화면</button>
                     <div class="nat-lock" aria-hidden="true">
                         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
                     </div>
